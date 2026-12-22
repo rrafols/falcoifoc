@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo';
 import { ATMOSPHERE_GLSL, skyTime } from '../sky';
-import { ELEV_MAX_Z, heightsOnParent, tileIndices, vertexCount } from './mesh';
+import { heightsOnParent, tileIndices, vertexCount } from './mesh';
 import type { BuiltTile, TerrainWorkerMsg } from './terrain.worker';
 import { sampleRegion, type DemRegion } from './dem';
+import { elevationMaxZ, ICGC_ELEV_MAX_Z, inFrance } from './sources';
 import TerrainWorker from './terrain.worker?worker';
 
 const ORTHO_URL = 'https://geoserveis.icgc.cat/servei/catalunya/mapa-base/wmts/orto/MON3857NW';
+// IGN France. Pixels outside France are white.
+const FRANCE_URL =
+  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS' +
+  '&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM';
+/** Below this zoom ICGC's mosaic is as good everywhere. */
+const FRANCE_MIN_Z = 12;
 const ROOT_Z = 7;
-// Catalonia plus a margin into Aragon, Andorra, France and the sea.
-const AREA = { west: -0.6, east: 4.2, south: 40.0, north: 43.4 };
+// Catalonia, Aragon, Valencia, the Balearic Islands, Andorra and the south of France.
+const AREA = { west: -2.2, east: 5.0, south: 38.5, north: 44.2 };
 
 /** Uniforms shared by every terrain tile: towns with a 3D city mesh loaded (x, y, radius, fade). */
 export const terrainUniforms = {
@@ -266,6 +273,8 @@ interface Tile {
   seen: number; // last frame it was visited inside the view
   wanted: number; // last frame its data was asked for
   abort?: AbortController;
+  /** There are no sharper photos below this tile: don't split it. */
+  finest: boolean;
 }
 
 /** A tile whose data has arrived, waiting for its turn to go to the GPU. */
@@ -405,6 +414,13 @@ export class Terrain extends THREE.Group {
     }
   }
 
+  /** Name of the elevation source under a position. */
+  sourceAt(wx: number, wy: number): string {
+    const [lat, lon] = fromUTM(wx + this.origin[0], wy + this.origin[1]);
+    const max = elevationMaxZ(ICGC_ELEV_MAX_Z, Math.floor(lonToTileX(lon, ICGC_ELEV_MAX_Z)), Math.floor(latToTileY(lat, ICGC_ELEV_MAX_Z)));
+    return max === ICGC_ELEV_MAX_Z ? 'ICGC terrain (5 m)' : max === 16 ? 'IGN terrain (2–5 m)' : 'Terrain (~30 m)';
+  }
+
   get stats(): TerrainStats {
     let loaded = 0, maxZ = 0;
     for (const t of this.tiles.values()) if (t.state === 'ready') loaded++;
@@ -438,7 +454,7 @@ export class Terrain extends THREE.Group {
     t = {
       z, x, y, key, parent, children: null, state: 'idle', box,
       sizeM: box.max.x - box.min.x, lastUsed: 0, inLidar: false, lidarRes: Infinity, retryAt: 0,
-      seg: 32, open: false, fade: 1, seen: -10, wanted: -10,
+      seg: 32, open: false, finest: false, fade: 1, seen: -10, wanted: -10,
     };
     t.lidarRes = this.lidarResolution(box);
     t.inLidar = t.lidarRes < Infinity;
@@ -480,6 +496,7 @@ export class Terrain extends THREE.Group {
       if (t.state === 'idle') want.push({ t, d: d / t.sizeM });
     };
     const maxZ = (t: Tile) => {
+      if (t.finest) return t.z;
       if (t.z >= SEA_MAX_Z && t.state === 'ready' && t.box.max.z < 1.05) return SEA_MAX_Z; // box has 1 m of margin
       if (t.z >= COVERED_MAX_Z && this.isCovered(t.box)) return COVERED_MAX_Z;
       return this.maxZ;
@@ -613,10 +630,20 @@ export class Terrain extends THREE.Group {
     this.inFlight.add(t);
     const abort = (t.abort = new AbortController());
     try {
-      // The elevation data has ~7 m pixels: no point in smaller cells, except over LiDAR models.
-      t.seg = t.inLidar && t.z >= 14 ? 64 : t.z <= 17 ? 32 : t.z === 18 ? 16 : 8;
-      const nres = t.z <= 14 ? 256 : t.inLidar ? (t.z <= 17 ? 128 : 64) : Math.max(8, 256 >> (t.z - 14));
+      // ICGC's elevation has ~7 m pixels: no point in smaller cells there. LiDAR models have 1-2 m,
+      // and so does the elevation outside Catalonia.
+      const fine = elevationMaxZ(t.z, t.x, t.y) === 16;
+      if (t.inLidar && t.z >= 14) t.seg = 64;
+      else if (fine) t.seg = t.z < 15 ? 32 : t.z <= 17 ? 64 : 32;
+      else t.seg = t.z <= 17 ? 32 : t.z === 18 ? 16 : 8;
+      const nres = t.z <= 14 ? 256 : t.inLidar || fine ? (t.z <= 17 ? 128 : 64) : Math.max(8, 256 >> (t.z - 14));
       const [built, bitmap] = await Promise.all([this.buildMesh(t, t.seg, nres, abort.signal), this.loadPhoto(t, abort.signal)]);
+      if (!bitmap && t.parent && t.z > 12 && t.parent.uniforms?.uNoPhoto.value === 0) {
+        // The photos end at the parent's zoom: keep showing it.
+        t.parent.finest = true;
+        t.state = 'idle';
+        return;
+      }
       await new Promise<void>((done) => this.arrivals.push({ t, built, bitmap, done }));
     } catch (err) {
       if (abort.signal.aborted) t.state = 'idle';
@@ -706,7 +733,7 @@ export class Terrain extends THREE.Group {
   private buildMesh(t: Tile, seg: number, nres: number, signal: AbortSignal): Promise<BuiltTile> {
     // Workers run several builds at once (they mostly wait on the network). Tiles sharing an
     // elevation tile, and blocks of neighbouring ones, go to the same worker so its cache serves them.
-    const sh = t.z - Math.min(t.z, ELEV_MAX_Z) + 1;
+    const sh = t.z - Math.min(t.z, elevationMaxZ(t.z, t.x, t.y)) + 1;
     const w = this.workers[(((t.x >> sh) * 7 + (t.y >> sh) * 13) >>> 0) % this.workers.length];
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -721,16 +748,29 @@ export class Terrain extends THREE.Group {
     });
   }
 
-  /** The tile's orthophoto, or null where there is none. */
+  /** The tile's orthophoto, or null where there is none (or it doesn't cover the whole tile). */
   private async loadPhoto(t: Tile, signal: AbortSignal): Promise<ImageBitmap | null> {
-    try {
-      const res = await fetch(`${ORTHO_URL}/${t.z}/${t.x}/${t.y}.png`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await createImageBitmap(await res.blob(), { imageOrientation: 'none' });
-    } catch (err) {
-      if (signal.aborted) throw err;
-      return null;
-    }
+    const get = async (url: string): Promise<ImageBitmap | null> => {
+      try {
+        const res = await fetch(url, { signal });
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        // Where ICGC has nothing it sends an empty 854-byte PNG; IGN's all-white JPEG has 1.6 kB.
+        if (blob.size < 1000 || (blob.size < 1700 && url.startsWith(FRANCE_URL))) return null;
+        return await createImageBitmap(blob, { imageOrientation: 'none' });
+      } catch (err) {
+        if (signal.aborted) throw err;
+        return null;
+      }
+    };
+    const icgc = () => get(`${ORTHO_URL}/${t.z}/${t.x}/${t.y}.png`);
+    const where = t.z < FRANCE_MIN_Z ? 'outside' : inFrance(t.z, t.x, t.y);
+    if (where === 'outside') return icgc();
+    const france = get(`${FRANCE_URL}&TILEMATRIX=${t.z}&TILECOL=${t.x}&TILEROW=${t.y}`);
+    if (where === 'inside') return (await france) ?? icgc();
+    const [fr, es] = await Promise.all([france, icgc()]);
+    if (!fr) return es;
+    return joinPhotos(fr, es);
   }
 
   private evict(): void {
@@ -805,4 +845,42 @@ function normalTexture(data: Uint8Array, size: number, anisotropy: number): THRE
   tex.anisotropy = Math.min(4, anisotropy);
   tex.needsUpdate = true;
   return tex;
+}
+
+const joinCanvas = new OffscreenCanvas(256, 256);
+
+/** A French photo with its white (outside France) pixels taken from the other one. */
+async function joinPhotos(fr: ImageBitmap, es: ImageBitmap | null): Promise<ImageBitmap | null> {
+  const ctx = joinCanvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(fr, 0, 0);
+  const a = ctx.getImageData(0, 0, 256, 256), p = a.data;
+  // A few white pixels are roofs or snow, not the edge of the photo.
+  const white = new Uint8Array(65536);
+  let count = 0;
+  for (let i = 0; i < 65536; i++) {
+    if (p[i * 4] > 249 && p[i * 4 + 1] > 249 && p[i * 4 + 2] > 249) {
+      white[i] = 1;
+      count++;
+    }
+  }
+  if (count < 300) {
+    es?.close();
+    return fr;
+  }
+  fr.close();
+  if (!es) return null;
+  ctx.drawImage(es, 0, 0);
+  es.close();
+  const q = ctx.getImageData(0, 0, 256, 256).data;
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const i = y * 256 + x;
+      // JPEG blurs the edge of the white area: take one pixel more around it.
+      if (white[i] || (x && white[i - 1]) || (x < 255 && white[i + 1]) || (y && white[i - 256]) || (y < 255 && white[i + 256])) {
+        p.set(q.subarray(i * 4, i * 4 + 4), i * 4);
+      }
+    }
+  }
+  ctx.putImageData(a, 0, 0);
+  return createImageBitmap(joinCanvas);
 }

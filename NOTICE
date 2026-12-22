@@ -29,6 +29,10 @@ ICGC does not state this for them explicitly.
 
 Other data used at runtime (not included)
 -----------------------------------------
+Orthophotos of France: IGN, Géoplateforme, Licence Ouverte / Open Licence 2.0.
+Elevation: Mapterhorn (https://mapterhorn.com/attribution), including IGN Spain
+MDT (CC BY 4.0 scne.es), IGN France RGE ALTI and LiDAR HD (Licence Ouverte 2.0)
+and Copernicus GLO-30.
 Global elevation from AWS Terrain Tiles (https://registry.opendata.aws/terrain-tiles/);
 see that page for the attribution of its sources.
 

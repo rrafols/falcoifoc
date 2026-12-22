@@ -1,4 +1,4 @@
-// Spawn points around Catalonia: position (degrees), heading (° from north), altitude (m above sea level).
+// Spawn points in and around Catalonia: position (degrees), heading (° from north), altitude (m above sea level).
 export interface Place {
   name: string;
   lat: number;
@@ -25,6 +25,15 @@ export const PLACES: Place[] = [
   { name: 'Olot (3D city)', lat: 42.17, lon: 2.48, heading: 0, alt: 650 },
   { name: 'Reus (3D city)', lat: 41.145, lon: 1.098, heading: 30, alt: 320 },
   { name: 'Figueres · Dalí museum (3D city)', lat: 42.262, lon: 2.955, heading: 40, alt: 260 },
-  { name: 'Reus (3D city)', lat: 41.145, lon: 1.098, heading: 30, alt: 320 },
-  { name: 'Figueres · Dalí museum (3D city)', lat: 42.262, lon: 2.955, heading: 40, alt: 260 },
+  // Outside Catalonia.
+  { name: 'Andorra la Vella', lat: 42.47, lon: 1.49, heading: 35, alt: 1700 },
+  { name: 'Aneto', lat: 42.60, lon: 0.62, heading: 40, alt: 3300 },
+  { name: 'Ordesa · Monte Perdido', lat: 42.635, lon: -0.09, heading: 70, alt: 2300 },
+  { name: 'Zaragoza · El Pilar', lat: 41.64, lon: -0.862, heading: 325, alt: 500 },
+  { name: 'Canigou', lat: 42.545, lon: 2.40, heading: 125, alt: 2700 },
+  { name: 'Carcassonne · La Cité', lat: 43.197, lon: 2.355, heading: 40, alt: 330 },
+  { name: 'Peníscola', lat: 40.345, lon: 0.415, heading: 340, alt: 180 },
+  { name: 'València · City of Arts', lat: 39.443, lon: -0.335, heading: 325, alt: 300 },
+  { name: 'Mallorca · Sa Calobra', lat: 39.865, lon: 2.775, heading: 110, alt: 700 },
+  { name: 'Palma · cathedral', lat: 39.555, lon: 2.645, heading: 20, alt: 250 },
 ];

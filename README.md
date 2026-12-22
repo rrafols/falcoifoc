@@ -8,7 +8,7 @@ Catalonia. Each app is a separate npm project with its own README.
 | [`viewer/`](viewer/README.md) | 5173 | COPC point-cloud viewer: streams a COPC file with HTTP Range requests and decodes LAZ in Web Workers (laz-perf). LOD streaming, eye-dome lighting, colour modes, picking, measuring. Data: 12 tiles around Pedraforca (228.6 M points). |
 | [`viewer2/`](viewer2/README.md) | 5175 | Copy of the viewer for a single tile (393563, Vilanova i la Geltrú, 16.1 M points). |
 | [`viewer3/`](viewer3/README.md) | 5176 | Copy of the viewer for 64 older ICGC "lidarcat v01" 2 km tiles (2015, no RGB). |
-| [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap. |
+| [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
 
 ## Live demo
 
@@ -94,7 +94,10 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |
 | Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain |
-| Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim terrain |
+| Orthophotos of France | IGN France, [Géoplateforme](https://geoservices.ign.fr/), Licence Ouverte 2.0 | flightsim terrain in France |
+| Elevation outside Catalonia | [Mapterhorn](https://mapterhorn.com/attribution): IGN Spain MDT (CC BY 4.0 scne.es), IGN France RGE ALTI and LiDAR HD (Licence Ouverte 2.0), Copernicus GLO-30 | flightsim terrain |
+| Simplified borders | [Natural Earth](https://www.naturalearthdata.com/), public domain | flightsim (`src/terrain/borders.ts`) |
+| Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim terrain (fallback) |
 
 Credit lines, following the format on ICGC's page:
 

@@ -1,11 +1,12 @@
 /// <reference lib="webworker" />
 // Builds terrain tile meshes off the main thread. Heights come from a high-detail LiDAR DEM
-// where one covers the vertex, otherwise from ICGC's 5 m terrain-RGB tiles (Catalonia and its
-// surroundings), otherwise from global Terrarium elevation tiles.
+// where one covers the vertex, otherwise from ICGC's 5 m terrain-RGB tiles in Catalonia and
+// Mapterhorn's (2 m in Spain, 1-5 m in France) around it, otherwise from global Terrarium tiles.
 
 import { toUTM, tileLat, tileLon } from '../geo';
-import { ELEV_MAX_Z, TERRARIUM_MAX_Z, edgeRing, gridVertexCount, skirtDepth, vertexCount } from './mesh';
+import { TERRARIUM_MAX_Z, edgeRing, gridVertexCount, skirtDepth, vertexCount } from './mesh';
 import { sampleRegion, type DemRegion } from './dem';
+import { elevationMaxZ, ICGC_ELEV_MAX_Z } from './sources';
 
 export type { DemRegion };
 
@@ -39,6 +40,10 @@ const ELEV_HOSTS = [
 // z14, CORS enabled and ~0.1 s per tile. Outside its extent it answers a 5-byte non-image.
 const ICGC_ELEV = 'https://tilemaps.icgc.cat/tileserver/tileserver.php/terreny-5m-30m-rgb-extent';
 
+// Mapterhorn: open national elevation models merged into Terrarium-encoded 512-pixel tiles, free to
+// use without a rate limit (mapterhorn.com/faq). Missing tiles (404) mean there is nothing finer.
+const MAPTERHORN = 'https://tiles.mapterhorn.com';
+
 /** An elevation grid (256², north-up) and the tile it covers. */
 interface ElevTile {
   z: number;
@@ -50,13 +55,13 @@ interface ElevTile {
 let regions: DemRegion[] = [];
 const elevCache = new Map<string, Promise<ElevTile>>();
 
-async function decodeTile(blob: Blob, height: (r: number, g: number, b: number) => number): Promise<Float32Array> {
+async function decodeTile(blob: Blob, height: (r: number, g: number, b: number) => number, size = 256): Promise<Float32Array> {
   // Data, not colour: no colour-space conversion or alpha premultiplication.
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const ctx = new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })!;
+  const ctx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(bmp, 0, 0);
-  const px = ctx.getImageData(0, 0, 256, 256).data;
-  const h = new Float32Array(256 * 256);
+  const px = ctx.getImageData(0, 0, size, size).data;
+  const h = new Float32Array(size * size);
   // Clamp bathymetry (and the Ebre delta's few dm below sea level) to sea level.
   for (let i = 0; i < h.length; i++) h[i] = Math.max(0, height(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]));
   return h;
@@ -120,22 +125,77 @@ function terrariumTile(z: number, x: number, y: number): Promise<ElevTile> {
   });
 }
 
-/** Elevation for tile z/x/y (z <= ELEV_MAX_Z): ICGC where it has data, else Terrarium (coarser). */
-function elevationTile(z: number, x: number, y: number): Promise<ElevTile> {
+/** 512-pixel tiles, each split into its four 256-pixel quarters; null = none there. */
+const quads = new Map<string, Promise<ElevTile[] | null>>();
+const missing = new Set<string>();
+
+function mapterhornQuad(z: number, x: number, y: number): Promise<ElevTile[] | null> {
   const key = `${z}/${x}/${y}`;
-  return cached(`i/${key}`, async () => {
-    const res = await fetch(`${ICGC_ELEV}/${key}.png`).catch(() => null);
-    const blob = res?.ok ? await res.blob() : null;
-    if (blob && blob.size > 100) {
-      try {
-        // Mapbox terrain-RGB: -10000 + (R*65536 + G*256 + B) * 0.1.
-        const h = await decodeTile(blob, (r, g, b) => -10000 + (r * 65536 + g * 256 + b) * 0.1);
-        despike(h, z);
-        return { z, x, y, h };
-      } catch {
-        // not an image: fall through
-      }
+  let p = quads.get(key);
+  if (p) return p;
+  p = (async () => {
+    const res = await fetch(`${MAPTERHORN}/${key}.webp`);
+    if (res.status === 404) {
+      missing.add(key);
+      return null;
     }
+    if (!res.ok) throw new Error(`elevation ${key}: HTTP ${res.status}`);
+    const h = await decodeTile(await res.blob(), (r, g, b) => r * 256 + g + b / 256 - 32768, 512);
+    return [0, 1, 2, 3].map((q) => {
+      const qx = q & 1, qy = q >> 1;
+      const part = new Float32Array(256 * 256);
+      for (let j = 0; j < 256; j++) {
+        const from = (qy * 256 + j) * 512 + qx * 256;
+        part.set(h.subarray(from, from + 256), j * 256);
+      }
+      return { z: z + 1, x: x * 2 + qx, y: y * 2 + qy, h: part };
+    });
+  })();
+  p.catch(() => quads.delete(key));
+  quads.set(key, p);
+  if (quads.size > 40) quads.delete(quads.keys().next().value!);
+  return p;
+}
+
+/** Finest Mapterhorn data at or above 256-pixel tile z/x/y, or null. */
+async function mapterhornTile(z: number, x: number, y: number): Promise<ElevTile | null> {
+  // Nothing is finer than a missing tile: start at its parent.
+  let qz = z - 1;
+  for (let a = qz; a >= 8; a--) if (missing.has(`${a}/${x >> (z - a)}/${y >> (z - a)}`)) qz = a - 1;
+  for (; qz >= 6; qz--) {
+    const sh = z - 1 - qz; // levels coarser than asked
+    const vx = x >> sh, vy = y >> sh;
+    const quad = await mapterhornQuad(qz, vx >> 1, vy >> 1);
+    if (quad) return quad[(vy & 1) * 2 + (vx & 1)];
+  }
+  return null;
+}
+
+/** ICGC elevation (z <= ICGC_ELEV_MAX_Z), or null where it has none. */
+async function icgcTile(z: number, x: number, y: number): Promise<ElevTile | null> {
+  const res = await fetch(`${ICGC_ELEV}/${z}/${x}/${y}.png`).catch(() => null);
+  const blob = res?.ok ? await res.blob() : null;
+  if (!blob || blob.size <= 100) return null;
+  try {
+    // Mapbox terrain-RGB: -10000 + (R*65536 + G*256 + B) * 0.1.
+    const h = await decodeTile(blob, (r, g, b) => -10000 + (r * 65536 + g * 256 + b) * 0.1);
+    despike(h, z);
+    return { z, x, y, h };
+  } catch {
+    return null; // not an image
+  }
+}
+
+/** Elevation for 256-pixel tile z/x/y; the result may be a coarser tile that contains it. */
+function elevationTile(z: number, x: number, y: number): Promise<ElevTile> {
+  const maxZ = elevationMaxZ(z, x, y);
+  if (z > maxZ) return elevationTile(maxZ, x >> (z - maxZ), y >> (z - maxZ));
+  return cached(`e/${z}/${x}/${y}`, async () => {
+    const t =
+      (maxZ === ICGC_ELEV_MAX_Z ? await icgcTile(z, x, y) : null) ??
+      (await mapterhornTile(z, x, y).catch(() => null)) ??
+      (z <= ICGC_ELEV_MAX_Z ? await icgcTile(z, x, y) : null);
+    if (t) return t;
     const tz = Math.min(z, TERRARIUM_MAX_Z), sh = z - tz;
     return terrariumTile(tz, x >> sh, y >> sh);
   });
@@ -166,7 +226,7 @@ const PAD = 3; // elevation pixels kept around a tile: enough for its neighbours
  * on a tile's edge are the same from both sides. Returns a sampler over tile coordinates (0..1).
  */
 async function elevationAround(z: number, x: number, y: number): Promise<(u: number, v: number) => number> {
-  const ez = Math.min(z, ELEV_MAX_Z), sh = z - ez;
+  const ez = Math.min(z, elevationMaxZ(z, x, y)), sh = z - ez;
   const n = 256 >> sh; // pixels across the tile
   const ex = x >> sh, ey = y >> sh;
   const px = (x - (ex << sh)) * n, py = (y - (ey << sh)) * n; // the tile's corner in its elevation tile

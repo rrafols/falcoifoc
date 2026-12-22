@@ -365,7 +365,7 @@ function updateHud(now: number) {
       ? `<span id="city">■ 3D city: ${town.name}${town.year ? ` (${town.year})` : ''}</span>`
       : region
         ? `<span id="lidar">● LiDAR detail: ${region.name}</span>`
-        : '○ ICGC terrain (5 m; ~30 m outside Catalonia)') +
+        : `○ ${terrain.sourceAt(p.x, p.y)}`) +
     `   cam: ${camMode}${input.mouseFlying ? ' · mouse flight' : ''}${paused ? ' · PAUSED' : ''}`;
   const ts = terrain.stats;
   const cs = cities.stats;

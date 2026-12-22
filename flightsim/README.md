@@ -33,8 +33,8 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
 ## Data layers
 
 1. **Everywhere** (streamed live, no preprocessing):
-   - elevation from ICGC's terrain-RGB tiles (`terreny-5m-30m-rgb-extent` on tilemaps.icgc.cat: 5 m model of Catalonia, 30 m around it, up to z14, ~0.1 s a tile), falling back to [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium, ~30 m, z12) where ICGC has no data;
-   - imagery from the ICGC orthophoto tiles (`geoserveis.icgc.cat/.../mapa-base/wmts/orto/MON3857NW`, zoom up to 19).
+   - elevation from ICGC's terrain-RGB tiles (`terreny-5m-30m-rgb-extent` on tilemaps.icgc.cat: 5 m model of Catalonia, 30 m around it, up to z14, ~0.1 s a tile), [Mapterhorn](https://mapterhorn.com/attribution) outside Catalonia (`src/terrain/sources.ts` decides which), falling back to [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium, ~30 m, z12) where neither has data;
+   - imagery from the ICGC orthophoto tiles (`geoserveis.icgc.cat/.../mapa-base/wmts/orto/MON3857NW`, zoom up to 19), IGN France's in France and Spain's PNOA through ICGC elsewhere (up to z17).
 2. **LiDAR regions** (`public/regions/`, built offline):
    - a LiDAR elevation model replaces the 5 m elevation there. Built with `--surface` (both bundled regions), it is the highest return per cell, so buildings, trees and palms have real height in the textured terrain; a 3×3 median removes masts and wires;
    - cells with no returns (open sea) fall back to the global elevation;

@@ -66,7 +66,5 @@ export function heightsOnParent(parent: Float32Array, pseg: number, seg: number,
   return out;
 }
 
-/** Finest elevation zoom: ICGC's terrain-RGB tiles stop at z14 (~7 m/px from their 5 m model). */
-export const ELEV_MAX_Z = 14;
 /** Finest Terrarium zoom used where ICGC has no data: ~30 m data, finer tiles add nothing. */
 export const TERRARIUM_MAX_Z = 12;
