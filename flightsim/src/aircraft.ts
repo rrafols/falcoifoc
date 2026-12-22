@@ -28,6 +28,7 @@ export class Aircraft {
   verticalSpeed = 0;
   readonly model: THREE.Group;
   private parts: AircraftParts;
+  private materials = new Map<THREE.Material, boolean>(); // → original depthWrite
   private tmpQ = new THREE.Quaternion();
   private time = 0;
   // Smoothed control-surface deflections (-1..1).
@@ -36,6 +37,20 @@ export class Aircraft {
   constructor() {
     this.parts = buildAircraft();
     this.model = this.parts.group;
+    this.model.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!mat) return;
+      if (!mat.transparent) o.castShadow = true;
+      this.materials.set(mat, mat.depthWrite);
+    });
+  }
+
+  /** Cockpit view: not drawn, but still casts its shadow on the ground. */
+  set shadowOnly(on: boolean) {
+    for (const [m, depthWrite] of this.materials) {
+      m.colorWrite = !on;
+      m.depthWrite = !on && depthWrite;
+    }
   }
 
   get forward(): THREE.Vector3 {

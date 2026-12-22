@@ -145,7 +145,7 @@ export class PointCloud extends THREE.Group {
     // Work in the cloud's local frame: the group may sit anywhere in the world.
     this.updateMatrixWorld();
     this.projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
-    this.frustum.setFromProjectionMatrix(this.projScreen);
+    this.frustum.setFromProjectionMatrix(this.projScreen, camera.coordinateSystem, camera.reversedDepth);
     const camPos = camera.getWorldPosition(new THREE.Vector3()).applyMatrix4(this.matrixWorld.clone().invert());
     const projFactor = viewportHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     this.uniforms.uProjFactor.value = projFactor;

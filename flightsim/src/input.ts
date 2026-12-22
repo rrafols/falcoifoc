@@ -5,7 +5,7 @@ export interface ControlState {
   roll: number; // -1..1, +1 = roll right
   yaw: number; // -1..1, +1 = nose right
   throttleDelta: number; // -1..1 per second
-  /** 0 = off, 1 = turbo (Shift / pad A), 2 = super turbo ×32 (Space / pad B). */
+  /** 0 = off, 1 = turbo (Shift / pad A), 2 = super turbo ×32 (Space / pad B); each key toggles its level. */
   boost: 0 | 1 | 2;
 }
 
@@ -13,13 +13,20 @@ export class Input {
   invertPitch = false;
   private keys = new Set<string>();
   private mouse = { x: 0, y: 0 }; // virtual stick from mouse movement, -1..1
+  /** Latched turbo level: Shift / Space (pad A / B) switch it on, the same key again switches it off. */
+  boost: 0 | 1 | 2 = 0;
+  private padPressed = [false, false];
   private smoothed: ControlState = { pitch: 0, roll: 0, yaw: 0, throttleDelta: 0, boost: 0 };
   onKey?: (code: string) => void;
 
   constructor(private element: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (!this.keys.has(e.code)) this.onKey?.(e.code);
+      if (!this.keys.has(e.code)) {
+        if (e.code === 'Space') this.toggleBoost(2);
+        else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.toggleBoost(1);
+        this.onKey?.(e.code);
+      }
       this.keys.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
@@ -38,6 +45,10 @@ export class Input {
     });
   }
 
+  toggleBoost(level: 1 | 2): void {
+    this.boost = this.boost === level ? 0 : level;
+  }
+
   get mouseFlying(): boolean {
     return document.pointerLockElement === this.element;
   }
@@ -49,7 +60,6 @@ export class Input {
     let roll = k('ArrowRight') - k('ArrowLeft') + k('KeyD') - k('KeyA');
     let yaw = k('KeyE') - k('KeyQ');
     let throttleDelta = k('KeyW') + k('Equal') + k('NumpadAdd') - k('KeyS') - k('Minus') - k('NumpadSubtract');
-    let boost: 0 | 1 | 2 = this.keys.has('Space') ? 2 : this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 1 : 0;
 
     if (this.mouseFlying) {
       pitch += this.mouse.y; // pull the mouse back = nose up
@@ -67,8 +77,12 @@ export class Input {
       pitch += dz(gp.axes[1] ?? 0); // stick back = nose up
       yaw += dz(gp.axes[2] ?? 0);
       throttleDelta += (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
-      if (gp.buttons[1]?.pressed) boost = 2;
-      else if (gp.buttons[0]?.pressed && boost < 1) boost = 1;
+      // A / B toggle like Shift / Space (on the press edge).
+      for (const [i, level] of [[0, 1], [1, 2]] as const) {
+        const down = !!gp.buttons[i]?.pressed;
+        if (down && !this.padPressed[i]) this.toggleBoost(level);
+        this.padPressed[i] = down;
+      }
     }
 
     if (this.invertPitch) pitch = -pitch;
@@ -79,7 +93,7 @@ export class Input {
     s.roll += (clamp(roll) - s.roll) * a;
     s.yaw += (clamp(yaw) - s.yaw) * a;
     s.throttleDelta = clamp(throttleDelta);
-    s.boost = boost;
+    s.boost = this.boost;
     return s;
   }
 }

@@ -18,12 +18,18 @@ Done 2026-12-11 (`src/cities.ts`, see README). Possible improvements:
 
 ## Loading
 
-- Elevation tiles come from AWS us-east-1 (~0.6 s each); terrain settle time after a teleport is
+- Elevation tiles come from ICGC (~0.1 s each; AWS us-east-1 at ~0.6 s only outside Catalonia); terrain settle time after a teleport is
   ~4–6 s and is limited by orthophoto requests to ICGC (HTTP/1.1, 6 connections) and the level-by-level
-  refinement. Ideas: prefetch tiles ahead of the aircraft, drop stale requests when flying fast.
+  refinement. Tiles ahead of the aircraft are prefetched and stale requests cancelled (2026-12-22).
+- A cold Barcelona view (2026-12-12, max detail): ~1,000 requests, 43 MB, of which 806 orthophotos
+  (26 MB) and 106 city tiles (6 MB). Holding the terrain to 4 requests while city tiles download cut
+  the city's load from ~1.9 s to ~1.0 s (terrain done ~0.5 s later). Orthophotos
+  under a city mesh now stop at z16 (2026-12-22). Further ideas: a service worker cache, and a
+  look-ahead camera for the city tiles (TilesRenderer supports several cameras).
 
 ## Smaller items
 
-- Boats and other objects over water show as spikes in surface models: consider masking
-  water cells (low z + no ground return) to sea level.
+- Boats and other objects over water show as spikes in surface models (Vilanova's harbour), and the
+  water shader leaves them as photo: consider masking water cells (low z + no ground return) to sea level.
+- Rivers, reservoirs and lakes above sea level are still plain photo: they need a water mask.
 - Test in a real browser (only headless Chrome so far) and with a gamepad.

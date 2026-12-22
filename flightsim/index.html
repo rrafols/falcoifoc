@@ -57,7 +57,8 @@
     <div id="menu" class="panel">
       <label>Go to <select id="place"></select></label>
       <label>Guided route <select id="route"><option value="">— none —</option></select></label>
-      <label>Detail <input id="quality" type="range" min="1.2" max="4" step="0.2" value="2.4" /></label>
+      <label>Detail <input id="quality" type="range" min="1.2" max="4" step="0.2" value="4" /></label>
+      <label title="Lowers resolution and detail when the frame rate drops, and raises them again">Auto quality <input id="auto" type="checkbox" checked /></label>
       <label>LiDAR trees &amp; buildings <input id="points" type="checkbox" checked /></label>
       <label>3D cities (ICGC) <input id="cities" type="checkbox" checked /></label>
       <label>Invert pitch <input id="invert" type="checkbox" /></label>
@@ -65,12 +66,12 @@
     <div id="help" class="panel">
       <h3>Catalonia flight · exploration mode</h3>
       <kbd>↑</kbd><kbd>↓</kbd> pitch · <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> roll/turn · <kbd>Q</kbd><kbd>E</kbd> rudder<br />
-      <kbd>W</kbd><kbd>S</kbd> throttle · hold <kbd>Shift</kbd> turbo ×4 · hold <kbd>Space</kbd> super turbo ×32<br />
+      <kbd>W</kbd><kbd>S</kbd> throttle · <kbd>Shift</kbd> turbo ×4 · <kbd>Space</kbd> super turbo ×32 (press again to stop)<br />
       <kbd>C</kbd> camera (chase · cockpit · cinematic) · scroll = chase distance<br />
       Click the view to fly with the mouse (<kbd>Esc</kbd> releases) · gamepad works too<br />
       <kbd>R</kbd> start/stop route 1 (follow the arrow) · <kbd>N</kbd> skip waypoint · <kbd>F</kbd> screenshot · <kbd>L</kbd> copy position (or <code>where()</code> in the console)<br />
-      <kbd>M</kbd> map (red = you, yellow = camera view, green = LiDAR regions, blue = 3D cities) · <kbd>P</kbd> pause · <kbd>H</kbd> this help · no crashes: you skim over the ground<br />
-      <small>Terrain: AWS Terrain Tiles (~30 m) · ICGC LiDAR surface models (Pedraforca 2 m, Vilanova 1 m) · 3D city models, imagery © ICGC</small>
+      <kbd>X</kbd> wireframe · <kbd>M</kbd> map (red = you, yellow = camera view, green = LiDAR regions, blue = 3D cities) · <kbd>P</kbd> pause · <kbd>H</kbd> this help · no crashes: you skim over the ground<br />
+      <small>Terrain: ICGC 5 m elevation model, AWS Terrain Tiles outside it · ICGC LiDAR surface models (Pedraforca 2 m, Vilanova 1 m) · 3D city models, imagery © ICGC</small>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

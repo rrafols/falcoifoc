@@ -93,11 +93,12 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 | LiDAR territorial v3r1 (2021–2023), lidarcat v01 (2015) | ICGC, `datacloud.icgc.cat` | viewers; flightsim LiDAR regions |
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |
+| Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain |
 | Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim terrain |
 
 Credit lines, following the format on ICGC's page:
 
-> LiDAR territorial v3r1, Orthophoto of Catalonia and 3D city models of the Institut Cartogràfic i
+> LiDAR territorial v3r1, Elevation model of Catalonia, Orthophoto of Catalonia and 3D city models of the Institut Cartogràfic i
 > Geològic de Catalunya (ICGC), used under a CC BY 4.0 license. Point clouds converted to COPC;
 > 3D city tileset indexes merged; meshes reprojected to ETRS89 / UTM 31N in the browser.
 

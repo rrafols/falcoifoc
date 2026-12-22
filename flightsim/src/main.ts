@@ -8,20 +8,33 @@ import type { DemRegion } from './terrain/dem';
 import { PointCloud } from './lidar/pointcloud';
 import { SizeMode } from './lidar/material';
 import { PLACES } from './places';
-import { createSky, HORIZON } from './sky';
+import { createSky, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
+import { AutoQuality, SceneOutput } from './output';
 import { Minimap } from './minimap';
 import { WORLD_ORIGIN, fromUTM, toUTM } from './geo';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Renderer & scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+installHaze();
+// Reversed depth where the browser supports it (EXT_clip_control), logarithmic otherwise: the
+// logarithmic one writes depth in every fragment shader, which keeps the GPU from skipping hidden pixels.
+const clipControl = !!document.createElement('canvas').getContext('webgl2')?.getExtension('EXT_clip_control');
+const renderer = new THREE.WebGLRenderer({
+  antialias: false, // the scene target is multisampled (output.ts)
+  depth: false,
+  reversedDepthBuffer: clipControl,
+  logarithmicDepthBuffer: !clipControl,
+  powerPreference: 'high-performance',
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true; // the aircraft's shadow on the ground
 $('app').appendChild(renderer.domElement);
+const output = new SceneOutput(renderer);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(HORIZON, 25_000, 160_000);
+scene.fog = new THREE.Fog(HORIZON); // enables the haze that replaces three.js's fog (sky.ts)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 250_000);
 camera.up.set(0, 0, 1);
 
@@ -29,8 +42,22 @@ const sky = createSky();
 scene.add(sky);
 scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, Math.PI * 0.8));
 const sun = new THREE.DirectionalLight(0xfff4e0, Math.PI * 0.55);
-sun.position.set(-0.4, -0.6, 0.7); // from the south-south-west, mid-day
+sun.position.copy(SUN_DIR);
 scene.add(sun, sun.target);
+// Only the aircraft casts a shadow (the orthophotos contain the terrain's): a small box around it,
+// stretched along the sun's direction down to the ground.
+sun.castShadow = true;
+sun.shadow.mapSize.set(512, 512);
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 1500 });
+sun.shadow.camera.up.set(0, 0, 1);
+function updateShadow() {
+  sun.target.position.copy(aircraft.position);
+  sun.position.copy(aircraft.position).addScaledVector(SUN_DIR, 60);
+  const h = agl ?? 1e4;
+  // The sun is half a degree wide: the higher the aircraft, the softer and fainter its shadow.
+  sun.shadow.intensity = 1 - THREE.MathUtils.smoothstep(h, 120, 650);
+  sun.shadow.radius = THREE.MathUtils.clamp(h * 0.12, 1, 14);
+}
 
 const terrain = new Terrain(renderer, WORLD_ORIGIN);
 scene.add(terrain);
@@ -40,6 +67,7 @@ scene.add(aircraft.model);
 
 const cities = new Cities(renderer, camera, WORLD_ORIGIN, terrainUniforms);
 scene.add(cities);
+terrain.isCovered = (box) => cities.covers(box);
 void cities.load().then(
   () => (minimap.cities = cities.list),
   (err) => console.warn('3D city models unavailable', err),
@@ -111,9 +139,22 @@ placeSel.addEventListener('change', () => {
   goTo(Number(placeSel.value));
   placeSel.blur();
 });
+let detail = Number($<HTMLInputElement>('quality').value); // starts at maximum (index.html)
+/** Resolution scale and share of the chosen detail, from the automatic quality control. */
+const auto = new AutoQuality((scale, share) => {
+  output.scale = scale;
+  const v = Math.max(1.2, detail * share);
+  terrain.lodFactor = v;
+  cities.errorTarget = (6 * 2.4) / v;
+});
+auto.reset();
 $<HTMLInputElement>('quality').addEventListener('input', (e) => {
-  terrain.lodFactor = Number((e.target as HTMLInputElement).value);
-  cities.errorTarget = (6 * 2.4) / terrain.lodFactor;
+  detail = Number((e.target as HTMLInputElement).value);
+  auto.reset();
+});
+$<HTMLInputElement>('auto').addEventListener('change', (e) => {
+  auto.enabled = (e.target as HTMLInputElement).checked;
+  auto.reset();
 });
 $<HTMLInputElement>('points').addEventListener('change', (e) => {
   showPoints = (e.target as HTMLInputElement).checked;
@@ -158,7 +199,7 @@ function startRoute(i: number) {
   camInit = false;
   routeSel.value = String(i);
   minimap.route = guide.points;
-  toast(`<b>${r.name}</b><br>${r.waypoints[0].name} → <b>${r.waypoints[1].name}</b><br><small>Follow the arrow · N skips a waypoint · Space = turbo ×32</small>`, 5000);
+  toast(`<b>${r.name}</b><br>${r.waypoints[0].name} → <b>${r.waypoints[1].name}</b><br><small>Follow the arrow · N skips a waypoint · Space toggles turbo ×32</small>`, 5000);
 }
 function stopRoute() {
   guide.stop();
@@ -199,7 +240,7 @@ renderer.domElement.addEventListener('wheel', (e) => {
 function updateCamera(dt: number) {
   const fwd = aircraft.forward;
   const up = aircraft.up;
-  aircraft.model.visible = camMode !== 'cockpit';
+  aircraft.shadowOnly = camMode === 'cockpit';
   if (camMode === 'cockpit') {
     camera.position.copy(aircraft.position).addScaledVector(fwd, 1.4).addScaledVector(up, 0.9);
     camera.quaternion.copy(aircraft.quaternion).multiply(cockpitRot);
@@ -241,6 +282,10 @@ input.onKey = (code) => {
   } else if (code === 'KeyP') paused = !paused;
   else if (code === 'KeyH') help.hidden = !help.hidden;
   else if (code === 'KeyM') minimap.visible = !minimap.visible;
+  else if (code === 'KeyX') {
+    terrain.wireframe = cities.wireframe = !terrain.wireframe;
+    toast(terrain.wireframe ? 'Wireframe on' : 'Wireframe off', 1200);
+  }
   else if (code === 'KeyR') (guide.route ? stopRoute() : startRoute(0));
   else if (code === 'KeyN') guide.skip();
   else if (code === 'KeyF') screenshot();
@@ -258,6 +303,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  output.resize();
 });
 
 // ---------- HUD ----------
@@ -319,14 +365,14 @@ function updateHud(now: number) {
       ? `<span id="city">■ 3D city: ${town.name}${town.year ? ` (${town.year})` : ''}</span>`
       : region
         ? `<span id="lidar">● LiDAR detail: ${region.name}</span>`
-        : '○ global terrain (~30 m)') +
+        : '○ ICGC terrain (5 m; ~30 m outside Catalonia)') +
     `   cam: ${camMode}${input.mouseFlying ? ' · mouse flight' : ''}${paused ? ' · PAUSED' : ''}`;
   const ts = terrain.stats;
   const cs = cities.stats;
   let pts = 0;
   for (const c of clouds) if (c.visible) pts += c.stats.visiblePoints;
   perfEl.textContent =
-    `${fps.toFixed(0)} fps\n` +
+    `${fps.toFixed(0)} fps${auto.enabled && auto.level ? ` · auto quality −${auto.level}` : ''}\n` +
     `tiles ${ts.rendered} drawn · ${ts.loaded} cached${ts.loading ? ` · ${ts.loading} loading` : ''} · z≤${ts.maxZ}\n` +
     `LiDAR points ${(pts / 1e6).toFixed(2)} M` +
     (cs.towns ? `\n3D city tiles ${cs.tiles}${cs.loading ? ` · ${cs.loading} loading` : ''} · ${cs.towns} town${cs.towns > 1 ? 's' : ''}` : '');
@@ -354,7 +400,9 @@ function updateMinimap() {
 let last = performance.now();
 function tick(now: number) {
   requestAnimationFrame(tick);
+  auto.frame(now - last);
   const dt = Math.min(0.05, (now - last) / 1000);
+  if (!paused) skyTime.value += dt;
   last = now;
 
   const controls = input.read(dt);
@@ -364,10 +412,14 @@ function tick(now: number) {
 
   updateCamera(dt);
   guide.update(aircraft.position, aircraft.heading, camera);
+  // City tiles and orthophotos share ICGC's 6 connections: while city detail is downloading, keep
+  // the terrain to a few requests so the city meshes aren't queued behind dozens of photos.
+  terrain.concurrency = cities.visible && cities.stats.loading > 0 ? 4 : terrain.maxConcurrent;
   terrain.update(camera);
   if (cities.visible) cities.update();
-  for (const c of clouds) if (c.visible) c.update(camera, renderer.domElement.height);
-  renderer.render(scene, camera);
+  for (const c of clouds) if (c.visible) c.update(camera, output.height);
+  updateShadow();
+  output.render(scene, camera);
   updateHud(now);
   updateMinimap();
 }
@@ -381,7 +433,9 @@ void loadRegions();
 function screenshot() {
   const hidden = [aircraft.model, guide].filter((o) => o.visible);
   hidden.forEach((o) => (o.visible = false));
-  renderer.render(scene, camera);
+  const scale = output.scale;
+  output.scale = 1; // full resolution whatever the automatic quality
+  output.render(scene, camera);
   // Read the canvas in the same task as the render (the drawing buffer is not preserved).
   const canvas = renderer.domElement;
   const w = where();
@@ -396,6 +450,7 @@ function screenshot() {
     setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
     toast(`📷 Saved ${canvas.width}×${canvas.height}<br><small>${name}</small>`, 2500);
   }, 'image/png');
+  output.scale = scale;
   hidden.forEach((o) => (o.visible = true));
 }
 
@@ -420,5 +475,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

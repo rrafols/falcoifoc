@@ -4,6 +4,7 @@
 // so curvature and meridian convergence stay exact across a town (and across Barcelona's blocks).
 import * as THREE from 'three';
 import { TilesRenderer } from '3d-tiles-renderer';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
@@ -93,7 +94,8 @@ type CityUniforms = {
 /** Coverage mask (terrain.ts): a top-down render of the city tiles around the camera. */
 const MASK_SIZE = 2048; // texels
 const MASK_HALF = 4000; // m; ~3.9 m per texel
-
+/** Reduced copy read back to the CPU, so the terrain skips detail nobody can see under the meshes. */
+const COVER_SIZE = 256; // ~31 m per texel
 
 /**
  * Neighbouring meshes overlap (Barcelona's blocks, Sant Adrià, Badalona…) with the same ground a
@@ -111,28 +113,60 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
     shader.uniforms.uSelf = { value: self };
     shader.uniforms.uLodBias = { value: Math.min(CITY_MAX_BIAS - 3, 2.5 * geometricError) };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCityPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vCityPos;\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;',
+        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;',
       )
+      .replace(
+        '#include <logdepthbuf_vertex>',
+        `#include <logdepthbuf_vertex>
+        {
+          // Per vertex, so that the fragment shader leaves the depth alone (with a reversed depth
+          // buffer) and the GPU can reject hidden pixels early.
+          vec2 cityPos = (modelMatrix * vec4(transformed, 1.0)).xy;
+          float w = max(gl_Position.w, 1.0); // view depth
+          float selfScore = distance(cityPos, uSelf.xy) / uSelf.z;
+          vBias = uLodBias + 0.004 * w;
+          for (int i = 0; i < 40; i++) {
+            if (i >= uCityCount) break;
+            vec4 c = uCities[i];
+            if (distance(cityPos, c.xy) / c.z < selfScore - 1e-4) { vBias += 3.0; break; }
+          }
+          #ifdef USE_REVERSED_DEPTH_BUFFER
+            gl_Position.z *= w / (w + vBias); // depth ≈ near / distance: same pixel, vBias metres further
+          #endif
+        }`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vBias;')
       .replace(
         '#include <logdepthbuf_fragment>',
         `#if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
-        float selfScore = distance(vCityPos.xy, uSelf.xy) / uSelf.z;
-        float bias = uLodBias + 0.004 * vFragDepth;
-        for (int i = 0; i < 40; i++) {
-          if (i >= uCityCount) break;
-          vec4 c = uCities[i];
-          if (distance(vCityPos.xy, c.xy) / c.z < selfScore - 1e-4) { bias += 3.0; break; }
-        }
-        gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( vFragDepth + bias ) * logDepthBufFC * 0.5;
+        gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( vFragDepth + vBias ) * logDepthBufFC * 0.5;
         #endif`,
       );
   };
   material.customProgramCacheKey = () => 'city-owner';
+}
+
+/**
+ * Wireframe view: city meshes swap to one unlit, solid-colour material. Their own materials give
+ * black lines: textured edges lie on the atlas's dark gutters, and the lit material derives normals
+ * from screen-space derivatives, which are degenerate on lines.
+ */
+const WIRE_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffc870, wireframe: true, fog: true });
+function setWire(scene: THREE.Object3D, on: boolean): void {
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (on && mesh.material !== WIRE_MATERIAL) {
+      mesh.userData.material = mesh.material;
+      mesh.material = WIRE_MATERIAL;
+    } else if (!on && mesh.userData.material) {
+      mesh.material = mesh.userData.material;
+      delete mesh.userData.material;
+    }
+  });
 }
 
 /** Re-places each loaded tile with the transform linearised at its own centre. */
@@ -144,6 +178,7 @@ class PlacementPlugin {
     group: THREE.Matrix4,
     private self: THREE.Vector3,
     private shared: CityUniforms,
+    private wireframe: () => boolean,
   ) {
     this.groupInverse = group.clone().invert();
   }
@@ -158,9 +193,11 @@ class PlacementPlugin {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m && 'map' in m) {
         (m as THREE.MeshBasicMaterial).fog = true;
+        o.receiveShadow = true; // the aircraft's
         patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0);
       }
     });
+    if (this.wireframe()) setWire(scene, true);
   }
 }
 
@@ -175,6 +212,16 @@ export class Cities extends THREE.Group {
     this._errorTarget = v;
     for (const c of this.list) if (c.tiles) c.tiles.errorTarget = v;
   }
+  private _wireframe = false;
+  /** Draw only the triangle edges (key X). */
+  get wireframe() {
+    return this._wireframe;
+  }
+  set wireframe(v: boolean) {
+    this._wireframe = v;
+    for (const c of this.list)
+      c.tiles?.forEachLoadedModel((scene) => setWire(scene, v));
+  }
   private raycaster = new THREE.Raycaster();
   private down = new THREE.Vector3(0, 0, -1);
   private mask = new THREE.WebGLRenderTarget(MASK_SIZE, MASK_SIZE, {
@@ -188,6 +235,31 @@ export class Cities extends THREE.Group {
   private maskScene = new THREE.Scene();
   private maskCentre = new THREE.Vector2(Infinity, Infinity);
   private maskDirty = true;
+  private cover = new THREE.WebGLRenderTarget(COVER_SIZE, COVER_SIZE, {
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false,
+  });
+  /** 1 only where every sample of the mask inside the texel is covered. */
+  private coverQuad = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: { tMask: { value: this.mask.texture } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tMask;
+        void main() {
+          ivec2 b = ivec2(gl_FragCoord.xy) * ${MASK_SIZE / COVER_SIZE};
+          float m = 1.0;
+          for (int y = 0; y < ${MASK_SIZE / COVER_SIZE}; y++)
+            for (int x = 0; x < ${MASK_SIZE / COVER_SIZE}; x++) m = min(m, texelFetch(tMask, b + ivec2(x, y), 0).r);
+          gl_FragColor = vec4(m);
+        }`,
+      depthTest: false, depthWrite: false,
+    }),
+  );
+  private coverPixels = new Uint8Array(COVER_SIZE * COVER_SIZE * 4);
+  /** Centre of the last copy read back; null = none. */
+  private coverCentre: THREE.Vector2 | null = null;
+  private coverBusy = false;
+  private coverStale = false;
+  private coverAt = 0;
   private markDirty = () => (this.maskDirty = true);
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -262,7 +334,7 @@ export class Cities extends THREE.Group {
     t.group.matrixWorldNeedsUpdate = true;
     // Barcelona's blocks are glTF with CESIUM_RTC centres.
     t.registerPlugin(new GLTFExtensionsPlugin({ rtc: true, metadata: false }));
-    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms));
+    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe));
     // The download queue is shared by all towns.
     (t.downloadQueue as unknown as { maxJobsPerOrigin: number }).maxJobsPerOrigin = MAX_DOWNLOADS;
     t.errorTarget = this.errorTarget;
@@ -309,8 +381,10 @@ export class Cities extends THREE.Group {
     const rect = this.uniforms.uMaskRect.value;
     if (!any) {
       rect.z = 0;
+      this.coverCentre = null;
       return;
     }
+    if (this.coverStale && !this.coverBusy && performance.now() - this.coverAt > 400) this.readCover();
     const cam = this.camera.position;
     if (!this.maskDirty && this.maskCentre.distanceTo(new THREE.Vector2(cam.x, cam.y)) < MASK_HALF / 4) return;
     this.maskDirty = false;
@@ -333,6 +407,35 @@ export class Cities extends THREE.Group {
     r.setClearColor(clear, alpha);
     parent?.add(this);
     rect.set(this.maskCentre.x, this.maskCentre.y, MASK_HALF);
+    this.coverStale = true;
+  }
+
+  private readCover(): void {
+    this.coverBusy = true;
+    this.coverStale = false;
+    this.coverAt = performance.now();
+    const centre = this.maskCentre.clone();
+    const r = this.renderer;
+    const target = r.getRenderTarget();
+    r.setRenderTarget(this.cover);
+    this.coverQuad.render(r);
+    r.setRenderTarget(target);
+    r.readRenderTargetPixelsAsync(this.cover, 0, 0, COVER_SIZE, COVER_SIZE, this.coverPixels)
+      .then(() => (this.coverCentre = centre), () => (this.coverCentre = null))
+      .finally(() => (this.coverBusy = false));
+  }
+
+  /** Whether loaded meshes hide the ground everywhere in a world-frame rectangle. */
+  covers(box: THREE.Box3): boolean {
+    const c = this.coverCentre;
+    if (!c || !this.visible) return false;
+    const texel = (2 * MASK_HALF) / COVER_SIZE;
+    const x0 = Math.floor((box.min.x - c.x + MASK_HALF) / texel), x1 = Math.floor((box.max.x - c.x + MASK_HALF) / texel);
+    const y0 = Math.floor((box.min.y - c.y + MASK_HALF) / texel), y1 = Math.floor((box.max.y - c.y + MASK_HALF) / texel);
+    if (x0 < 0 || y0 < 0 || x1 >= COVER_SIZE || y1 >= COVER_SIZE) return false;
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) if (this.coverPixels[(y * COVER_SIZE + x) * 4] < 128) return false;
+    return true;
   }
 
   /** Height of the city mesh under a world position, or null if none is loaded there. */

@@ -16,28 +16,29 @@ npm run build:pages   # static build for GitHub Pages → ../docs (no LiDAR poin
 | ← / → or A / D | bank and turn (wings level when released) |
 | Q / E | rudder |
 | W / S | throttle |
-| Shift (hold) | turbo ×4 for fast travel |
-| Space (hold) | super turbo ×32 |
+| Shift | toggle turbo ×4 for fast travel |
+| Space | toggle super turbo ×32 |
 | C | camera: chase · cockpit · cinematic (scroll = chase distance) |
 | click the view | mouse flight (Esc releases) |
 | 1–9 / "Go to" menu | jump to a place |
 | R / "Guided route" menu | start or stop route 1; follow the orange arrow and pillar |
 | N | skip to the next route waypoint |
 | F | save a screenshot (PNG) of the view, without the aircraft, route markers or panels |
+| X | wireframe: city meshes as edges, terrain as its triangle grid (tile borders only where the grid is denser than 3 px) |
 | L | copy the current position as a `places.ts` line (also `where()` in the browser console) |
 | P / H | pause / help |
 
-A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle, A turbo, B super turbo.
+A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle, A / B toggle turbo / super turbo.
 
 ## Data layers
 
 1. **Everywhere** (streamed live, no preprocessing):
-   - elevation from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium, ~30 m here);
+   - elevation from ICGC's terrain-RGB tiles (`terreny-5m-30m-rgb-extent` on tilemaps.icgc.cat: 5 m model of Catalonia, 30 m around it, up to z14, ~0.1 s a tile), falling back to [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium, ~30 m, z12) where ICGC has no data;
    - imagery from the ICGC orthophoto tiles (`geoserveis.icgc.cat/.../mapa-base/wmts/orto/MON3857NW`, zoom up to 19).
 2. **LiDAR regions** (`public/regions/`, built offline):
-   - a LiDAR elevation model replaces the 30 m elevation there. Built with `--surface` (both bundled regions), it is the highest return per cell, so buildings, trees and palms have real height in the textured terrain; a 3×3 median removes masts and wires;
+   - a LiDAR elevation model replaces the 5 m elevation there. Built with `--surface` (both bundled regions), it is the highest return per cell, so buildings, trees and palms have real height in the textured terrain; a 3×3 median removes masts and wires;
    - cells with no returns (open sea) fall back to the global elevation;
-   - terrain tiles refine one zoom level further (two for 1 m models), with 64×64 grids.
+   - terrain tiles over them use 64×64 grids at every close zoom level.
 3. **LiDAR points:** vegetation and buildings from the region's COPC file, streamed with the viewer's LOD code. Ground and noise classes are hidden. Points fade out after ~0.9 km so the photo texture takes over.
 
 4. **3D city models** (streamed live): ICGC's photo-textured meshes
@@ -46,12 +47,34 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
    - each town gets its own loader when the camera is within 9 km of it (dropped beyond 13 km);
    - every tile is placed with an ECEF → UTM transform linearised at its own centre, and heights go
      from ellipsoidal to sea level with an EGM2008 grid (`src/geoid.ts`, ~46–54 m here);
-   - under loaded towns the terrain's depth is pushed back 30 m+ so the mesh's own ground wins;
+   - under loaded towns the terrain's depth is pushed back 40 m+ so the mesh's own ground wins, and
+     wherever a top-down coverage mask of the loaded tiles (±4 km around the camera) shows a mesh,
+     behind everything, so slopes seen at grazing angles don't poke through;
    - the visible ground (camera clamp, skimming) is the city mesh where there is one;
-   - the "Detail" slider also sets their screen-space error (6 px at the default);
-   - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered.
+   - the "Detail" slider also sets their screen-space error (3.6 px at the starting, maximum setting);
+   - city tiles and orthophotos share ICGC's 6 HTTP/1.1 connections, so while city tiles download
+     the terrain is held to 4 requests at a time;
+   - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered, nor is
+     L'Hospitalet de Llobregat (a flat strip between Sant Joan Despí's and Barcelona's meshes).
 
 The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. Web Mercator tile vertices are projected into it.
+
+## Rendering
+
+- **Detail levels** (`src/terrain/`): orthophotos up to z19 (0.22 m per pixel) near the camera, but only z15 over
+  open sea and z16 where a city mesh hides the ground. New tiles morph from their parent's shape and photo
+  into their own over 0.25 s. Lighting normals are textures sampled from the full elevation tiles, with a
+  border from the neighbouring tiles so there are no seams.
+- **Streaming:** the most visibly coarse tiles load first, then those around where the camera will be in 3 s.
+  Requests nobody needs any more are cancelled, and close-up tiles are skipped when flying too fast to see them.
+- **Atmosphere** (`src/sky.ts`): one sky model gives the dome, the haze (density falls with altitude; replaces
+  three.js's fog chunks) and the reflections on the water. High clouds are a procedural layer at 11 km.
+- **Water:** drawn where the ground is at sea level and the (blurred) photo is dark or blue.
+- **Shadow:** only the aircraft casts one; the orthophotos already contain the terrain's.
+- **Depth:** reversed float depth buffer (needs `EXT_clip_control`), falling back to a logarithmic one. Only
+  terrain tiles near a loaded 3D city write their depth in the shader.
+- **Auto quality** (`src/output.ts`): below 45 fps the resolution and detail step down, above 57 fps they
+  step back up. "Detail" sets the ceiling; the checkbox in the menu turns it off.
 
 ## Adding a LiDAR region
 

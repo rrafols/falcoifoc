@@ -42,5 +42,31 @@ export function tileIndices(seg: number): Uint32Array {
   return idx;
 }
 
-/** Finest Terrarium zoom used: ~30 m data here, finer elevation tiles add nothing. */
-export const ELEV_MAX_Z = 12;
+/** How far a tile's skirt hangs below its edges (m), for a tile this wide. */
+export const skirtDepth = (tileM: number) => Math.max(5, tileM * 0.04);
+
+/**
+ * Heights of a tile's vertices on its parent's mesh, where the tile starts from when it fades in.
+ * `parent` and the result use the vertex layout above; (qx, qy) is the tile's quadrant (0 or 1).
+ */
+export function heightsOnParent(parent: Float32Array, pseg: number, seg: number, qx: number, qy: number, skirt: number): Float32Array {
+  const out = new Float32Array(vertexCount(seg));
+  const s = seg + 1, ps = pseg + 1;
+  for (let j = 0; j <= seg; j++) {
+    const y = ((qy + j / seg) / 2) * pseg, y0 = Math.min(Math.floor(y), pseg - 1), fy = y - y0;
+    for (let i = 0; i <= seg; i++) {
+      const x = ((qx + i / seg) / 2) * pseg, x0 = Math.min(Math.floor(x), pseg - 1), fx = x - x0;
+      const k = y0 * ps + x0;
+      const a = parent[k * 3 + 2], b = parent[k * 3 + 5], c = parent[(k + ps) * 3 + 2], d = parent[(k + ps) * 3 + 5];
+      // Same diagonal as tileIndices: triangles (a, c, b) and (b, c, d).
+      out[j * s + i] = fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy);
+    }
+  }
+  edgeRing(seg).forEach((src, k) => (out[gridVertexCount(seg) + k] = out[src] - skirt));
+  return out;
+}
+
+/** Finest elevation zoom: ICGC's terrain-RGB tiles stop at z14 (~7 m/px from their 5 m model). */
+export const ELEV_MAX_Z = 14;
+/** Finest Terrarium zoom used where ICGC has no data: ~30 m data, finer tiles add nothing. */
+export const TERRARIUM_MAX_Z = 12;

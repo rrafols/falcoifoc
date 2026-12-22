@@ -160,7 +160,8 @@ void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     if (dot(p, p) > 1.0) discard;
   }
-  fragColor = vec4(vColor, 1.0);
+  // The scene target expects linear colour; the values above are display-referred.
+  fragColor = vec4(mix(vColor / 12.92, pow((vColor + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor)), 1.0);
 }
 `;
 
