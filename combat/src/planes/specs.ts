@@ -2,7 +2,7 @@
 // Figures are rounded from published ones, which differ between sources and versions.
 
 export type Side = 'rep' | 'nat';
-export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'me323' | 'zeppelin';
+export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'me323' | 'zeppelin' | 'titan' | 'hydra';
 
 export interface Gun {
   /** Muzzle in the body frame (m): x forward, y left, z up. */
@@ -52,7 +52,21 @@ const breda = { rate: 11.5, damage: 2.6, speed: 760 }; // 12.7 mm
 const mg17 = { rate: 18, damage: 1, speed: 850 }; // 7.92 mm, some firing through the propeller
 
 const hispano = { rate: 10, damage: 5, speed: 840 }; // 20 mm
+const m2 = { rate: 13, damage: 1.3, speed: 880 }; // 12.7 mm, the Americans' .50
 const mg151 = { rate: 11, damage: 2.6, speed: 780 }; // 20 mm, four of them
+
+/** The hull that both airships share. */
+const AIRSHIP = {
+  side: 'nat' as Side, about: '',
+  span: 34, length: 190, mass: 200000, area: 60, power: 4_000_000, vmax: 30, vne: 60, clMax: 1, gMax: 0.35, rollRate: 0.1, hp: 660,
+  guns: [], ammo: 0,
+  turrets: [
+    { at: [58, 0, 11.6], dir: [0.3, 0, 1], cone: 75 }, { at: [0, 0, 14.4], dir: [0, 0, 1], cone: 75 }, { at: [-50, 0, 10.6], dir: [-0.3, 0, 1], cone: 75 },
+    { at: [44, 0, -18.6], dir: [0.5, 0, -0.85], cone: 75 }, { at: [-20, 0, -14.4], dir: [-0.2, 0, -1], cone: 75 },
+    { at: [10, 14.2, 0], dir: [0, 1, 0], cone: 70 }, { at: [10, -14.2, 0], dir: [0, -1, 0], cone: 70 },
+  ],
+  hull: { half: 95, radius: 14 },
+} satisfies Partial<PlaneSpec>;
 
 export const SPECS: Record<PlaneId, PlaneSpec> = {
   i15: {
@@ -140,6 +154,49 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     guns: [[1.3, 1.2, -0.15], [1.3, -1.2, -0.15]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
     ammo: 300, turrets: [],
   },
+  p51: {
+    id: 'p51', name: 'North American P-51D Mustang', nick: 'Mustang', side: 'rep', about: '',
+    span: 11.28, length: 9.83, mass: 4300, area: 21.9, power: 1_280_000, vmax: 165, vne: 225, clMax: 1.35, gMax: 8, rollRate: 3.6, hp: 44,
+    guns: [2.0, 2.25, 2.5, -2.0, -2.25, -2.5].map((y) => ({ at: [0.95, y, -0.33] as [number, number, number], ...m2 })),
+    ammo: 600, turrets: [],
+  },
+  p38: {
+    id: 'p38', name: 'Lockheed P-38 Lightning', nick: 'Lightning', side: 'rep', about: '',
+    span: 15.85, length: 11.53, mass: 7900, area: 30.4, power: 2_100_000, vmax: 158, vne: 205, clMax: 1.4, gMax: 7.5, rollRate: 2.8, hp: 65,
+    guns: [...[[3.5, 0.13, 0.08], [3.5, -0.13, 0.08], [3.3, 0.2, -0.02], [3.3, -0.2, -0.02]].map((at) => ({ at: at as [number, number, number], ...m2 })), { at: [3.75, 0, -0.12], ...hispano }],
+    ammo: 500, turrets: [],
+  },
+  bf109g: {
+    id: 'bf109g', name: 'Messerschmitt Bf 109 G', nick: 'Bf 109 G', side: 'nat', about: '',
+    span: 9.92, length: 8.95, mass: 3150, area: 16.1, power: 1_085_000, vmax: 150, vne: 208, clMax: 1.35, gMax: 8, rollRate: 3.2, hp: 42,
+    guns: [{ at: [3.6, 0, 0.02], rate: 11, damage: 5, speed: 780 }, ...[0.16, -0.16].map((y) => ({ at: [2.2, y, 0.44] as [number, number, number], rate: 15, damage: 1.5, speed: 750 }))],
+    ammo: 450, turrets: [],
+  },
+  yak3: {
+    id: 'yak3', name: 'Yakovlev Yak-3', nick: 'Yak-3', side: 'rep', about: '',
+    span: 9.2, length: 8.5, mass: 2690, area: 14.85, power: 970_000, vmax: 154, vne: 195, clMax: 1.4, gMax: 8.5, rollRate: 3.9, hp: 36,
+    guns: [{ at: [3.5, 0, 0], rate: 11, damage: 5, speed: 790 }, ...[0.16, -0.16].map((y) => ({ at: [2.1, y, 0.42] as [number, number, number], rate: 14, damage: 1.4, speed: 840 }))],
+    ammo: 450, turrets: [],
+  },
+  zero: {
+    id: 'zero', name: 'Mitsubishi A6M5 Zero', nick: 'Zero', side: 'nat', about: '',
+    span: 11.0, length: 9.12, mass: 2740, area: 21.3, power: 843_000, vmax: 132, vne: 180, clMax: 1.45, gMax: 7.5, rollRate: 3.0, hp: 30,
+    guns: [...[2.2, -2.2].map((y) => ({ at: [1.0, y, -0.28] as [number, number, number], rate: 8.5, damage: 4.5, speed: 700 })), ...[0.18, -0.18].map((y) => ({ at: [1.7, y, 0.5] as [number, number, number], ...pv1 }))],
+    ammo: 450, turrets: [],
+  },
+  // Two engines in line: one propeller pulls, the other pushes.
+  do335: {
+    id: 'do335', name: 'Dornier Do 335 Pfeil', nick: 'Pfeil', side: 'nat', about: '',
+    span: 13.8, length: 13.85, mass: 9600, area: 38.5, power: 2_650_000, vmax: 178, vne: 235, clMax: 1.35, gMax: 7, rollRate: 2.6, hp: 75,
+    guns: [{ at: [6.3, 0, 0], rate: 8, damage: 9, speed: 720 }, ...[0.2, -0.2].map((y) => ({ at: [4.0, y, 0.66] as [number, number, number], ...mg151 }))],
+    ammo: 350, turrets: [],
+  },
+  sm79: {
+    id: 'sm79', name: 'Savoia-Marchetti SM.79 Sparviero', nick: 'SM.79', side: 'nat', about: '',
+    span: 21.2, length: 16.2, mass: 10500, area: 61.7, power: 1_750_000, vmax: 100, vne: 135, clMax: 1.45, gMax: 3, rollRate: 0.7, hp: 165,
+    guns: [], ammo: 0,
+    turrets: [{ at: [-2.2, 0, 1.45], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-3.6, 0, -1.25], dir: [-0.8, 0, -0.6], cone: 55 }],
+  },
   // Bosses. Their strength is shared out among the parts that keep them in the air (boss.ts).
   me323: {
     id: 'me323', name: 'Messerschmitt Me 323 Gigant', nick: 'Gigant', side: 'nat', about: '',
@@ -151,16 +208,19 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
       { at: [-7.0, 0, -1.5], dir: [-0.6, 0, -0.8], cone: 65 },
     ],
   },
-  zeppelin: {
-    id: 'zeppelin', name: 'Armoured airship', nick: 'Zeppelin', side: 'nat', about: '',
-    span: 34, length: 190, mass: 200000, area: 60, power: 4_000_000, vmax: 30, vne: 60, clMax: 1, gMax: 0.35, rollRate: 0.1, hp: 660,
+  zeppelin: { id: 'zeppelin', name: 'Armoured airship', nick: 'Zeppelin', ...AIRSHIP },
+  // Launches fighters (arcade.ts).
+  hydra: { id: 'hydra', name: 'Hydra carrier airship', nick: 'Hydra', ...AIRSHIP },
+  // Twice the size of a B-17, with six engines (shapes.ts).
+  titan: {
+    id: 'titan', name: 'Titan giant fortress', nick: 'Titan', side: 'nat', about: '',
+    span: 63.2, length: 45.4, mass: 90000, area: 527, power: 12_000_000, vmax: 80, vne: 110, clMax: 1.5, gMax: 2, rollRate: 0.4, hp: 480,
     guns: [], ammo: 0,
     turrets: [
-      { at: [58, 0, 11.6], dir: [0.3, 0, 1], cone: 75 }, { at: [0, 0, 14.4], dir: [0, 0, 1], cone: 75 }, { at: [-50, 0, 10.6], dir: [-0.3, 0, 1], cone: 75 },
-      { at: [44, 0, -18.6], dir: [0.5, 0, -0.85], cone: 75 }, { at: [-20, 0, -14.4], dir: [-0.2, 0, -1], cone: 75 },
-      { at: [10, 14.2, 0], dir: [0, 1, 0], cone: 70 }, { at: [10, -14.2, 0], dir: [0, -1, 0], cone: 70 },
+      { at: [8.6, 0, 3.4], dir: [0.3, 0, 1], cone: 75 }, { at: [-6, 0, 2.7], dir: [-0.5, 0, 0.85], cone: 70 },
+      { at: [-4.8, 0, -3.1], dir: [-0.2, 0, -1], cone: 75 }, { at: [12, 0, -2.3], dir: [0.7, 0, -0.7], cone: 65 }, { at: [-21.4, 0, 0.9], dir: [-1, 0, 0.1], cone: 55 },
+      { at: [-7, 1.9, 0.7], dir: [-0.2, 1, 0], cone: 65 }, { at: [-7, -1.9, 0.7], dir: [-0.2, -1, 0], cone: 65 },
     ],
-    hull: { half: 95, radius: 14 },
   },
 };
 

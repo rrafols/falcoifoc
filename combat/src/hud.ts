@@ -3,12 +3,19 @@ import * as THREE from 'three';
 import { ArcadeWorld } from './arcade';
 import type { Boss } from './boss';
 import { FpsHistory } from './fps';
+import { number, t } from './i18n';
 import { leadPoint } from './pilot';
 import type { Plane } from './plane';
 import { enemyOf, type Side } from './planes/specs';
 import type { World } from './world';
 
-const FRIEND = '#8ecbff', FOE = '#ff7b6b', GOLD = '#ffd166', INK = 'rgba(10, 16, 22, 0.55)';
+const INK = 'rgba(10, 16, 22, 0.55)';
+let FRIEND = '#8ecbff', FOE = '#ff7b6b', GOLD = '#ffd166', GOOD = '#7ee787', safe = false;
+/** Blue and orange with white instead of red, green and yellow, for colour-blind players. */
+export function setColours(blindSafe: boolean): void {
+  safe = blindSafe;
+  [FRIEND, FOE, GOLD, GOOD] = safe ? ['#6cc0ff', '#ff8a1f', '#ffffff', '#6cc0ff'] : ['#8ecbff', '#ff7b6b', '#ffd166', '#7ee787'];
+}
 const MAP = 'https://www.ign.es/wms/pnoa-historico?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=AMS_1956-1957&STYLES=&CRS=EPSG:3857&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg';
 const MODERN_MAP = 'https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:3857&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg';
 const MAP_SIZE = 22000; // m
@@ -21,6 +28,10 @@ export interface HudState {
   cockpit: boolean;
   fps: FpsHistory;
   message: string | null;
+  /** The kill camera is on: nothing but the picture. */
+  cinema: boolean;
+  radio: { who: string; text: string } | null;
+  keys: { boost: string; missile: string };
 }
 
 export class Hud {
@@ -83,11 +94,18 @@ export class Hud {
     if (!world) return;
     s.camera.updateMatrixWorld();
     const me = world.player;
+    if (s.cinema) {
+      const bar = this.h * 0.09;
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, this.w, bar);
+      g.fillRect(0, this.h - bar, this.w, bar);
+      return this.messages(s);
+    }
     this.markers(world, s);
     if (me?.alive) {
       this.sights(me, s);
-      this.instruments(me);
-      if (world instanceof ArcadeWorld) this.condition(world, me);
+      this.instruments(me, s);
+      if (world instanceof ArcadeWorld) this.condition(world, me, s);
       this.warnings(world, me);
     }
     if (world instanceof ArcadeWorld) this.arcade(world);
@@ -96,28 +114,29 @@ export class Hud {
     this.messages(s);
   }
 
-  private text(t: string, x: number, y: number, size = 13, color = '#fff', align: CanvasTextAlign = 'left', bold = false): void {
+  private text(text: string, x: number, y: number, size = 13, color = '#fff', align: CanvasTextAlign = 'left', bold = false): void {
     const g = this.g;
     g.font = `${bold ? '600 ' : ''}${size}px ui-sans-serif, system-ui, sans-serif`;
     g.textAlign = align;
     g.lineWidth = 3;
     g.strokeStyle = 'rgba(0,0,0,0.55)';
     g.lineJoin = 'round';
-    g.strokeText(t, x, y);
+    g.strokeText(text, x, y);
     g.fillStyle = color;
-    g.fillText(t, x, y);
+    g.fillText(text, x, y);
   }
 
   private markers(world: World, s: HudState): void {
     const g = this.g, me = world.player;
-    const from = me?.pos ?? s.camera.position;
+    const from = me?.pos ?? s.camera.position, sight = world instanceof ArcadeWorld ? world.sight : Infinity;
     // With many aircraft about, only the closest enemies get a name and an aiming mark.
     const crowd = world instanceof ArcadeWorld ? world.planes.filter((p) => p.alive && p.side !== world.side).sort((a, b) => from.distanceToSquared(a.pos) - from.distanceToSquared(b.pos)).slice(0, 3) : null;
     for (const p of world.planes) {
       if (p === me || !p.alive) continue;
       const named = !crowd || crowd.includes(p) || p === s.locked || (world instanceof ArcadeWorld && (p === world.lock || world.isBomber(p)));
       const foe = p.side !== world.side, d = from.distanceTo(p.pos);
-      if (d > (foe ? 12000 : 6000)) continue;
+      // Bad weather hides them; bombers are reported from the ground.
+      if (d > (foe ? 12000 : 6000) || (sight < d && !(world instanceof ArcadeWorld && world.isBomber(p)))) continue;
       const at = this.project(p.pos, s.camera);
       const color = foe ? FOE : FRIEND;
       const inside = !at.behind && at.x > 20 && at.x < this.w - 20 && at.y > 20 && at.y < this.h - 20;
@@ -215,17 +234,17 @@ export class Hud {
         if (at.behind) continue;
         while (used.some((u) => Math.abs(u.x - at.x) < 125 && Math.abs(u.y - at.y) < 13)) at.y -= 13;
         used.push({ x: at.x, y: at.y });
-        this.text(`▼ ${a.name} ${(from.distanceTo(a.pos) / 1000).toFixed(1)} km`, at.x, at.y, 11, FRIEND, 'center');
+        this.text(`▼ ${t(a.name)} ${(from.distanceTo(a.pos) / 1000).toFixed(1)} km`, at.x, at.y, 11, FRIEND, 'center');
       }
     }
     // Ground targets.
-    for (const t of world.targets) {
-      if (t.hp <= 0 || t.kind === 'positions') continue;
-      const d = from.distanceTo(t.pos);
-      if (d > 4500 && t.kind !== 'bridge') continue;
-      const at = this.project(new THREE.Vector3(t.pos.x, t.pos.y, t.pos.z + 5), s.camera);
+    for (const q of world.targets) {
+      if (q.hp <= 0 || q.kind === 'positions') continue;
+      const d = from.distanceTo(q.pos);
+      if (d > 4500 && q.kind !== 'bridge') continue;
+      const at = this.project(new THREE.Vector3(q.pos.x, q.pos.y, q.pos.z + 5), s.camera);
       if (at.behind) continue;
-      g.fillStyle = t.side === world.side ? FRIEND : FOE;
+      g.fillStyle = q.side === world.side ? FRIEND : FOE;
       g.globalAlpha = 0.85;
       g.beginPath();
       g.moveTo(at.x, at.y - 6);
@@ -233,7 +252,7 @@ export class Hud {
       g.lineTo(at.x + 5, at.y - 14);
       g.fill();
       g.globalAlpha = 1;
-      if (t.kind === 'bridge') this.text(`${t.name} ${(d / 1000).toFixed(1)} km`, at.x, at.y - 20, 11, g.fillStyle as string, 'center');
+      if (q.kind === 'bridge') this.text(`${q.name} ${(d / 1000).toFixed(1)} km`, at.x, at.y - 20, 11, g.fillStyle as string, 'center');
     }
     // Where a bomb dropped now would land.
     if (me?.alive && me.bombs > 0 && me.vel.z < 5) {
@@ -293,7 +312,7 @@ export class Hud {
     }
   }
 
-  private instruments(me: Plane): void {
+  private instruments(me: Plane, s: HudState): void {
     const g = this.g, x = 24, y = this.h - 150;
     g.fillStyle = INK;
     g.beginPath();
@@ -313,21 +332,21 @@ export class Hud {
       this.text(value, x + 186, yy + 7, 11, '#fff', 'right');
     };
     const a = me.arcade;
-    if (a) bar('Boost', a.boost, y + 44, a.boosting ? GOLD : FRIEND, 'Shift');
-    else bar('Throttle', me.controls.throttle, y + 44, '#fff', `${Math.round(me.controls.throttle * 100)}%`);
+    if (a) bar(t('Boost'), a.boost, y + 44, a.boosting ? GOLD : FRIEND, s.keys.boost);
+    else bar(t('Throttle'), me.controls.throttle, y + 44, '#fff', `${Math.round(me.controls.throttle * 100)}%`);
     const left = 1 - me.damage;
-    bar('Airframe', left, y + 62, left > 0.6 ? '#7ee787' : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
-    if (a) bar('Gun heat', a.heat, y + 80, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? 'HOT' : '');
-    else bar('Rounds', me.ammo / me.spec.ammo, y + 80, me.ammo ? '#fff' : FOE, `${me.ammo * me.spec.guns.length}`);
-    this.text(`${me.load.toFixed(1)} g${a ? '' : me.bombs ? `  ·  Bombs: ${'●'.repeat(me.bombs)} (B)` : ''}`, x, y + 108, 12, me.bombs ? '#ff9f43' : '#c9d4df');
+    bar(t('Airframe'), left, y + 62, left > 0.6 ? GOOD : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
+    if (a) bar(t('Gun heat'), a.heat, y + 80, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
+    else bar(t('Rounds'), me.ammo / me.spec.ammo, y + 80, me.ammo ? '#fff' : FOE, `${me.ammo * me.spec.guns.length}`);
+    this.text(`${me.load.toFixed(1)} g${a ? '' : me.bombs ? `  ·  ${t('Bombs')}: ${'●'.repeat(me.bombs)} (B)` : ''}`, x, y + 108, 12, me.bombs ? '#ff9f43' : '#c9d4df');
   }
 
   private warnings(world: World, me: Plane): void {
     const y = this.h * 0.7;
     const h = world.ground(me.pos.x + me.vel.x * 3, me.pos.y + me.vel.y * 3);
-    if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text('PULL UP', this.w / 2, y, 26, FOE, 'center', true);
-    else if (me.stalling) this.text('STALL · lower the nose', this.w / 2, y, 20, FOE, 'center', true);
-    else if (!me.arcade && me.speed > me.spec.vne * 0.97) this.text('TOO FAST', this.w / 2, y, 20, FOE, 'center', true);
+    if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text(t('PULL UP'), this.w / 2, y, 26, FOE, 'center', true);
+    else if (me.stalling) this.text(t('STALL · lower the nose'), this.w / 2, y, 20, FOE, 'center', true);
+    else if (!me.arcade && me.speed > me.spec.vne * 0.97) this.text(t('TOO FAST'), this.w / 2, y, 20, FOE, 'center', true);
     const age = (performance.now() - this.struck) / 500;
     if (age < 1) {
       const g = this.g, grad = g.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.35, this.w / 2, this.h / 2, this.h * 0.85);
@@ -344,9 +363,9 @@ export class Hud {
     g.beginPath();
     g.roundRect(mid - 150, 10, 300, 62, 8);
     g.fill();
-    this.text(w.score.toLocaleString('en'), mid, 40, 28, GOLD, 'center', true);
-    if (w.quick) this.text(`${w.freeForAll ? `place ${w.place}   ·   rivals ${w.enemies}` : `blue ${w.allies}   ·   red ${w.enemies}`}   ·   kills ${w.playerKills}   ·   aircraft ${w.lives}`, mid, 61, 12, '#dfe7ee', 'center');
-    else this.text(`Wave ${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}   ·   enemies ${w.enemies}   ·   aircraft ${w.lives}`, mid, 61, 12, '#dfe7ee', 'center');
+    this.text(number(w.score), mid, 40, 28, GOLD, 'center', true);
+    if (w.quick) this.text(t(w.freeForAll ? 'place {place}   ·   rivals {red}   ·   kills {kills}   ·   aircraft {lives}' : 'blue {blue}   ·   red {red}   ·   kills {kills}   ·   aircraft {lives}', { place: w.place, blue: w.allies, red: w.enemies, kills: w.playerKills, lives: w.lives }), mid, 61, 12, '#dfe7ee', 'center');
+    else this.text(t('Wave {n}   ·   enemies {red}   ·   aircraft {lives}', { n: `${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}`, red: w.enemies, lives: w.lives }), mid, 61, 12, '#dfe7ee', 'center');
     if (w.combo > 1) {
       this.text(`×${w.combo}`, mid + 166, 44, 28, GOLD, 'left', true);
       g.fillStyle = 'rgba(255,255,255,0.25)';
@@ -356,42 +375,44 @@ export class Hud {
     }
     const recent = w.popups.filter((p) => w.time - p.at < 1.8);
     recent.forEach((p, i) => {
-      const t = (w.time - p.at) / 1.8;
-      g.globalAlpha = Math.min(1, (1 - t) * 2.5);
-      this.text(p.text, mid, this.h * 0.4 - (recent.length - 1 - i) * 24 - t * 14, 18, GOLD, 'center', true);
+      const k = (w.time - p.at) / 1.8;
+      g.globalAlpha = Math.min(1, (1 - k) * 2.5);
+      this.text(p.text, mid, this.h * 0.4 - (recent.length - 1 - i) * 24 - k * 14, 18, GOLD, 'center', true);
     });
     g.globalAlpha = 1;
-    if (w.low) this.text('LOW FLYING', mid, this.h * 0.64, 14, FRIEND, 'center', true);
-    if (w.player?.alive && w.nearEdge(w.player) > 0.15) this.text('EDGE OF THE AREA', mid, this.h * 0.75, 18, FOE, 'center', true);
+    if (w.low) this.text(t('LOW FLYING'), mid, this.h * 0.64, 14, FRIEND, 'center', true);
+    if (w.player?.alive && w.nearEdge(w.player) > 0.15) this.text(t('EDGE OF THE AREA'), mid, this.h * 0.75, 18, FOE, 'center', true);
     // What has to be protected.
     w.assets.forEach((a, i) => {
-      const x = mid - 150 + i * 102, k = a.hp / 100, color = k > 0.6 ? '#7ee787' : k > 0.3 ? GOLD : FOE;
+      const x = mid - 150 + i * 102, k = a.hp / 100, color = k > 0.6 ? GOOD : k > 0.3 ? GOLD : FOE;
       g.fillStyle = INK;
       g.fillRect(x, 78, 96, 24);
-      this.text(a.name, x + 48, 90, 11, a.hp > 0 ? '#dfe7ee' : '#8a94a0', 'center');
+      this.text(t(a.name), x + 48, 90, 11, a.hp > 0 ? '#dfe7ee' : '#8a94a0', 'center');
       g.fillStyle = 'rgba(255,255,255,0.2)';
       g.fillRect(x + 6, 94, 84, 4);
       g.fillStyle = color;
       g.fillRect(x + 6, 94, 84 * k, 4);
     });
     const raid = w.planes.filter((p) => p.alive && w.isBomber(p) && !w.bossOf(p) && !w.pilots.get(p)!.bombed);
-    if (w.divers.length && w.time % 0.5 < 0.32) this.text('DIVE BOMBER GOING DOWN', mid, this.h * 0.26, 20, FOE, 'center', true);
-    if (w.boss?.plane.alive) this.boss(w, w.boss);
+    if (w.divers.length && w.time % 0.5 < 0.32) this.text(t('DIVE BOMBER GOING DOWN'), mid, this.h * 0.26, 20, FOE, 'center', true);
+    const bosses = w.flyingBosses;
+    if (bosses.length === 1) this.boss(w, bosses[0]);
+    else if (bosses.length) this.bossList(w, bosses);
     if (raid.length) {
       const near = Math.min(...raid.map((p) => Math.min(...w.assets.filter((a) => a.hp > 0).map((a) => Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) / p.speed))));
-      this.text(`${raid.length} bomber${raid.length > 1 ? 's' : ''} · ${Math.max(0, Math.round(near))} s to target`, mid, 122, 14, near < 20 && w.time % 0.6 < 0.3 ? '#fff' : FOE, 'center', true);
+      this.text(t(raid.length > 1 ? '{n} bombers · {s} s to target' : '{n} bomber · {s} s to target', { n: raid.length, s: Math.max(0, Math.round(near)) }), mid, 122, 14, near < 20 && w.time % 0.6 < 0.3 ? '#fff' : FOE, 'center', true);
     }
   }
 
   /** A boss: what still keeps it in the air, and its gunners. */
   private boss(w: ArcadeWorld, b: Boss): void {
-    const g = this.g, mid = this.w / 2, n = b.vital.length, wide = Math.min(520, this.w * 0.5), y = 116;
+    const g = this.g, mid = this.w / 2, n = b.vital.length, wide = Math.min(520, this.w * 0.5), y = w.assets.length ? 116 : 84;
     g.fillStyle = INK;
     g.beginPath();
     g.roundRect(mid - wide / 2 - 12, y - 4, wide + 24, 44, 8);
     g.fill();
-    this.text(b.plane.spec.name, mid - wide / 2, y + 12, 13, FOE, 'left', true);
-    this.text(`${b.working} ${b.vital[0].kind === 'cell' ? 'gas cells' : 'engines'}   ·   ${b.gunners} gunners`, mid + wide / 2, y + 12, 12, '#dfe7ee', 'right');
+    this.text(t(b.plane.spec.name), mid - wide / 2, y + 12, 13, FOE, 'left', true);
+    this.text(t(b.vital[0].kind === 'cell' ? '{n} gas cells   ·   {g} gunners' : '{n} engines   ·   {g} gunners', { n: b.working, g: b.gunners }), mid + wide / 2, y + 12, 12, '#dfe7ee', 'right');
     b.vital.forEach((p, i) => {
       const x = mid - wide / 2 + (i * (wide + 5)) / n, bw = (wide + 5) / n - 5;
       g.fillStyle = 'rgba(255,255,255,0.18)';
@@ -401,13 +422,35 @@ export class Hud {
     });
   }
 
+  /** Several bosses: a line for each of the closest ones. */
+  private bossList(w: ArcadeWorld, all: Boss[]): void {
+    const g = this.g, mid = this.w / 2, rows = all.slice(0, 4), wide = Math.min(420, this.w * 0.45), left = mid - wide / 2, y = w.assets.length ? 112 : 80;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(left - 12, y - 4, wide + 24, rows.length * 19 + 6 + (all.length > rows.length ? 14 : 0), 8);
+    g.fill();
+    rows.forEach((b, k) => {
+      const at = y + 12 + k * 19, n = b.vital.length, x0 = left + 78, each = (wide - 78 - 62 + 4) / n;
+      this.text(b.plane.spec.nick, left, at, 12, b.plane === w.lock ? GOLD : FOE, 'left', true);
+      b.vital.forEach((p, i) => {
+        g.fillStyle = 'rgba(255,255,255,0.18)';
+        g.fillRect(x0 + i * each, at - 8, each - 4, 8);
+        g.fillStyle = FOE;
+        g.fillRect(x0 + i * each, at - 8, ((each - 4) * p.hp) / p.max, 8);
+      });
+      const d = w.player ? w.player.pos.distanceTo(b.plane.pos) : 0;
+      this.text(`${(d / 1000).toFixed(1)} km`, left + wide, at, 11, '#dfe7ee', 'right');
+    });
+    if (all.length > rows.length) this.text(`+${all.length - rows.length}`, mid, y + 12 + rows.length * 19 - 2, 11, '#dfe7ee', 'center');
+  }
+
   /** State of each part, missiles and warnings. */
-  private condition(w: ArcadeWorld, me: Plane): void {
+  private condition(w: ArcadeWorld, me: Plane, s: HudState): void {
     const d = w.damages.get(me);
     if (!d) return;
     const g = this.g, x = 262, y = this.h - 96;
     // From green through yellow to red, changing from the first hit.
-    const color = (k: number) => (k <= 0 ? '#3a3f45' : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);
+    const color = (k: number) => (k <= 0 ? '#3a3f45' : safe ? (k > 0.8 ? '#e8f4ff' : k > 0.55 ? '#9fd4ff' : k > 0.3 ? '#ffc27a' : FOE) : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);
     g.fillStyle = INK;
     g.beginPath();
     g.roundRect(x - 50, y - 78, 100, 150, 8);
@@ -427,7 +470,7 @@ export class Hud {
     shape(d.tank, [[-4, -9], [4, -9], [4, 5], [-4, 5]]);
     shape(d.cockpit, [[-4, 6], [4, 6], [3, 27], [-3, 27]]);
     d.engines.forEach((k, i) => {
-      const ex = d.engines.length > 1 ? -(d.enginesAt[i].y / me.spec.span) * 80 : 0, ey = d.engines.length > 1 ? -14 : -21;
+      const ex = d.engines.length > 1 ? -(d.enginesAt[i].y / me.spec.span) * 80 : 0, inline = d.engines.length === 2 && d.enginesAt[0].y === d.enginesAt[1].y, ey = inline ? [-21, 15][i] : d.engines.length > 1 ? -14 : -21;
       shape(k, [[ex - 4, ey - 10], [ex + 4, ey - 10], [ex + 4, ey + 10], [ex - 4, ey + 10]]);
     });
     // Bullet holes, where they went in.
@@ -448,10 +491,12 @@ export class Hud {
         g.fillRect(mx - 3, y + 40 + 16 * (1 - part), 6, 16 * part);
       }
     }
-    this.text('F · missiles', x, y + 68, 10, '#c9d4df', 'center');
-    if (d.fire && w.time % 0.7 < 0.45) this.text('FIRE · boost to blow it out', this.w / 2, this.h * 0.8 + 28, 20, '#ff9f43', 'center', true);
-    else if (d.dead) this.text('ENGINE DEAD · you are gliding', this.w / 2, this.h * 0.8 + 28, 18, FOE, 'center', true);
-    else if (d.power < 0.35) this.text('ENGINE FAILING', this.w / 2, this.h * 0.8 + 28, 16, FOE, 'center', true);
+    this.text(`${s.keys.missile} · ${t('missiles')}`, x, y + 68, 10, '#c9d4df', 'center');
+    if (d.fire && w.time % 0.7 < 0.45) this.text(t('FIRE · boost to blow it out'), this.w / 2, this.h * 0.8 + 28, 20, '#ff9f43', 'center', true);
+    else if (d.dead) this.text(t('ENGINE DEAD · you are gliding'), this.w / 2, this.h * 0.8 + 28, 18, FOE, 'center', true);
+    else if (d.power < 0.35) this.text(t('ENGINE FAILING'), this.w / 2, this.h * 0.8 + 28, 16, FOE, 'center', true);
+    if (w.inDanger && w.time % 0.6 < 0.4) this.text(t('LIGHTNING · fly lower'), this.w / 2, this.h * 0.22, 20, GOLD, 'center', true);
+    if (w.ice > 0.35) this.text(t('ICE {n}% · boost to melt it', { n: Math.round(w.ice * 100) }), this.w / 2, this.h * 0.8, w.ice > 0.7 ? 18 : 14, '#d8f0ff', 'center', true);
   }
 
   private objective(world: World): void {
@@ -497,14 +542,14 @@ export class Hud {
       g.stroke();
       for (const a of world.assets) {
         const [ax, ay] = spot(a.pos);
-        g.fillStyle = a.hp > 0 ? '#7ee787' : '#555';
+        g.fillStyle = a.hp > 0 ? GOOD : '#555';
         g.fillRect(ax - 3, ay - 3, 6, 6);
       }
     }
-    for (const t of world.targets) {
-      if (t.hp <= 0) continue;
-      const [x, y] = spot(t.pos);
-      g.fillStyle = t.side === world.side ? FRIEND : FOE;
+    for (const q of world.targets) {
+      if (q.hp <= 0) continue;
+      const [x, y] = spot(q.pos);
+      g.fillStyle = q.side === world.side ? FRIEND : FOE;
       g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     for (const p of world.planes) {
@@ -557,7 +602,20 @@ export class Hud {
       this.text(f.text, this.w - 18, FpsHistory.height + 38 + i * 19, 13, f.color, 'right');
     });
     this.g.globalAlpha = 1;
-    s.fps.draw(this.g, this.w - FpsHistory.width - 14, 10);
+    if (s.radio) {
+      const g = this.g, who = `${s.radio.who}:`, y = this.h - 34;
+      g.font = '15px ui-sans-serif, system-ui, sans-serif';
+      const b = g.measureText(s.radio.text).width;
+      g.font = '600 15px ui-sans-serif, system-ui, sans-serif';
+      const a = g.measureText(who).width + 7, x = this.w / 2 - (a + b) / 2;
+      g.fillStyle = INK;
+      g.beginPath();
+      g.roundRect(x - 14, y - 20, a + b + 28, 30, 8);
+      g.fill();
+      this.text(who, x, y, 15, FRIEND, 'left', true);
+      this.text(s.radio.text, x + a, y, 15);
+    }
+    if (!s.cinema) s.fps.draw(this.g, this.w - FpsHistory.width - 14, 10);
     const banner = s.message ?? (this.banner && now < this.banner.until ? this.banner.text : null);
     if (banner) banner.split('\n').forEach((l, i) => this.text(l, this.w / 2, this.h * 0.24 + i * 26, i ? 15 : 22, i ? '#fff' : GOLD, 'center', !i));
   }

@@ -33,7 +33,7 @@ function model(): THREE.Object3D {
 
 export class Missiles extends THREE.Group {
   readonly list: Missile[] = [];
-  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Plane, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void) {
+  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Plane, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1) {
     super();
   }
 
@@ -57,7 +57,7 @@ export class Missiles extends THREE.Group {
         near = goal.distanceTo(m.pos);
         want.copy(goal).addScaledVector(t.vel, near / m.speed).sub(m.pos).normalize();
         const angle = m.dir.angleTo(want);
-        if (angle > 1e-3) m.dir.applyQuaternion(q.setFromAxisAngle(axis.copy(m.dir).cross(want).normalize(), Math.min(angle, TURN * dt)));
+        if (angle > 1e-3) m.dir.applyQuaternion(q.setFromAxisAngle(axis.copy(m.dir).cross(want).normalize(), Math.min(angle, TURN * this.agility() * dt)));
       }
       m.pos.addScaledVector(m.dir, m.speed * dt);
       m.mesh.position.copy(m.pos);

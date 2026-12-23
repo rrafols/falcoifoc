@@ -17,6 +17,18 @@ const DEACTIVATE = 16_000;
 /** Concurrent requests to ICGC: about the browser's HTTP/1.1 limit, so the nearest tiles go first. */
 const MAX_DOWNLOADS = 8;
 
+/**
+ * The baked index (scripts/build-city-index.mjs) has short addresses, cities/barcelona-4/Data/…:
+ * this sends them to the server that has the files, `source` in cities/index.json.
+ */
+class SourcePlugin {
+  name = 'CITY_SOURCE';
+  constructor(private from: string, private to: string) {}
+  preprocessURL(url: string): string {
+    return url.startsWith(this.from) ? this.to + url.slice(this.from.length) : url;
+  }
+}
+
 const NAMES: Record<string, string> = {
   Rubi: 'Rubí', LloretdeMar: 'Lloret de Mar', Tarrega: 'Tàrrega', StaColomaFarners: 'Santa Coloma de Farners',
   LaBisbal: "La Bisbal d'Empordà", Vendrell: 'El Vendrell', Montornes: 'Montornès del Vallès',
@@ -33,6 +45,8 @@ export interface City {
   name: string;
   year: string;
   url: string;
+  /** Folder of its tiles on the server that has them; missing without the baked index. */
+  source?: { from: string; to: string };
   /** Centre in the world frame and horizontal radius (m). */
   x: number;
   y: number;
@@ -196,6 +210,11 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
       // The photos already have the light and shade of the day. The meshes have no normals either, and
       // lighting them triangle by triangle adds dark blotches: light them as nearly level ground.
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float up = abs((vec4(normal, 0.0) * viewMatrix).z);
+          diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * smoothstep(0.55, 0.9, up) * 0.78);
+        }
         normal = normalize(mix(normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz), normal, ${FACE_SHADING.toFixed(2)}));`)
       .replace(
         '#include <logdepthbuf_fragment>',
@@ -370,9 +389,12 @@ export class Cities extends THREE.Group {
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}cities/index.json`);
       if (res.ok) {
-        const index: { file?: string; name?: string; tileset: string; sphere: [number, number, number, number] }[] =
+        const index: { id: string; source: string; file?: string; name?: string; tileset: string; sphere: [number, number, number, number] }[] =
           await res.json();
-        for (const t of index) this.addTown(t.sphere, `${import.meta.env.BASE_URL}${t.tileset}`, t.file ?? '', t.name);
+        for (const t of index) this.addTown(t.sphere, `${import.meta.env.BASE_URL}${t.tileset}`, t.file ?? '', t.name, {
+          from: new URL(`${import.meta.env.BASE_URL}cities/${t.id}/`, location.href).href,
+          to: new URL('.', t.source).href,
+        });
         return;
       }
     } catch {
@@ -398,7 +420,7 @@ export class Cities extends THREE.Group {
     }
   }
 
-  private addTown(sphere: [number, number, number, number], url: string, file: string, name?: string): void {
+  private addTown(sphere: [number, number, number, number], url: string, file: string, name?: string, source?: City['source']): void {
     const m = /^(\d{4})?\d*_?([A-Za-z]+)(?:_zona(\d))?/.exec(file);
     const key = m?.[2] ?? file;
     const [X, Y, Z, r] = sphere;
@@ -407,6 +429,7 @@ export class Cities extends THREE.Group {
       name: name ?? `${NAMES[key] ?? key}${m?.[3] ? ` (${m[3]})` : ''}`,
       year: name ? '' : m?.[1] ?? '',
       url,
+      source,
       x, y, radius: r,
       ecef: [X, Y, Z],
       tiles: null,
@@ -414,7 +437,8 @@ export class Cities extends THREE.Group {
   }
 
   private activate(c: City): void {
-    const t = new TilesRenderer(c.url);
+    const t = new TilesRenderer(c.source ? new URL(c.url, location.href).href : c.url);
+    if (c.source) t.registerPlugin(new SourcePlugin(c.source.from, c.source.to));
     // Culling and LOD run in a frame linearised at the town centre; tiles are re-placed exactly.
     const [X, Y, Z] = c.ecef;
     const g = groupFrameAt(this.origin, X, Y, Z);

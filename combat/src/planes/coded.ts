@@ -161,13 +161,19 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
   // --- Fuselage
   const N = 48, e = 2 / shape.boxiness;
   const pow = (t: number) => Math.sign(t) * Math.abs(t) ** e;
-  const rings = smooth(shape.fuselage).map(([x, w, top, bottom, z]) =>
-    Array.from({ length: N }, (_, j) => {
-      const a = (j / N) * Math.PI * 2, s = Math.sin(a);
-      return new THREE.Vector3(x, w * pow(Math.cos(a)), z + (s >= 0 ? top : bottom) * pow(s));
+  const hull = (sections: PlaneShape['fuselage'], y: number, n: number) => loft(smooth(sections).map(([x, w, top, bottom, z]) =>
+    Array.from({ length: n }, (_, j) => {
+      const a = (j / n) * Math.PI * 2, s = Math.sin(a);
+      return new THREE.Vector3(x, y + w * pow(Math.cos(a)), z + (s >= 0 ? top : bottom) * pow(s));
     }),
-  );
-  body.add('paint', loft(rings, { capStart: true, capEnd: true }));
+  ), { capStart: true, capEnd: true });
+  body.add('paint', hull(shape.fuselage, 0, N));
+  for (const b of shape.bodies ?? []) for (const y of b.y ? [b.y, -b.y] : [0]) {
+    body.add('paint', hull(b.sections, y, 32));
+    if (!b.intake) continue;
+    const [x, w, top, bottom, z] = b.sections[b.sections.length - 1], h = (top + bottom) / 2;
+    body.add('dark', new THREE.CircleGeometry(1, 28).rotateY(Math.PI / 2).scale(1, w * 0.84, h * 0.8).translate(x + 0.012, y, z + (top - bottom) / 2));
+  }
 
   // --- Wings and tailplane
   const place = (x: number, s: number, t: number) => new THREE.Vector3(x, s, t);
@@ -224,11 +230,17 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
     tScale: k >= 1 ? 0.5 : 1,
   });
   const finStations = [finAt(-0.12), finAt(0.2), finAt(0.5), finAt(0.8), finAt(0.94, 0.88), finAt(1, 0.6)];
-  const upright = (x: number, s: number, t: number) => new THREE.Vector3(x, t, s);
-  tail.add('paint', surface(finStations, airfoil(0, 0.3, 0.09, 0, 0.55), upright), 'side');
   const mid = finAt(0.5);
-  const rudder = new Part(livery, new THREE.Vector3(mid.le - 0.55 * mid.chord, 0, mid.s));
-  rudder.add('paint', surface(finStations, airfoil(0, 0.3, 0.09, 0.55, 1, 5), upright), 'side');
+  const rudders = (f.y ? [f.y, -f.y] : [0]).map((y) => {
+    const upright = (x: number, s: number, t: number) => new THREE.Vector3(x, y + t, s);
+    const rudder = new Part(livery, new THREE.Vector3(mid.le - 0.55 * mid.chord, y, mid.s));
+    // The part below is the same upside down.
+    for (const stations of f.below ? [finStations, finStations.map((s) => ({ ...s, s: f.z - (s.s - f.z) * (f.below! / f.height) })).reverse()] : [finStations]) {
+      tail.add('paint', surface(stations, airfoil(0, 0.3, 0.09, 0, 0.55), upright), 'side');
+      rudder.add('paint', surface(stations, airfoil(0, 0.3, 0.09, 0.55, 1, 5), upright), 'side');
+    }
+    return rudder;
+  });
 
   // --- Engines and propellers
   const props: Part[] = [];
@@ -272,13 +284,17 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
       body.add('dark', new THREE.BoxGeometry(1.1, r * 1.1, 0.4).translate(x - 1.3, y, z - r * 0.95));
     } else {
       // Exhaust stubs of an inline engine.
-      for (const side of [1, -1]) for (let k = 0; k < 6; k++) {
-        const ex = x - 0.72 - k * 0.2, w = widthAt(shape, ex);
+      if (en.ring) body.add('dark', turned([[x - 0.19, en.ring], [x - 0.18, 0.01]], [0, y, z]));
+      if (en.exhaust !== null) for (const side of [1, -1]) for (let k = 0; k < 6; k++) {
+        const ex = (en.exhaust ?? x - 0.72) - k * 0.2, w = widthAt(shape, ex);
         body.add('metal', between(new THREE.Vector3(ex, side * (w - 0.05), z + 0.14), new THREE.Vector3(ex - 0.13, side * (w + 0.075), z + 0.12), 0.075, 1));
       }
     }
     const prop = new Part(livery, v(en.at));
-    prop.add(r ? 'steel' : 'yellow', turned([[x - 0.14, r ? 0.14 : 0.26], [x + 0.02, r ? 0.135 : 0.245], [x + 0.15, r ? 0.11 : 0.19], [x + 0.26, r ? 0.06 : 0.11], [x + (r ? 0.28 : 0.36), 0.005]], [0, y, z], 28));
+    const cone: [number, number][] = [[-0.14, r ? 0.14 : 0.26], [0.02, r ? 0.135 : 0.245], [0.15, r ? 0.11 : 0.19], [0.26, r ? 0.06 : 0.11], [r ? 0.28 : 0.36, 0.005]];
+    // Backwards for a pusher, in the order that keeps the outside out.
+    const spinner = turned(en.pusher ? cone.map(([dx, q]): [number, number] => [x - dx * 1.4, q]).reverse() : cone.map(([dx, q]): [number, number] => [x + dx, q]), [0, y, z], 28);
+    prop.add(r ? 'steel' : 'yellow', spinner);
     const foil = airfoil(0.03, 0.4, 0.12, 0, 1, 7);
     for (let b = 0; b < en.blades; b++) {
       const angle = (b / en.blades) * Math.PI * 2, ca = Math.cos(angle), sa = Math.sin(angle);
@@ -310,7 +326,7 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
       }
     }
   }
-  if (shape.wings.length === 1 || shape.wheels) body.add('dark', new THREE.CylinderGeometry(0.11, 0.11, 0.07, 10).translate(shape.fuselage[1][0], 0, shape.fuselage[1][4] - shape.fuselage[1][3] - 0.12));
+  if (!shape.noseWheel && (shape.wings.length === 1 || shape.wheels)) body.add('dark', new THREE.CylinderGeometry(0.11, 0.11, 0.07, 10).translate(shape.fuselage[1][0], 0, shape.fuselage[1][4] - shape.fuselage[1][3] - 0.12));
 
   // --- Guns, aerials, lights, rigging
   for (const gun of spec.guns) {
@@ -327,7 +343,7 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
     body.add('leather', new THREE.SphereGeometry(0.14, 12, 10).translate(p.x, p.y, p.z));
     for (const k of [0.1, -0.1]) body.add('metal', between(p.clone().add(new THREE.Vector3(0, k, 0)), p.clone().addScaledVector(dir, 1.15).add(new THREE.Vector3(0, k, 0)), 0.045, 1));
   }
-  const ck = shape.cockpit, finTop = new THREE.Vector3(f.x - f.sweep - 0.05, 0, f.z + f.height - 0.04);
+  const ck = shape.cockpit, finTop = new THREE.Vector3(f.x - f.sweep - 0.05, f.y ?? 0, f.z + f.height - 0.04);
   const mast = new THREE.Vector3(ck.x - ck.length * 0.75, 0, ck.z + ck.height + 0.42);
   body.add('metal', between(new THREE.Vector3(mast.x + 0.04, 0, ck.z - 0.1), mast, 0.05, 0.6));
   tail.add('dark', between(mast, finTop, 0.012, 1));
@@ -378,13 +394,14 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
     });
     const x0 = c.x - c.length / 2, x1 = c.x + c.length / 2;
     const ribs: [number, number][] = [[x0, 0.12], [x0 + c.length * 0.16, 0.6], [x0 + c.length * 0.32, 0.92], [x0 + c.length * 0.5, 1], [x0 + c.length * 0.68, 0.98], [x1, 0.1]];
+    if (c.bubble) ribs.splice(3, 3, [x0 + c.length * 0.46, 1], [x0 + c.length * 0.62, 0.92], [x0 + c.length * 0.8, 0.66], [x0 + c.length * 0.92, 0.36], [x1, 0.08]);
     body.add('glass', openLoft(ribs.map(([x, k]) => arch(x, k))));
-    for (const j of [7, 16]) for (let i = 1; i < ribs.length; i++) body.add('metal', between(arch(...ribs[i - 1])[j], arch(...ribs[i])[j], 0.03, 1));
+    for (const j of [7, 16]) for (let i = 1; i < (c.bubble ? 3 : ribs.length); i++) body.add('metal', between(arch(...ribs[i - 1])[j], arch(...ribs[i])[j], 0.03, 1));
     for (const j of [0, M - 1]) body.add('metal', between(arch(x0, 0.12)[j], arch(x1, 0.1)[j], 0.05, 1));
     body.add('dark', new THREE.CylinderGeometry(1, 1, 0.04, 28).rotateX(Math.PI / 2).scale(c.length * 0.46, c.width * 0.92, 1).translate(c.x, 0, c.z + 0.02));
     body.add('dark', new THREE.BoxGeometry(0.1, c.width * 1.5, 0.24).translate(c.x + c.length * 0.27, 0, c.z + 0.12)); // instrument panel
     body.add('dark', new THREE.BoxGeometry(0.1, c.width * 0.9, c.height * 0.75).translate(c.x - c.length * 0.2, 0, c.z + c.height * 0.36)); // armoured seat back
-    for (const [x, k] of [ribs[2], ribs[3], ribs[4]]) {
+    for (const [x, k] of c.bubble ? [ribs[2]] : [ribs[2], ribs[3], ribs[4]]) {
       const pts = arch(x, k);
       for (let j = 1; j < pts.length; j++) body.add('metal', between(pts[j - 1], pts[j], 0.028, 1));
     }
@@ -409,7 +426,7 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
   const discs = shape.engines.map((en) => new THREE.CircleGeometry(Math.max(en.prop, 0.01), 48).rotateY(Math.PI / 2));
   const prepared = (p: Part) => ({ pivot: p.pivot, meshes: p.finish() });
   const loose = { wingL: prepared(outer[1]), wingR: prepared(outer[-1]), tipL: prepared(tips[1]), tipR: prepared(tips[-1]), tail: prepared(tail) };
-  const fixed = prepared(body), rud = prepared(rudder), propParts = props.map(prepared);
+  const fixed = prepared(body), ruds = rudders.map(prepared), propParts = props.map(prepared);
   const surfaces = hinged.map((h) => ({ ...prepared(h.part), role: h.role, on: (h.on === outer[1] ? 'wingL' : h.on === outer[-1] ? 'wingR' : h.on === tips[1] ? 'tipL' : h.on === tips[-1] ? 'tipR' : 'tail') as keyof typeof loose }));
 
   const create = (): PlaneModel => {
@@ -428,7 +445,7 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
     make(fixed);
     const wingL = make(loose.wingL), wingR = make(loose.wingR);
     const sections = { wingL, wingR, tipL: make(loose.tipL, wingL), tipR: make(loose.tipR, wingR), tail: make(loose.tail) };
-    const rudderNode = make(rud, sections.tail);
+    const rudderNodes = ruds.map((r) => make(r, sections.tail));
     const moving = surfaces.map((s) => ({ node: make(s, sections[s.on]), role: s.role }));
     const stopped = new Set<number>();
     const spinning = propParts.map((p, i) => {
@@ -454,13 +471,13 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
         for (const { node, role } of moving) {
           node.rotation.y = role === 'elevator' ? s.pitch * deg(20) : s.roll * deg(role === 'left' ? -18 : 18);
         }
-        rudderNode.rotation.z = s.yaw * deg(22);
+        for (const r of rudderNodes) r.rotation.z = s.yaw * deg(22);
       },
     };
   };
   return Object.assign(create, {
     dispose() {
-      for (const p of [loose.wingL, loose.wingR, loose.tipL, loose.tipR, loose.tail, fixed, rud, ...propParts, ...surfaces]) for (const m of p.meshes) m.geometry.dispose();
+      for (const p of [loose.wingL, loose.wingR, loose.tipL, loose.tipR, loose.tail, fixed, ...ruds, ...propParts, ...surfaces]) for (const m of p.meshes) m.geometry.dispose();
       for (const g of discs) g.dispose();
       paint.dispose();
       disc.dispose();

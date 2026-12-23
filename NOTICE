@@ -11,7 +11,7 @@ ICGC geoinformation and are distributed under the Creative Commons
 Attribution 4.0 International licence (CC BY 4.0,
 https://creativecommons.org/licenses/by/4.0/):
 
-  - flightsim/public/cities/  (index of ICGC's 3D city model tilesets,
+  - flightsim/public/cities/ and combat/public/cities/  (index of ICGC's 3D city model tilesets,
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
   - any COPC point clouds and elevation grids built by the scripts

@@ -1,6 +1,6 @@
 // Smoke, fire, explosions and dust: soft round particles in one draw call.
 import * as THREE from 'three';
-import { ATMOSPHERE_GLSL } from './sky';
+import { ATMOSPHERE_GLSL, uAtm } from './sky';
 
 const MAX = 6000;
 
@@ -17,6 +17,8 @@ export interface Puff {
 }
 
 export class Effects extends THREE.Points {
+  /** Blows the smoke along, m/s. */
+  readonly wind = new THREE.Vector3();
   private n = 0;
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
@@ -29,7 +31,7 @@ export class Effects extends THREE.Points {
     super(
       g,
       new THREE.ShaderMaterial({
-        uniforms: { uScale: { value: 1 } },
+        uniforms: { uScale: { value: 1 }, uAtm },
         vertexShader: /* glsl */ `
           #include <common>
           #include <logdepthbuf_pars_vertex>
@@ -114,6 +116,7 @@ export class Effects extends THREE.Points {
 
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     const { pos, vel, look, size, data } = this;
+    const blow = this.wind.toArray();
     for (let i = 0; i < this.n; i++) {
       const d = data[i], p = d.p;
       d.age += dt;
@@ -134,7 +137,7 @@ export class Effects extends THREE.Points {
       vel[i * 3 + 1] *= k;
       vel[i * 3 + 2] = vel[i * 3 + 2] * k + (p.rise ?? 0) * dt;
       for (let a = 0; a < 3; a++) {
-        pos[i * 3 + a] += vel[i * 3 + a] * dt;
+        pos[i * 3 + a] += (vel[i * 3 + a] + blow[a] * Math.min(1, d.age)) * dt;
         look[i * 4 + a] = p.to ? p.color[a] + (p.to[a] - p.color[a]) * t : p.color[a];
       }
       look[i * 4 + 3] = (p.alpha ?? 1) * (1 - t) * Math.min(1, 0.4 + d.age * 12);

@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, QUICK, quickTypes, waveTypes } from './arcade';
+import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, BOSSES, handling, QUICK, quickTypes, waveTypes } from './arcade';
 import { Audio } from './audio';
 import { BATTLES, type Battle } from './battles';
 import { Effects } from './effects';
 import { FpsHistory } from './fps';
 import { Fleet } from './fleet';
 import { setZone, toUTM } from './geo';
-import { Hud } from './hud';
-import { Input } from './input';
+import { Hud, setColours } from './hud';
+import { browserLanguage, FLAGS, LANGS, language, missing, number, setLanguage, t, translatePage, type Lang } from './i18n';
+import { DEFAULT_KEYS, Input, keyName, type Action, type Keys } from './input';
+import { KillCam } from './killcam';
 import { AutoQuality, SceneOutput } from './output';
 import { steer } from './pilot';
 import type { Plane } from './plane';
@@ -17,23 +19,34 @@ import { enemyOf, SIDE_NAME, SPECS, type PlaneId, type Side } from './planes/spe
 import { Cities } from './cities';
 import { PlaneBatch } from './planes/batch';
 import { setReflections } from './planes/coded';
+import { Radio } from './radio';
+import { Showcase, type Free } from './showcase';
 import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { useModernPhotos } from './terrain/photos';
 import { Terrain, terrainUniforms } from './terrain/terrain';
 import { runUploads } from './uploads';
+import { Weather, WEATHERS, type WeatherId } from './weather';
 import { World, type WorldEvents } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Settings ----------
-const settings = { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all' };
+const settings = { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, lang: browserLanguage(), weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, flown: false, keys: {} as Partial<Keys> };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('combat') ?? '{}'));
 } catch {
   /* defaults */
 }
+if (!LANGS.some((l) => l.id === settings.lang)) settings.lang = 'en';
+if (settings.weather !== 'changing' && !WEATHERS.includes(settings.weather)) settings.weather = 'sunny';
+setLanguage(settings.lang);
+translatePage();
 settings.quickPlanes = THREE.MathUtils.clamp(Math.round((Number(settings.quickPlanes) || 40) / 10) * 10, 10, 150);
 settings.quickBlue = THREE.MathUtils.clamp(Math.round((Number(settings.quickBlue) || 50) / 5) * 5, 10, 90);
+const BOSS_MAX = 3; // of each type
+settings.quickBosses = Object.fromEntries(BOSSES.map((id) => [id, THREE.MathUtils.clamp(Math.floor(Number(settings.quickBosses?.[id]) || 0), 0, BOSS_MAX)]));
+/** The super bosses chosen for quick fights, one by one, mixing the types. */
+const bossList = () => Array.from({ length: BOSS_MAX }, (_, i) => BOSSES.filter((id) => settings.quickBosses[id]! > i)).flat();
 /** Aircraft in the player's team; the setting is a share, so that it survives a change of the total. */
 const blueOf = () => Math.round((settings.quickPlanes * settings.quickBlue) / 100);
 const save = () => {
@@ -73,7 +86,6 @@ renderer.shadowMap.enabled = true;
 $('app').appendChild(renderer.domElement);
 // Pictures are not kept in main memory (uploads.ts): if the GPU loses them, only a new page has them.
 renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
-setReflections(skyReflections(renderer));
 const output = new SceneOutput(renderer);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HORIZON); // replaced by the haze in sky.ts
@@ -81,13 +93,27 @@ const FOV = 62, FOV_ZOOM = 27;
 const camera = new THREE.PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.4, 250_000);
 camera.up.set(0, 0, 1);
 const sky = createSky();
-scene.add(sky, new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, Math.PI * 0.8));
+const skylight = new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, Math.PI * 0.8);
+scene.add(sky, skylight);
 const sun = new THREE.DirectionalLight(0xfff4e0, Math.PI * 0.55);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 1500 });
 sun.shadow.camera.up.set(0, 0, 1);
 scene.add(sun, sun.target);
+const weather = new Weather(sun, skylight);
+scene.add(weather);
+weather.onSettled = () => setReflections(skyReflections(renderer));
+weather.onThunder = (at, delay) => audio.thunder(at.distanceTo(camera.position), delay);
+/** Any other weather than the current one. */
+const otherWeather = (): WeatherId => {
+  const rest = WEATHERS.filter((w) => w !== weather.kind);
+  return rest[Math.floor(Math.random() * rest.length)];
+};
+/** The one chosen in the menu, at once. */
+const setWeather = () => weather.set(!arcade ? 'sunny' : settings.weather === 'changing' ? otherWeather() : settings.weather);
+setWeather();
+weather.onSettled();
 
 setZone(battle.zone);
 const origin = toUTM(...battle.centre);
@@ -129,7 +155,7 @@ const input = new Input(renderer.domElement);
 if (arcade) input.steepest = 1.15;
 const hud = new Hud($('app'));
 hud.loadMap(battle.centre, arcade);
-const audio = new Audio();
+const audio = new Audio(), radio = new Radio(audio), killcam = new KillCam(surfaceAt);
 
 // ---------- Game state ----------
 type Mode = 'menu' | 'flying' | 'paused' | 'over';
@@ -139,17 +165,38 @@ let locked: Plane | null = null;
 let cockpit = false;
 let downFor = 0; // s since the player was shot down
 let endIn = 0; // s until the result screen
+let cards = 0; // s since the wave was over: the upgrades come a moment later
+let choosing = false; // between upgrades: the battle waits
+let nextWeather = 0; // s, in quick fights with changing weather
 const models = new Map<PlaneId, ModelFactory>();
 const fleet = new Fleet();
 /** Red types of a wave and the next one. */
-const redsFor = (n: number) => quick ? quickTypes(settings.plane as PlaneId) : battle.arcade ? [...waveTypes(battle.arcade.mode, n), ...waveTypes(battle.arcade.mode, n + 1)] : [];
-/** Everything the battle needs to begin. */
-async function prepare(): Promise<void> {
+const redsFor = (n: number) => quick ? [...quickTypes(settings.plane as PlaneId), ...new Set(bossList())] : battle.arcade ? [...waveTypes(battle.arcade.mode, n), ...waveTypes(battle.arcade.mode, n + 1)] : [];
+/** The chosen aircraft, on show in the menu. */
+const showcase = new Showcase(battle.arcade?.level ?? 1200, surfaceAt);
+let wanted = 0, queue: Promise<void> = Promise.resolve();
+/** Loads the player's aircraft, shows it, and then the rest unless something else is asked for meanwhile. */
+function prepare(all = true): Promise<void> {
+  const mine = ++wanted;
+  return (queue = queue.catch(() => {}).then(() => (mine === wanted ? load(mine, all) : undefined)));
+}
+async function load(mine: number, all: boolean): Promise<void> {
+  const id = settings.plane as PlaneId;
   if (arcade) {
-    await fleet.load('rep', [settings.plane as PlaneId]);
-    await fleet.load('nat', redsFor(firstWave));
+    await fleet.load('rep', [id]);
+    if (mine !== wanted) return;
+    showcase.put(id, fleet.teams.rep.get(id)!);
+    if (!world) fleet.keep('rep', [id]); // each one takes a lot of memory
+    if (!all) return;
+    if (!world) fleet.keep('nat', redsFor(firstWave));
+    for (const red of redsFor(firstWave)) {
+      if (mine !== wanted) return;
+      await fleet.load('nat', [red]);
+    }
     return;
   }
+  showcase.put(id, await loadModel(id));
+  if (!all) return;
   for (const id of new Set([...battle.groups.map((g) => g.plane), ...battle.ground.flatMap((g) => g.plane ?? [])])) {
     models.set(id, await loadModel(id));
     await new Promise((done) => setTimeout(done, 0));
@@ -159,7 +206,22 @@ async function prepare(): Promise<void> {
 async function startBattle(): Promise<void> {
   audio.start();
   input.lock();
-  await prepare();
+  closeChoice();
+  killcam.stop();
+  clearTimeout(rest);
+  $('menu').inert = true; // nothing else may be chosen while it loads
+  $('fly').textContent = t('Loading…');
+  try {
+    await prepare();
+  } finally {
+    $('menu').inert = false;
+    $('fly').textContent = t('Fly');
+  }
+  showcase.take();
+  if (!settings.flown) {
+    settings.flown = true;
+    save();
+  }
   if (world) {
     scene.remove(world);
     world.dispose();
@@ -169,7 +231,10 @@ async function startBattle(): Promise<void> {
     fleet.keep('rep', [settings.plane as PlaneId]);
     fleet.keep('nat', redsFor(firstWave));
   }
-  downFor = endIn = 0;
+  downFor = endIn = cards = 0;
+  nextWeather = CHANGES;
+  radio.reset();
+  setWeather();
   locked = null;
   const events: WorldEvents = {
     news: (text, about) => hud.news(text, about, mySide()),
@@ -180,44 +245,61 @@ async function startBattle(): Promise<void> {
     playerDown: () => (downFor = 0.001),
     announce: (text, seconds) => hud.announce(text, seconds),
     bounced: () => input.aimAt(world!.player!.fwd),
+    struckByLightning: (at) => weather.strike(camera.position, at),
     wave: (n) => {
+      if (settings.weather === 'changing' && n > firstWave) changeWeather();
       fleet.keep('nat', [...(n > 1 ? waveTypes(battle.arcade!.mode, n - 1) : []), ...redsFor(n)]); // pieces of the last wave are still falling
       void fleet.load('nat', redsFor(n));
     },
   };
   world = arcade
-    ? new ArcadeWorld(battle, { plane: settings.plane as PlaneId, skill: Number(settings.skill), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined }, terrain, origin, fleet.teams, effects, events, surfaceAt)
+    ? new ArcadeWorld(battle, { plane: settings.plane as PlaneId, skill: Number(settings.skill), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, weather: weather.now }, terrain, origin, fleet.teams, effects, events, surfaceAt)
     : new World(battle, settings.side, settings.plane as PlaneId, { enemy: Number(settings.skill), friend: 0.5 }, terrain, origin, models, effects, events);
-  if (world instanceof ArcadeWorld) world.wave = Math.min(firstWave, world.waves) - 1;
+  if (world instanceof ArcadeWorld) {
+    world.wave = Math.min(firstWave, world.waves) - 1;
+    if (!quick) world.catchUp(world.wave);
+  }
   scene.add(world);
   input.aimAt(world.player!.fwd);
   camDir.copy(world.player!.fwd);
-  if (!quick) hud.announce(`${battle.name}\n${battle.orders[mySide()]}`, arcade ? 3 : 9);
+  if (!quick) hud.announce(`${tb(battle.name)}\n${tb(battle.orders[mySide()])}`, arcade ? 3 : 9);
   show('flying');
 }
 
+/** Texts of the battles; the historical ones, off the menu, are only in English. */
+const tb = (text: string) => (arcade ? t(text) : text);
+const CHANGES = 70; // s
+function changeWeather(): void {
+  weather.set(otherWeather(), true);
+  radio.weather(weather.kind);
+}
+
+const skillName = () => t({ '0.2': 'Novice enemy pilots', '0.5': 'Trained enemy pilots', '0.85': 'Veteran enemy pilots' }[settings.skill] ?? 'Trained enemy pilots');
+
 function show(m: Mode): void {
   mode = m;
+  $('choice').hidden = m !== 'flying' || !choosing;
+  if (m !== 'flying') radio.hush();
   $('menu').hidden = m !== 'menu';
   $('pause').hidden = m !== 'paused' && m !== 'over';
   if (m === 'paused' || m === 'over') {
     const w = world!;
     const won = w.outcome === 'won';
-    $('p-title').textContent = m === 'paused' ? 'Paused' : won ? 'Mission accomplished' : 'Mission failed';
-    $('p-text').textContent = m === 'paused' ? battle.orders[mySide()] : `${battle.name}, ${battle.date}. ${battle.goal.what[0].toUpperCase()}${battle.goal.what.slice(1)}: ${w.progress} (needed: ${battle.goal.need}).`;
+    $('p-title').textContent = m === 'paused' ? t('Paused') : won ? t('Mission accomplished') : t('Mission failed');
+    $('p-text').textContent = m === 'paused' ? tb(battle.orders[mySide()]) : `${battle.name}, ${battle.date}. ${battle.goal.what[0].toUpperCase()}${battle.goal.what.slice(1)}: ${w.progress} (needed: ${battle.goal.need}).`;
     let rows: [string, number][] = [
-      ['Aircraft you shot down', w.playerKills], ['Ground targets you destroyed', w.playerGround],
+      [t('Aircraft you shot down'), w.playerKills], ['Ground targets you destroyed', w.playerGround],
       [`${SIDE_NAME[settings.side]} aircraft lost`, w.losses[settings.side]], [`${SIDE_NAME[enemyOf(settings.side)]} aircraft lost`, w.losses[enemyOf(settings.side)]],
     ];
     if (w instanceof ArcadeWorld) {
       const best = bests[battle.id] ?? 0;
       if (w.quick) {
         const all = w.freeForAll;
-        if (m === 'over') $('p-title').textContent = won ? (all ? 'The last one flying' : 'Victory') : all ? 'Out of the fight' : 'Defeat';
-        $('p-text').textContent = `${battle.name}, ${all ? `free for all, ${settings.quickPlanes} aircraft` : `${blueOf()} blue against ${settings.quickPlanes - blueOf()} red`}, ${$<HTMLSelectElement>('skill').selectedOptions[0].text.toLowerCase()} enemies.`;
+        if (m === 'over') $('p-title').textContent = won ? (all ? t('The last one flying') : t('Victory')) : all ? t('Out of the fight') : t('Defeat');
+        $('p-text').textContent = `${battle.name} · ${all ? t('Free for all, {n} aircraft', { n: settings.quickPlanes }) : t('{blue} blue against {red} red', { blue: blueOf(), red: settings.quickPlanes - blueOf() })} · ${bossList().length ? `${t('Super bosses')}: ${bossList().length} · ` : ''}${skillName()}`;
       } else if (m === 'over') {
-        $('p-title').textContent = won ? 'All waves cleared' : 'Game over';
-        $('p-text').textContent = w.score > best && ranked ? 'A new record!' : `${w.ending || (won ? '' : 'You have no aircraft left.')} ${battle.name}, wave ${w.wave}${w.waves < Infinity ? ` of ${w.waves}` : ''}.`;
+        $('p-title').textContent = won ? t('All waves cleared') : t('Game over');
+        $('p-text').textContent = w.score > best && ranked ? t('A new record!') : `${w.ending || (won ? '' : t('You have no aircraft left.'))} ${tb(battle.name)} · ${w.waves < Infinity ? t('Wave {n} of {all}', { n: w.wave, all: w.waves }) : t('Wave {n}', { n: w.wave })}`;
         if (w.score > best && ranked) {
           bests[battle.id] = w.score;
           try {
@@ -227,14 +309,16 @@ function show(m: Mode): void {
           }
         }
       }
-      rows = [['Score', w.score], ['Best score', Math.max(best, m === 'over' && ranked ? w.score : 0)], ['Wave', w.wave], ['Aircraft you shot down', w.playerKills], ['Longest combo', w.bestCombo]];
+      rows = [[t('Score'), w.score], [t('Best score'), Math.max(best, m === 'over' && ranked ? w.score : 0)], [t('Wave'), w.wave], [t('Aircraft you shot down'), w.playerKills], [t('Longest combo'), w.bestCombo]];
       if (w.quick) {
-        rows = [['Score', w.score], ['Aircraft you shot down', w.playerKills], ['Longest combo', w.bestCombo]];
-        if (w.freeForAll) rows.push(['Your place by kills', w.place], ...w.leaders.map((p): [string, number] => [`${p.pilot} (${p.spec.nick})`, p.kills]));
-        else rows.push(['Blue aircraft lost', w.losses.rep], ['Red aircraft lost', w.losses.nat]);
+        rows = [[t('Score'), w.score], [t('Aircraft you shot down'), w.playerKills], [t('Longest combo'), w.bestCombo]];
+        if (w.freeForAll) rows.push([t('Your place by kills'), w.place], ...w.leaders.map((p): [string, number] => [`${p.pilot} (${p.spec.nick})`, p.kills]));
+        else rows.push([t('Blue aircraft lost'), w.losses.rep], [t('Red aircraft lost'), w.losses.nat]);
       }
     }
-    $('stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+    $('stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${number(v)}</td></tr>`).join('');
+    const got = w instanceof ArcadeWorld ? w.loadout.list : [];
+    $('p-upgrades').textContent = got.length ? `${t('Upgrades')}: ${got.map(({ upgrade, level }) => t(upgrade.name) + (level > 1 ? ` ×${level}` : '')).join(' · ')}` : '';
     $('resume').hidden = m === 'over';
   }
   if (m !== 'flying' && document.pointerLockElement) document.exitPointerLock();
@@ -242,61 +326,132 @@ function show(m: Mode): void {
 
 // ---------- Menu ----------
 const options = (side: Side) => arcade ? ARCADE_PLANES : [...new Set(battle.groups.filter((g) => g.side === side && SPECS[g.plane].guns.length && !g.delay).map((g) => g.plane))];
-function drawMenu(): void {
-  const entry = (b: Battle) => {
-    const el = document.createElement('button');
-    el.innerHTML = `${b.name}<small>${b.date}</small>`;
-    el.setAttribute('aria-pressed', String(b === battle));
-    el.onclick = () => {
-      if (b !== battle) location.search = `?battle=${b.id}${firstWave > 1 ? `&wave=${firstWave}` : ''}${massive ? `&planes=${massive}` : ''}`;
-    };
-    return el;
-  };
-  const jump = document.createElement('button');
-  jump.innerHTML = 'Jump into action<small>One fight, your way</small>';
-  jump.setAttribute('aria-pressed', String(quick));
-  jump.onclick = () => {
-    // The place closest to the battle on screen.
-    if (!quick) location.search = `?battle=${(QUICK.find((b) => battle.id.includes(b.id.slice(6))) ?? QUICK[0]).id}`;
-  };
-  $('arenas').replaceChildren(jump, ...ARENAS.map(entry));
-  $('quick').hidden = !quick;
-  $('side-title').hidden = $('sides').hidden = arcade;
-  $('b-name').textContent = battle.name;
-  $('b-date').textContent = battle.date;
-  $('b-history').textContent = battle.history;
-  $('b-simple').textContent = battle.simplified;
-  $('b-sources').innerHTML = !battle.sources.length ? '' : 'Read more: ' + battle.sources.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ');
-  if (!options(mySide()).includes(settings.plane as PlaneId)) settings.plane = options(mySide())[0];
-  const choice = (title: string, text: string, on: boolean, pick: () => void) => {
-    const el = document.createElement('button');
-    el.innerHTML = `${title}<small>${text}</small>`;
-    el.setAttribute('aria-pressed', String(on));
-    el.onclick = () => {
-      pick();
-      save();
-      drawMenu();
-      void prepare();
-    };
-    return el;
-  };
-  $('sides').replaceChildren(...(['rep', 'nat'] as const).map((s) => choice(SIDE_NAME[s], battle.orders[s], settings.side === s, () => (settings.side = s))));
-  $('places').replaceChildren(...QUICK.map((b) => {
-    const el = entry(b);
-    el.textContent = b.name;
+type Step = 'battle' | 'plane';
+let step: Step = 'battle', rest = 0;
+const picture = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.webp`;
+/** The same place in another mode, or the first one it has. */
+const MODES = [
+  { of: ARENAS.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Six waves and something to protect', key: '' },
+  { of: ARENAS.filter((b) => b.arcade!.mode === 'endless'), name: 'Endless', about: 'As long as you last', key: '-endless' },
+  { of: QUICK, name: 'Quick fight', about: 'One fight, your way', key: 'quick-' },
+];
+const placeOf = (b: Battle) => b.id.replace(/^quick-|-endless$/, '');
+const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria' };
+const goTo = (b: Battle) => {
+  if (b !== battle) location.search = `?battle=${b.id}${firstWave > 1 ? `&wave=${firstWave}` : ''}${massive ? `&planes=${massive}` : ''}`;
+};
+const SKIES: [WeatherId | 'changing', string][] = [['sunny', '☀️'], ['cloudy', '☁️'], ['rain', '🌧️'], ['storm', '⛈️'], ['snow', '❄️'], ['changing', '🔀']];
+
+/** A button to choose something; `html` is what it shows. */
+function option(html: string, on: boolean, pick: () => void, className = ''): HTMLButtonElement {
+  const el = document.createElement('button');
+  el.innerHTML = html;
+  el.className = className;
+  el.setAttribute('aria-pressed', String(on));
+  el.onclick = pick;
+  return el;
+}
+/** Fills a box again; the keyboard stays where it was. */
+function fill(id: string, items: HTMLElement[]): void {
+  const box = $(id), all = [...box.querySelectorAll('button')], at = all.indexOf(document.activeElement as HTMLButtonElement);
+  box.replaceChildren(...items);
+  if (at >= 0) box.querySelectorAll('button')[at]?.focus();
+}
+const changed = (then: () => void) => () => {
+  then();
+  save();
+  drawMenu();
+};
+
+function goStep(to: Step): void {
+  step = to;
+  $('menu').dataset.step = to;
+  $('step-battle').hidden = to !== 'battle';
+  $('step-plane').hidden = to !== 'plane';
+  for (const b of document.querySelectorAll<HTMLElement>('#steps button')) {
+    if (b.dataset.go === to) b.setAttribute('aria-current', 'step');
+    else b.removeAttribute('aria-current');
+  }
+  if (to === 'plane') {
+    ($<HTMLDetailsElement>('help')).open = !settings.flown && window.innerWidth > 760 && window.innerHeight > 760;
+    $('planes').querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+  }
+}
+
+function choosePlane(id: PlaneId): void {
+  settings.plane = id;
+  save();
+  drawPlanes();
+  void prepare(false);
+  // The enemies, once the player has stopped looking around.
+  clearTimeout(rest);
+  rest = window.setTimeout(() => void prepare(), 1500);
+}
+/** The aircraft before or after the chosen one. */
+function nextPlane(by: number): void {
+  const all = options(mySide()), i = all.indexOf(settings.plane as PlaneId);
+  choosePlane(all[(i + by + all.length) % all.length]);
+  $('planes').querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+}
+
+/** The older ones are better known by their type than by their nickname. */
+const shortName = (id: PlaneId) => (/^(Polikarpov|Fiat|Messerschmitt Bf) /.test(SPECS[id].name) ? SPECS[id].name.replace(/^\w+ /, '') : SPECS[id].nick);
+function drawPlanes(): void {
+  const all = options(mySide());
+  if (!all.includes(settings.plane as PlaneId)) settings.plane = all[0];
+  const mine = settings.plane as PlaneId;
+  fill('planes', all.map((id) => {
+    const el = option(`<img src="${picture(id)}" alt="" />${shortName(id)}`, false, () => choosePlane(id));
+    el.removeAttribute('aria-pressed');
+    el.setAttribute('role', 'radio');
+    el.setAttribute('aria-checked', String(id === mine));
+    el.tabIndex = id === mine ? 0 : -1;
+    el.title = SPECS[id].name;
     return el;
   }));
-  $('games').replaceChildren(
-    choice('Two teams', 'Blue against red. You choose how many on each side.', settings.quickGame === 'teams', () => (settings.quickGame = 'teams')),
-    choice('Free for all', 'Everyone against everyone. The last one flying wins.', settings.quickGame === 'all', () => (settings.quickGame = 'all')),
-  );
-  const number = $<HTMLInputElement>('number');
-  const share = $<HTMLInputElement>('share');
+  $('p-name').textContent = SPECS[mine].name;
+  $('p-about').textContent = arcade ? t(ARCADE_ABOUT[mine]!) : SPECS[mine].about;
+  const h = handling(mine), bar = (name: string, v: number) => `<span>${name}</span><i style="--v:${Math.round(14 + v * 86)}%"></i>`;
+  $('p-stats').hidden = !arcade;
+  $('p-stats').innerHTML = `<span>${t('Top speed')}</span><b>${number(h.kmh)} km/h</b>${bar(t('Speed'), h.speed)}${bar(t('Turning'), h.turn)}${bar(t('Rolling'), h.roll)}${bar(t('Firepower'), h.fire)}${bar(t('Toughness'), h.strength)}<span>${t('Missiles')}</span><b>${h.missiles}</b>`;
+}
+
+function drawMenu(): void {
+  const place = placeOf(battle);
+  fill('modes', MODES.map((m) => option(`<b>${t(m.name)}</b><small>${t(m.about)}</small>`, m.of.includes(battle), () => goTo(m.of.find((b) => placeOf(b) === place) ?? m.of[0]))));
+  const inMode = MODES.find((m) => m.of.includes(battle))?.of ?? [];
+  fill('places', inMode.map((b) => {
+    const best = quick ? 0 : bests[b.id];
+    const el = option(`<span>${PLACES[placeOf(b)]}<small>${best ? `${t('Best score')}: ${number(best)}` : ''}</small></span>`, b === battle, () => goTo(b), quick ? 'small-one' : '');
+    el.style.backgroundImage = `url("${picture(placeOf(b))}")`;
+    return el;
+  }));
+  $('quick').hidden = !quick;
+  document.querySelector('.panel')!.classList.toggle('wide', quick);
+  $('b-text').hidden = quick;
+  $('side-title').hidden = $('sides').hidden = arcade;
+  $('b-name').textContent = tb(battle.name);
+  $('b-date').textContent = tb(battle.date);
+  $('b-history').textContent = tb(battle.history);
+  $('b-simple').textContent = battle.simplified;
+  $('b-sources').innerHTML = !battle.sources.length ? '' : 'Read more: ' + battle.sources.map(([label, u]) => `<a href="${u}" target="_blank" rel="noopener">${label}</a>`).join(' · ');
+  const choice = (title: string, text: string, on: boolean, pick: () => void) => option(`${title}<small>${text}</small>`, on, changed(pick));
+  fill('sides', (['rep', 'nat'] as const).map((s) => choice(SIDE_NAME[s], battle.orders[s], settings.side === s, () => {
+    settings.side = s;
+    drawPlanes();
+    void prepare();
+  })));
+  fill('games', [
+    choice(t('Two teams'), t('Blue against red. You choose how many on each side.'), settings.quickGame === 'teams', () => (settings.quickGame = 'teams')),
+    choice(t('Free for all'), t('Everyone against everyone. The last one flying wins.'), settings.quickGame === 'all', () => (settings.quickGame = 'all')),
+  ]);
+  const amount = $<HTMLInputElement>('number'), share = $<HTMLInputElement>('share');
   $('teams').hidden = settings.quickGame === 'all';
   const label = () => {
     const n = settings.quickPlanes, blue = blueOf();
-    $('number-text').textContent = settings.quickGame === 'all' ? `${n}: you and ${n - 1} rivals` : String(n);
-    $('share-text').textContent = `${blue} blue (with you) against ${n - blue} red`;
+    $('number-text').textContent = settings.quickGame === 'all' ? t('{n}: you and {m} rivals', { n, m: n - 1 }) : String(n);
+    $('share-text').textContent = t('{blue} blue (with you) against {red} red', { blue, red: n - blue });
+    drawSummary();
   };
   share.value = String(settings.quickBlue);
   share.oninput = () => {
@@ -304,16 +459,173 @@ function drawMenu(): void {
     save();
     label();
   };
-  number.value = String(settings.quickPlanes);
-  number.oninput = () => {
-    settings.quickPlanes = Number(number.value);
+  amount.value = String(settings.quickPlanes);
+  amount.oninput = () => {
+    settings.quickPlanes = Number(amount.value);
     save();
     label();
   };
+  fill('bosses', BOSSES.map((id) => {
+    const el = document.createElement('div'), n = settings.quickBosses[id]!;
+    el.className = n ? 'boss on' : 'boss';
+    el.innerHTML = `<img src="${picture(id)}" alt="" /><b>${SPECS[id].nick}</b><small>${t(BOSS_ABOUT[id]!)}</small><div></div>`;
+    const button = (text: string, by: number) => {
+      const b = option(text, false, changed(() => {
+        settings.quickBosses[id] = n + by;
+        void prepare();
+      }));
+      b.removeAttribute('aria-pressed');
+      b.setAttribute('aria-label', `${SPECS[id].nick} ${text}1`);
+      b.disabled = n + by < 0 || n + by > BOSS_MAX;
+      return b;
+    };
+    const count = document.createElement('output');
+    count.textContent = String(n);
+    el.lastElementChild!.append(button('−', -1), count, button('+', 1));
+    return el;
+  }));
+  const about: Record<WeatherId | 'changing', [string, string]> = {
+    sunny: [t('Sunny'), t('Clear air and a calm flight.')],
+    cloudy: [t('Cloudy'), t('Softer light, some haze and light gusts.')],
+    rain: [t('Rain'), t('You see less than 3 km and there are gusts. Missiles lock from closer, but guns cool faster.')],
+    storm: [t('Thunderstorm'), t('Strong gusts and about 2 km of sight. Lightning strikes those who fly high.')],
+    snow: [t('Snow'), t('Less than 2 km of sight. Ice builds up and makes you slow and clumsy: boost to melt it.')],
+    changing: [t('Changing'), quick ? t('A different one every so often.') : t('A different one in every wave.')],
+  };
+  $('weather').hidden = !arcade;
+  fill('skies', SKIES.map(([id, icon]) => option(`<i aria-hidden="true">${icon}</i>${about[id][0]}`, settings.weather === id, changed(() => {
+    settings.weather = id;
+    setWeather();
+  }), id)));
+  $('sky-text').textContent = about[settings.weather][1];
+  const skills: [string, string][] = [['0.2', t('Novice')], ['0.5', t('Trained')], ['0.85', t('Veteran')]];
+  fill('skills', skills.map(([v, name]) => option(name, settings.skill === v, changed(() => (settings.skill = v)))));
+  /** What was chosen in the first step. */
+  const drawSummary = () => {
+    const mode = MODES.find((m) => m.of.includes(battle)), what = mode ? [t(mode.name), PLACES[place]] : [battle.name];
+    if (quick) what.push(settings.quickGame === 'all' ? t('Free for all, {n} aircraft', { n: settings.quickPlanes }) : t('{blue} blue against {red} red', { blue: blueOf(), red: settings.quickPlanes - blueOf() }));
+    if (quick && bossList().length) what.push(`${t('Super bosses')}: ${bossList().length}`);
+    if (arcade) what.push(about[settings.weather][0]);
+    $('summary').textContent = [...what, skillName()].join(' · ');
+  };
   label();
-  $('planes').replaceChildren(...options(mySide()).map((id) => choice(SPECS[id].name, (arcade && ARCADE_ABOUT[id]) || SPECS[id].about, settings.plane === id, () => (settings.plane = id))));
+  drawPlanes();
+  drawControls();
+}
+
+$('steps').onclick = (e) => {
+  const to = (e.target as HTMLElement).closest('button')?.dataset.go;
+  if (to) goStep(to as Step);
+};
+$('to-plane').onclick = () => goStep('plane');
+$('to-battle').onclick = () => goStep('battle');
+// Dragging the sky turns the aircraft.
+$('menu').addEventListener('pointerdown', (e) => {
+  if (step !== 'plane' || !['menu', 'step-plane'].includes((e.target as HTMLElement).id)) return;
+  $('menu').setPointerCapture(e.pointerId);
+  $('menu').classList.add('dragging');
+});
+$('menu').addEventListener('pointermove', (e) => {
+  if ($('menu').hasPointerCapture(e.pointerId)) showcase.drag(e.movementX, e.movementY);
+});
+$('menu').addEventListener('lostpointercapture', () => $('menu').classList.remove('dragging'));
+/** Where the aircraft has room, between the panels. */
+function freeRoom(): Free {
+  const info = $('info').getBoundingClientRect(), strip = $('strip').getBoundingClientRect(), top = document.querySelector('.bar')!.getBoundingClientRect().bottom, w = window.innerWidth;
+  const beside = info.width < w * 0.6;
+  return { left: beside ? info.right : 0, right: w, top: beside ? top : info.bottom, bottom: strip.top };
+}
+
+// ---------- Settings, languages and keys ----------
+const ACTIONS: [Action, string][] = [
+  ['fire', 'Fire'], ['missile', 'Missile'], ['boost', 'Boost'], ['brake', 'Brake'], ['next', 'Next enemy'], ['look', 'Look at the enemy'], ['view', 'Cockpit or chase view'], ['zoom', 'Zoom'],
+  ['pitchUp', 'Nose up'], ['pitchDown', 'Nose down'], ['rollL', 'Roll left'], ['rollR', 'Roll right'], ['rudderL', 'Rudder left'], ['rudderR', 'Rudder right'], ['pause', 'Pause'],
+];
+const firstKey = (a: Action) => keyName(input.keysFor[a][0]);
+let asking: Action | null = null; // waiting for its new key
+function drawControls(): void {
+  const kbd = Object.fromEntries(ACTIONS.map(([a]) => [a, `<kbd>${firstKey(a)}</kbd>`]));
+  $('controls').innerHTML = [
+    t('<b>Mouse</b> point where you want to fly · <b>Left button</b> or {fire} fire · {missile} or <b>middle button</b> missile, at the enemy in the diamond · <b>Right button</b> or {zoom} zoom', kbd),
+    t('{boost} boost · {brake} brake, to turn tighter · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd),
+    t('{rollL} {rollR} {pitchDown} {pitchUp} stick instead of the mouse, for loops and rolls · {rudderL} {rudderR} rudder · gamepads work too', kbd),
+  ].join('<br />');
+  $('keys').replaceChildren(...ACTIONS.map(([a, name]) => {
+    const el = document.createElement('button');
+    el.innerHTML = `<span>${t(name)}</span><kbd>${asking === a ? t('Press a key') : [...new Set(input.keysFor[a].map(keyName))].join(' / ')}</kbd>`;
+    el.setAttribute('aria-pressed', String(asking === a));
+    el.onclick = () => {
+      asking = a;
+      drawControls();
+      el.blur();
+    };
+    return el;
+  }));
+}
+// Before the game or the page sees it.
+window.addEventListener('keydown', (e) => {
+  if (!asking) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.code !== 'Escape' && e.code) {
+    input.assign(asking, e.code);
+    settings.keys = input.keysFor;
+    save();
+  }
+  asking = null;
+  drawControls();
+}, true);
+$('keys-reset').onclick = () => {
+  input.keysFor = structuredClone(DEFAULT_KEYS);
+  settings.keys = {};
+  asking = null;
+  save();
+  drawControls();
+};
+for (const box of document.querySelectorAll('.langs')) {
+  box.replaceChildren(...LANGS.map(({ id, name }) => {
+    const el = document.createElement('button');
+    el.innerHTML = `${FLAGS[id]}<span>${name}</span>`;
+    el.dataset.lang = el.lang = id;
+    el.onclick = () => speakIn(id);
+    return el;
+  }));
+}
+const markLanguage = () => document.querySelectorAll<HTMLElement>('.langs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === language())));
+function speakIn(lang: Lang): void {
+  settings.lang = lang;
+  save();
+  setLanguage(lang);
+  translatePage();
+  markLanguage();
+  drawMenu();
+  if (mode === 'paused') show('paused');
+}
+markLanguage();
+const openSettings = () => {
+  $('settings').hidden = false;
+  $('s-close').focus();
+};
+$('open-settings').onclick = $('p-settings').onclick = openSettings;
+$('s-close').onclick = () => {
+  asking = null;
+  drawControls();
+  $('settings').hidden = true;
+};
+$('fullscreen').hidden = !document.fullscreenEnabled;
+$('fullscreen').onclick = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').dataset.t = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
+  translatePage();
+});
+// Browsers allow sound only after a click.
+$('menu').addEventListener('pointerdown', () => audio.start(), { once: true });
+for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
+  const mine = settings.keys?.[a];
+  if (Array.isArray(mine) && mine.length && mine.every((k) => typeof k === 'string')) input.keysFor[a] = mine;
 }
 drawMenu();
+goStep('battle');
 void prepare();
 $('fly').onclick = () => void startBattle();
 $('again').onclick = () => void startBattle();
@@ -325,13 +637,14 @@ $('quit').onclick = () => {
   world = null;
   effects.reset();
   show('menu');
+  void prepare(false);
 };
 $('resume').onclick = () => {
   audio.start();
   input.lock();
   show('flying');
 };
-const bind = <K extends 'skill' | 'helper' | 'mouse' | 'volume'>(id: K, get: (el: HTMLInputElement) => (typeof settings)[K]) => {
+const bind = <K extends 'helper' | 'mouse' | 'volume' | 'music' | 'radio' | 'voice' | 'invert' | 'colours' | 'killcam'>(id: K, get: (el: HTMLInputElement) => (typeof settings)[K]) => {
   const el = $<HTMLInputElement>(id);
   if (el.type === 'checkbox') el.checked = settings[id] as boolean;
   else el.value = String(settings[id]);
@@ -344,11 +657,16 @@ const bind = <K extends 'skill' | 'helper' | 'mouse' | 'volume'>(id: K, get: (el
 const apply = () => {
   input.sensitivity = settings.mouse;
   audio.volume = settings.volume;
+  audio.musicVolume = settings.music;
+  radio.volume = settings.radio;
+  radio.voice = settings.voice;
+  input.invert = settings.invert;
+  setColours(settings.colours);
 };
-bind('skill', (e) => e.value);
 bind('helper', (e) => e.checked);
 bind('mouse', (e) => Number(e.value));
-bind('volume', (e) => Number(e.value));
+for (const id of ['volume', 'music', 'radio'] as const) bind(id, (e) => Number(e.value));
+for (const id of ['voice', 'invert', 'colours', 'killcam'] as const) bind(id, (e) => e.checked);
 apply();
 
 // ---------- Keys ----------
@@ -356,21 +674,135 @@ input.onLock = (on) => {
   if (!on && mode === 'flying' && world?.outcome === 'running') show('paused');
 };
 input.onKey = (code) => {
-  if (code === 'KeyP' || code === 'Escape') {
-    if (mode === 'flying') show('paused');
-    else if (mode === 'paused' && code === 'KeyP') $('resume').click();
+  if (code === 'Escape') {
+    if (!$('settings').hidden) $('s-close').click();
+    else if (mode === 'flying') show('paused');
+    else if (mode === 'menu') goStep('battle');
+    return;
+  }
+  if (mode === 'menu' && step === 'plane' && $('settings').hidden && !$('menu').inert) {
+    if (code === 'ArrowLeft' || code === 'ArrowUp') nextPlane(-1);
+    else if (code === 'ArrowRight' || code === 'ArrowDown') nextPlane(1);
     return;
   }
   if (mode !== 'flying' || !world) return;
-  if (code === 'KeyC') cockpit = !cockpit;
-  else if ((code === 'KeyF' || code === 'KeyR') && world instanceof ArcadeWorld) world.fireMissile(locked);
-  else if ((code === 'KeyB' || code === 'KeyF') && world.player?.alive) world.dropBomb(world.player);
-  else if (code === 'Tab') locked = nextTarget();
+  if (choosing) {
+    const n = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (n) pickCard(Number(n[1]) - 1);
+    else if (code === 'ArrowLeft' || code === 'KeyA') markCard(card - 1);
+    else if (code === 'ArrowRight' || code === 'KeyD') markCard(card + 1);
+    else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') pickCard(card);
+    return;
+  }
+  if (skipKillcam()) return;
+  if (code === 'KeyB' && world.player?.alive) world.dropBomb(world.player);
+};
+input.onAction = (action) => {
+  if (action === 'pause') {
+    if (mode === 'flying') show('paused');
+    else if (mode === 'paused' && $('settings').hidden) $('resume').click();
+    return;
+  }
+  if (mode !== 'flying' || !world || choosing || killcam.active) return;
+  if (action === 'view') cockpit = !cockpit;
+  else if (action === 'missile' && world instanceof ArcadeWorld) world.fireMissile(locked);
+  else if (action === 'missile' && world.player?.alive) world.dropBomb(world.player);
+  else if (action === 'next') locked = nextTarget();
 };
 renderer.domElement.addEventListener('mousedown', (e) => {
+  if (mode === 'flying' && input.locked) {
+    if (choosing) return pickCard(card);
+    if (skipKillcam()) return;
+  }
   if (mode === 'flying' && input.locked && e.button === 1 && world instanceof ArcadeWorld) world.fireMissile(locked);
   if (mode === 'flying' && !input.locked) input.lock();
 });
+
+// ---------- Kill camera and upgrades ----------
+function skipKillcam(): boolean {
+  if (!killcam.active) return false;
+  if (killcam.skippable) endKillcam();
+  return true;
+}
+function endKillcam(): void {
+  killcam.stop();
+  if (world instanceof ArcadeWorld) world.shielded = false;
+  const me = world?.player;
+  if (!me) return;
+  input.aimAt(me.fwd);
+  camDir.copy(me.fwd);
+}
+
+const CARDS_AFTER = 1.1; // s
+const READY = 0.6; // s before a card can be chosen: the player may still be firing
+let card = 0, cardSlide = 0, choiceAt = 0;
+function openChoice(w: ArcadeWorld): void {
+  choosing = true;
+  choiceAt = performance.now();
+  cardSlide = 0;
+  input.menuPad(); // forgets what is held down
+  $('c-title').textContent = t('Wave {n} cleared', { n: w.wave });
+  $('cards').replaceChildren(...w.offer!.map((u, i) => {
+    const el = document.createElement('button'), have = w.loadout.level(u.id);
+    el.className = `card ${u.kind}`;
+    const kind = t({ guns: 'Guns', missiles: 'Missiles', armour: 'Airframe', engine: 'Engine', team: 'Squadron', skill: 'Flying' }[u.kind]);
+    const pips = u.max > 1 ? `<span class="pips" aria-label="${have + 1}/${u.max}">${'●'.repeat(have + 1)}${'○'.repeat(u.max - have - 1)}</span>` : '';
+    el.innerHTML = `<small>${kind}${u.rare ? ` · ${t('Rare')}` : ''}</small><b>${t(u.name)}</b><span>${t(u.text)}</span><span class="end"><kbd>${i + 1}</kbd>${pips}</span>`;
+    el.onclick = () => pickCard(i);
+    el.onpointerenter = () => markCard(i);
+    return el;
+  }));
+  markCard(Math.min(1, w.offer!.length - 1));
+  $('choice').hidden = false;
+}
+function closeChoice(): void {
+  choosing = false;
+  cards = 0;
+  $('choice').hidden = true;
+}
+function markCard(i: number): void {
+  const all = [...$('cards').children];
+  card = THREE.MathUtils.clamp(i, 0, all.length - 1);
+  all.forEach((el, k) => el.setAttribute('aria-pressed', String(k === card)));
+}
+function pickCard(i: number): void {
+  const w = world, u = w instanceof ArcadeWorld ? w.offer?.[i] : null;
+  if (!choosing || !u || performance.now() - choiceAt < READY * 1000) return;
+  (w as ArcadeWorld).choose(u);
+  audio.chime();
+  hud.announce(`${t(u.name)}\n${t(u.text)}`, 2.5);
+  closeChoice();
+  input.aimAt(w!.player!.fwd);
+  if (!input.locked) input.lock();
+}
+// The pointer is captured in flight: moving the mouse sideways goes from card to card.
+window.addEventListener('mousemove', (e) => {
+  if (!choosing || !input.locked) return;
+  cardSlide += e.movementX;
+  if (Math.abs(cardSlide) < 90) return;
+  markCard(card + Math.sign(cardSlide));
+  cardSlide = 0;
+});
+
+/** After each step: does the kill camera start, or the choice of an upgrade? */
+function betweenWaves(w: ArcadeWorld, dt: number): void {
+  if (w.finale) {
+    if (settings.killcam) {
+      killcam.start(w.finale, w.player!.pos);
+      w.shielded = true;
+    }
+    w.finale = null;
+  }
+  if (!w.offer) return;
+  if (!cards) {
+    audio.music?.fanfare('cleared');
+    radio.cleared(w);
+  }
+  if (!killcam.active) cards += dt;
+  else cards = 0.001;
+  // Not while the player is falling: first the next aircraft.
+  if (cards > CARDS_AFTER && w.player?.alive) openChoice(w);
+}
 
 /** The enemy nearest to where the player looks, then the next ones. */
 function nextTarget(): Plane | null {
@@ -391,9 +823,18 @@ function flyPlayer(dt: number): void {
   zoomed = i.zoom;
   if (!me.alive) return;
   const a = me.arcade;
+  if (a && killcam.active && w instanceof ArcadeWorld) {
+    // By itself: level, over whatever is ahead.
+    aim.copy(me.fwd).setZ(0).normalize();
+    const g = Math.max(...[120, 300, 600].map((d) => surfaceAt(me.pos.x + aim.x * d, me.pos.y + aim.y * d) ?? 0));
+    a.aim = w.confine(me, aim.setZ(THREE.MathUtils.clamp((g + 90 - me.pos.z) / 200, 0, 0.9)).normalize()).clone();
+    a.boosting = c.fire = false;
+    c.throttle = 0.85;
+    return;
+  }
   if (a) {
     // W or Shift boosts, S brakes. A spent boost needs a moment before it works again.
-    const want = i.throttle > 0.3 || input.held('ShiftLeft') || input.held('ShiftRight');
+    const want = i.throttle > 0.3 || input.held('boost');
     a.boosting = want && a.boost > (a.boosting ? 0 : 0.15);
     c.throttle = i.throttle < -0.3 ? 0.1 : 0.85;
     c.fire = i.fire && !a.jammed;
@@ -432,19 +873,35 @@ function flyPlayer(dt: number): void {
 const camDir = new THREE.Vector3(1, 0, 0), camUp = new THREE.Vector3(0, 0, 1), look = new THREE.Vector3();
 const eyeTurn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0)));
 let zoomed = false, fov = FOV, shake = 0;
+/** Round the battlefield, in the first step of the menu; scripts/pictures.mjs holds it still. */
+const orbit = { angle: null as number | null, radius: 2600, height: 1100 };
+
+/** The aircraft is on show: second step of the menu. */
+const showing = () => mode === 'menu' && step === 'plane' && !world;
+scene.add(showcase);
 
 function moveCamera(dt: number, now: number): void {
   const me = world?.player;
-  if (!me) {
+  showcase.visible = showing();
+  if (!showcase.visible && camera.view) camera.clearViewOffset();
+  if (killcam.active) {
+    killcam.place(camera);
+    fov = 46;
+  } else if (!me && showing()) {
+    fov = 40;
+    camera.fov = fov;
+    showcase.update(dt);
+    showcase.frame(camera, freeRoom(), window.innerWidth, window.innerHeight);
+  } else if (!me) {
     // Menu: circle over the battlefield.
-    const a = now / 26000, g = terrain.heightAt(0, 0) ?? 600;
-    camera.position.set(Math.cos(a) * 2600, Math.sin(a) * 2600, g + 1100);
+    const a = orbit.angle ?? now / 26000, g = terrain.heightAt(0, 0) ?? 600;
+    camera.position.set(Math.cos(a) * orbit.radius, Math.sin(a) * orbit.radius, g + orbit.height);
     camera.up.set(0, 0, 1);
     camera.lookAt(0, 0, g);
     camera.near = 1;
     fov = FOV;
   } else {
-    const v = input.held('KeyV') && locked?.alive;
+    const v = input.held('look') && locked?.alive;
     if (v) look.copy(locked!.pos).sub(me.pos).normalize();
     else if (!me.alive || !input.locked) look.copy(me.fwd);
     else input.aim(look);
@@ -483,7 +940,7 @@ function moveCamera(dt: number, now: number): void {
 }
 
 function updateSun(): void {
-  const me = world?.player, at = me ? me.pos : camera.position;
+  const me = world?.player, at = me ? me.pos : showcase.visible ? showcase.position : camera.position;
   sun.target.position.copy(at);
   sun.position.copy(at).addScaledVector(SUN_DIR, 60);
   const h = me ? me.pos.z - (terrain.heightAt(at.x, at.y) ?? 0) : 1e4;
@@ -500,6 +957,11 @@ function simulate(dt: number): void {
   const w = world!;
   flyPlayer(dt);
   w.step(dt);
+  if (w instanceof ArcadeWorld && !choosing) betweenWaves(w, dt);
+  if (quick && settings.weather === 'changing' && (nextWeather -= dt) <= 0) {
+    nextWeather = CHANGES;
+    changeWeather();
+  }
   if (locked && !locked.alive) locked = null;
   if (downFor > 0) {
     downFor += dt;
@@ -517,11 +979,20 @@ function simulate(dt: number): void {
   if (w.outcome !== 'running' && mode === 'flying') {
     if (!endIn) {
       endIn = 5;
-      hud.announce(arcade ? (w.outcome === 'won' ? (!quick ? 'All waves cleared' : w.freeForAll ? 'The last one flying!' : 'Victory') : 'Game over') : w.outcome === 'won' ? 'Mission accomplished' : 'Mission failed', 5);
+      audio.music?.fanfare(w.outcome === 'won' ? 'won' : 'lost');
+      hud.announce(arcade ? (w.outcome === 'won' ? (!quick ? t('All waves cleared') : w.freeForAll ? t('The last one flying') : t('Victory')) : t('Game over')) : w.outcome === 'won' ? t('Mission accomplished') : t('Mission failed'), 5);
     }
     endIn -= dt;
     if (endIn <= 0) show('over');
   }
+}
+
+/** The more there is going on, the more instruments play. */
+function updateMusic(): void {
+  const { music } = audio, w = world;
+  if (!music) return;
+  music.wanted = mode !== 'flying' || !w ? 0 : !(w instanceof ArcadeWorld) ? 2 : w.outcome !== 'running' || w.offer || !w.enemies ? 1 : w.boss?.plane.alive || (w.lives === 1 && !w.quick) ? 3 : 2;
+  music.update();
 }
 
 function tick(now: number): void {
@@ -530,19 +1001,30 @@ function tick(now: number): void {
   last = now;
   auto.frame(ms);
   const dt = Math.min(0.1, ms / 1000);
-  const running = mode === 'flying' && world;
+  const running = mode === 'flying' && world && !choosing;
+  /** Smaller steps rather than fewer: slow motion stays smooth. */
+  const slow = killcam.active ? KillCam.SLOW : 1;
+  if (choosing && mode === 'flying') {
+    const pad = input.menuPad();
+    if (pad.move) markCard(card + pad.move);
+    if (pad.ok) pickCard(card);
+  }
   if (running && ms < 2000) fps.add(ms);
   if (running) {
     backlog += dt;
-    while (backlog >= STEP) {
+    while (backlog >= STEP && !choosing) {
       backlog -= STEP;
-      simulate(STEP);
+      simulate(STEP * slow);
     }
+    if (killcam.active && killcam.update(dt)) endKillcam();
   }
   if (mode !== 'paused') skyTime.value += dt;
-  world?.draw(running ? dt : 0, camera);
+  world?.draw(running ? dt * slow : 0, camera);
   moveCamera(dt, now);
-  if (running || !world) effects.update(dt, camera);
+  if (running || !world) {
+    effects.wind.copy(weather.wind);
+    effects.update(dt * slow, camera);
+  }
   if (cities) {
     // Photos and city tiles share the connections: the city goes first.
     terrain.concurrency = cities.stats.loading > 0 ? 6 : terrain.maxConcurrent;
@@ -550,12 +1032,17 @@ function tick(now: number): void {
     cities.update();
     if (mode === 'menu') {
       const k = cities.progress;
-      $('city').textContent = k < 0.995 ? `Loading Barcelona in 3D… ${Math.floor(k * 100)}%` : 'Barcelona in 3D is ready';
+      $('city').textContent = k < 0.995 ? t('Loading Barcelona in 3D… {n}%', { n: Math.floor(k * 100) }) : t('Barcelona in 3D is ready');
     }
   }
   terrain.update(camera);
   runUploads(renderer);
   updateSun();
+  weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
+  const { now: sky } = weather, busy = !!running || mode === 'menu';
+  audio.weather(busy ? sky.fall * (1 - sky.flakes) : 0, busy ? sky.wind / 16 : 0);
+  if (running && !killcam.active) radio.update(dt, world instanceof ArcadeWorld ? world : null);
+  updateMusic();
   const me = world?.player;
   audio.update(dt, running && me?.alive && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, me?.speed ?? 0, !!(running && me?.alive && me.controls.fire && me.ammo > 0), me?.spec.guns[0]?.rate ?? 10);
   // The siren of the nearest dive bomber.
@@ -563,9 +1050,10 @@ function tick(now: number): void {
   audio.siren(diver, running && world instanceof ArcadeWorld ? Math.max(0, ...world.divers.map((p) => p.speed)) : 0);
   output.render(scene, camera);
   hud.draw(mode === 'menu' ? null : world, {
-    camera, locked, cockpit, fps, helper: settings.helper,
-    aim: me?.alive && input.locked && !input.held('KeyV') ? input.aim(aim) : null,
-    message: downFor > 0 ? 'Shot down' : null,
+    camera, locked, cockpit, fps, helper: settings.helper, cinema: killcam.active || choosing, radio: choosing || killcam.active ? null : radio.caption,
+    keys: { boost: firstKey('boost'), missile: firstKey('missile') },
+    aim: me?.alive && input.locked && !input.held('look') ? input.aim(aim) : null,
+    message: choosing ? '' : downFor > 0 ? t('Shot down') : null,
   });
 }
 
@@ -583,8 +1071,8 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, terrain, cities, surfaceAt, input, settings, battle, camera, output, auto, effects, fleet, batch, sky, start: startBattle, step: simulate, show, steer,
-      get world() { return world; }, get mode() { return mode; }, set cockpit(v: boolean) { cockpit = v; },
+      THREE, terrain, cities, surfaceAt, input, settings, battle, camera, output, auto, effects, fleet, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
+      get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },
   });
 }

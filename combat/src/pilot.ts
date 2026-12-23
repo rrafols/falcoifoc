@@ -56,6 +56,8 @@ export interface Orders {
   altitude: number;
   /** Arcade bombers: level (none), a steep dive, or a boss, which comes back again and again. */
   attack?: 'dive' | 'boss';
+  /** Bosses of quick fights: nothing to bomb, `goal` is only where they are going. */
+  roam?: boolean;
   /** Arcade: out of fuel, going home. */
   leaving?: boolean;
   /** 0..1: aim, use of the aircraft, attention. */
@@ -312,6 +314,7 @@ export class Pilot {
         return level(o.altitude);
       }
       level(o.altitude);
+      if (o.roam) return;
       if (airship) {
         // Bomb after bomb for as long as it is overhead.
         if (world.time > this.nextDrop && world.bombWouldHit(p, o.goal, 55)) {

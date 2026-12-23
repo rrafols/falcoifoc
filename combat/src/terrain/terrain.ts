@@ -122,6 +122,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         vec2 s = waves(vWorldPos.xy, footprint, rough);
         // Slow, broad patches of wind.
         float gust = 0.75 + 0.25 * sin(vWorldPos.x / 610.0 + 2.0 * sin(vWorldPos.y / 940.0)) * sin(vWorldPos.y / 730.0 + uTime * 0.02);
+        gust *= uAtm[3].w;
         s *= gust;
         rough *= gust * gust;
         vec3 n = normalize(vec3(-s, 1.0));
@@ -136,7 +137,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         vec2 t = h.xy / max(h.z, 0.05) + s;
         float facets = exp(-dot(t, t) / (2.0 * rough)) / (6.2831853 * rough);
         float FS = 0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0);
-        c += vec3(1.0, 0.93, 0.8) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
+        c += uAtm[1].w * vec3(1.0, 0.93, 0.8) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
         return c;
       }`,
     )
@@ -160,6 +161,12 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       '#include <normal_fragment_begin>',
       `vec2 nxy = normalXY(uNormals, vMapUv);
       if (uMorph < 1.0) nxy = mix(normalXY(uParentNormals, parentUv), nxy, uMorph);
+      // Snow lies where it is flat, in patches; rain darkens the ground.
+      diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
+      if (uAtm[3].y > 0.0 && water < 1.0) {
+        float lies = smoothstep(0.5, 0.85, sqrt(max(1.0 - dot(nxy, nxy), 0.0)) + 0.12 * (hash(floor(vWorldPos.xy * 0.6)) - 0.5)) * (0.72 + 0.28 * smoothstep(0.02, 0.12, luma));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * lies * 0.85);
+      }
       vec3 normal = normalize((viewMatrix * vec4(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.01)), 0.0)).xyz);
       vec3 nonPerturbedNormal = normal;`,
     )

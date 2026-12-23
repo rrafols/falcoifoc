@@ -43,11 +43,12 @@ export class Livery {
 
   constructor(private shape: PlaneShape) {
     const spec = SPECS[shape.id];
-    const xs = [...shape.fuselage.map((s) => s[0]), ...shape.engines.map((e) => e.at[0])];
+    const hulls = [...shape.fuselage, ...(shape.bodies ?? []).flatMap((b) => b.sections)];
+    const xs = [...hulls.map((s) => s[0]), ...shape.engines.map((e) => e.at[0])];
     this.x0 = Math.min(...xs, shape.fin.x - shape.fin.chord - 0.2) - 0.1;
     this.length = Math.max(...xs) + 0.1 - this.x0;
     this.half = spec.span / 2 + 0.05;
-    this.z0 = -Math.max(...shape.fuselage.map((s) => s[3] - s[4])) - 0.1;
+    this.z0 = -Math.max(...hulls.map((s) => s[3] - s[4]), (shape.fin.below ?? 0) - shape.fin.z) - 0.1;
     this.height = shape.fin.z + shape.fin.height + 0.2 - this.z0;
   }
 
@@ -322,7 +323,7 @@ export function rudder(s: PlaneShape): [number, number, number, number] {
   const f = s.fin;
   const hinge = f.x - f.chord * 0.55;
   const back = Math.min(f.x - f.chord, f.x - f.sweep - f.tipChord);
-  return [back - 0.05, hinge - back + 0.05, f.z, f.height + 0.1];
+  return [back - 0.05, hinge - back + 0.05, f.z - (f.below ?? 0), f.height + (f.below ?? 0) + 0.1];
 }
 
 /** Leading edge of a wing at a fraction of its semi-span. */

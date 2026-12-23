@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Battle, Group } from './battles';
 import { Effects } from './effects';
 import { toUTM } from './geo';
+import { t } from './i18n';
 import { Near, reachOf } from './near';
 import { Pilot, type Orders } from './pilot';
 import { G, Plane } from './plane';
@@ -31,6 +32,8 @@ export interface WorldEvents {
   /** Arcade: a big message, and the player bounced off the ground. */
   announce?(text: string, seconds: number): void;
   bounced?(): void;
+  /** Arcade: lightning has struck here. */
+  struckByLightning?(at: THREE.Vector3): void;
   /** Arcade: a wave has begun; those before it have left the sky. */
   wave?(n: number): void;
 }
@@ -209,7 +212,7 @@ export class World extends THREE.Group {
     return 4;
   }
   takeOverText(p: Plane): string {
-    return `You are now flying with ${p.pilot}’s aircraft\n${p.spec.name}`;
+    return t('You are now flying with {name}’s aircraft', { name: p.pilot }) + `\n${p.spec.name}`;
   }
 
   // ---- Setup ----
@@ -405,13 +408,17 @@ export class World extends THREE.Group {
     this.losses[p.side]++;
     const { rammed } = this;
     const by = this.time - p.lastHitTime < 20 ? p.lastHitBy : null;
-    const who = (q: Plane) => (q === this.player ? 'You' : q.pilot);
-    const victim = p === this.player ? 'you' : `${p.pilot} (${p.spec.nick})`;
+    const mine = p === this.player, victim = `${p.pilot} (${p.spec.nick})`;
     if (by) {
       by.kills++;
       if (by === this.player) this.playerKills++;
-      this.events.news(`${who(by)} ${rammed ? 'rammed' : 'shot down'} ${victim}`, p.side);
-    } else this.events.news(rammed ? `${p === this.player ? 'You' : `${p.pilot} (${p.spec.nick})`} collided with a friend` : p === this.player ? 'You crashed' : `${p.pilot} (${p.spec.nick}) ${crashed ? 'crashed' : 'was shot down'}`, p.side);
+      const names = { by: by.pilot, victim };
+      const text = by === this.player ? (rammed ? t('You rammed {victim}', names) : t('You shot down {victim}', names))
+        : mine ? (rammed ? t('{by} rammed you', names) : t('{by} shot you down', names)) : rammed ? t('{by} rammed {victim}', names) : t('{by} shot down {victim}', names);
+      this.events.news(text, p.side);
+    } else {
+      this.events.news(mine ? (rammed ? t('You collided with a friend') : t('You crashed')) : rammed ? t('{victim} collided with a friend', { victim }) : crashed ? t('{victim} crashed', { victim }) : t('{victim} was shot down', { victim }), p.side);
+    }
     if (!crashed) this.effects.explosion(p.pos, Math.min(6, p.spec.length * 0.4), false);
     this.events.sound('boom', p.pos);
     if (p === this.player) this.events.playerDown();

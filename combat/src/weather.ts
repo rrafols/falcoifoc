@@ -1,0 +1,260 @@
+// The weather: what the air, the light and the ground look like, what falls from the sky, and what it
+// does to the aircraft (WeatherRules, used by arcade.ts).
+import * as THREE from 'three';
+import { HORIZON, uAtm, ZENITH } from './sky';
+
+export type WeatherId = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow';
+export const WEATHERS: WeatherId[] = ['sunny', 'cloudy', 'rain', 'storm', 'snow'];
+
+/** What the battle feels. All of it changes gradually when the weather does. */
+export interface WeatherRules {
+  /** How far aircraft can be made out, m. */
+  sight: number;
+  /** Strength of the gusts, 0..1. */
+  gust: number;
+  /** Share left of the missiles' lock range. */
+  seek: number;
+  /** How much faster guns cool. */
+  cool: number;
+  /** How fast ice builds up, 0..1. */
+  ice: number;
+  /** Danger of being struck when flying high, 0..1. */
+  lightning: number;
+}
+
+/** Numbers only, so that one weather can be blended into another. */
+interface Look extends WeatherRules {
+  horizon: string;
+  zenith: string;
+  cloud: string;
+  fog: number; // 1/m
+  sun: number;
+  cover: number;
+  /** Light of the sun and of the sky, relative to a sunny day. */
+  light: number;
+  ambient: number;
+  snow: number;
+  wet: number;
+  waves: number;
+  /** Drops or flakes, 0..1, and which of the two. */
+  fall: number;
+  flakes: number;
+  wind: number; // m/s
+}
+
+const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', fog: 0, sun: 1, cover: 0, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
+const LOOKS: Record<WeatherId, Look> = {
+  sunny: SUNNY,
+  cloudy: { ...SUNNY, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 1.1e-4, sun: 0.35, cover: 0.8, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, sight: 6000, gust: 0.15 },
+  rain: { ...SUNNY, horizon: '#98a3ad', zenith: '#6b757f', cloud: '#79828b', fog: 4.6e-4, sun: 0.05, cover: 1, light: 0.16, ambient: 0.78, wet: 0.8, waves: 1.35, fall: 0.7, wind: 9, sight: 2700, gust: 0.4, seek: 0.8, cool: 1.45 },
+  storm: { ...SUNNY, horizon: '#707b86', zenith: '#3b444d', cloud: '#454d56', fog: 6.2e-4, sun: 0, cover: 1, light: 0.07, ambient: 0.56, wet: 1, waves: 1.7, fall: 1, wind: 16, sight: 2100, gust: 1, seek: 0.65, cool: 1.6, lightning: 1 },
+  snow: { ...SUNNY, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 9e-4, sun: 0.05, cover: 1, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, sight: 1700, gust: 0.35, seek: 0.7, cool: 1.8, ice: 1 },
+};
+const COLOURS = ['horizon', 'zenith', 'cloud'] as const;
+type Mixed = Omit<Look, 'horizon' | 'zenith' | 'cloud'> & Record<(typeof COLOURS)[number], THREE.Color>;
+const mixed = (l: Look): Mixed => ({ ...l, horizon: new THREE.Color(l.horizon), zenith: new THREE.Color(l.zenith), cloud: new THREE.Color(l.cloud) });
+
+const CHANGE = 9; // s to go from one weather to another
+const NEAR = 6; // s of thunder at most
+
+export class Weather extends THREE.Group {
+  kind: WeatherId = 'sunny';
+  /** As it is right now; also read by the battle, which keeps this object. */
+  readonly now: Mixed = mixed(SUNNY);
+  readonly wind = new THREE.Vector3();
+  private from = mixed(SUNNY);
+  private to = mixed(SUNNY);
+  private k = 1;
+  private flash = 0;
+  private nextBolt = 3;
+  private drops = new Precipitation();
+  private bolt = new Bolt();
+  /** The picture has settled: time to renew the reflections. */
+  onSettled?: () => void;
+  onThunder?: (at: THREE.Vector3, delay: number) => void;
+
+  constructor(private sun: THREE.DirectionalLight, private sky: THREE.HemisphereLight) {
+    super();
+    this.full = { sun: sun.intensity, sky: sky.intensity };
+    this.add(this.drops, this.bolt);
+  }
+  private full: { sun: number; sky: number };
+
+  set(id: WeatherId, gradually = false): void {
+    if (id === this.kind && this.k >= 1) return;
+    this.kind = id;
+    this.from = { ...this.now, horizon: this.now.horizon.clone(), zenith: this.now.zenith.clone(), cloud: this.now.cloud.clone() };
+    this.to = mixed(LOOKS[id]);
+    this.k = gradually ? 0 : 1;
+    this.blend();
+    this.paint(0);
+    if (!gradually) this.onSettled?.();
+  }
+
+  private blend(): void {
+    const { now, from, to } = this, k = THREE.MathUtils.smoothstep(this.k, 0, 1);
+    for (const key of Object.keys(to) as (keyof Mixed)[]) {
+      const a = from[key], b = to[key];
+      if (typeof b === 'number') (now[key] as number) = (a as number) + (b - (a as number)) * k;
+      else (now[key] as THREE.Color).lerpColors(a as THREE.Color, b, k);
+    }
+  }
+
+  /** A flash of lightning, from the clouds to `at` or somewhere around. */
+  strike(camera: THREE.Vector3, at?: THREE.Vector3): void {
+    const a = Math.random() * Math.PI * 2, d = 1200 + Math.random() * 3200;
+    const end = at?.clone() ?? new THREE.Vector3(camera.x + Math.cos(a) * d, camera.y + Math.sin(a) * d, camera.z - 700);
+    this.bolt.show(end, camera);
+    this.flash = Math.min(1.1, 1500 / Math.max(end.distanceTo(camera), 900));
+    this.onThunder?.(end, Math.min(NEAR, end.distanceTo(camera) / 340));
+  }
+
+  update(dt: number, camera: THREE.PerspectiveCamera, pixels: number): void {
+    if (this.k < 1) {
+      this.k = Math.min(1, this.k + dt / CHANGE);
+      this.blend();
+      if (this.k === 1) this.onSettled?.();
+    }
+    const { now } = this;
+    if (now.lightning > 0.5 && (this.nextBolt -= dt) <= 0) {
+      this.nextBolt = 3 + Math.random() * 8;
+      this.strike(camera.position);
+    }
+    // Flickers as it fades.
+    this.flash = Math.max(0, this.flash - dt * 2.6);
+    const light = this.flash * (0.65 + 0.35 * Math.sin(performance.now() * 0.09));
+    this.bolt.fade(this.flash);
+    const gusty = 1 + 0.35 * Math.sin(performance.now() / 2300) * now.gust;
+    this.wind.set(now.wind * 0.92 * gusty, now.wind * 0.39 * gusty, 0);
+    this.paint(light);
+    this.drops.update(dt, camera, now.fall, now.flakes, this.wind, pixels);
+  }
+
+  /** Tells the shaders and the lights. */
+  private paint(light: number): void {
+    const { now } = this, u = uAtm.value;
+    now.horizon.toArray(u, 0);
+    u[3] = now.fog;
+    now.zenith.toArray(u, 4);
+    u[7] = now.sun;
+    now.cloud.toArray(u, 8);
+    u[11] = now.cover;
+    u.set([light, now.snow, now.wet, now.waves], 12);
+    this.sun.intensity = this.full.sun * now.light;
+    this.sky.intensity = this.full.sky * (now.ambient + light * 1.6);
+  }
+}
+
+// ---------- Rain and snow ----------
+
+const COUNT = 7000, BOX = 56; // m, the cube round the camera that is full of them
+
+/** Streaks in a cube that moves with the camera and wraps round, so that a few thousand are enough. */
+class Precipitation extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  private fallen = new THREE.Vector3();
+  private last = new THREE.Vector3(NaN, 0, 0);
+  private moving = new THREE.Vector3();
+
+  constructor() {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: COUNT * 3 }, Math.random), 3));
+    super(g, new THREE.ShaderMaterial({
+      uniforms: { uShift: { value: new THREE.Vector3() }, uStreak: { value: new THREE.Vector3() }, uWidth: { value: 0.01 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Vector4() } },
+      vertexShader: /* glsl */ `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        attribute vec3 seed;
+        uniform vec3 uShift, uStreak;
+        uniform float uWidth, uPixel;
+        varying float vAlpha; varying vec2 vAt;
+        void main() {
+          vec3 p = (fract(seed + uShift) - 0.5) * ${BOX.toFixed(1)};
+          vec3 a = mat3(viewMatrix) * p, b = mat3(viewMatrix) * (p + uStreak);
+          vec3 at = mix(a, b, position.x), along = b - a;
+          float d = max(length(at), 0.1), thin = d * uPixel, w = max(uWidth, thin);
+          vec3 side = cross(along, at);
+          float s = length(side);
+          at += (s > 1e-5 ? side / s : vec3(1.0, 0.0, 0.0)) * position.y * w;
+          at += normalize(along + vec3(1e-5)) * (position.x * 2.0 - 1.0) * w;
+          vAt = vec2(position.x * 2.0 - 1.0, position.y);
+          vAlpha = (1.0 - smoothstep(0.3, 0.5, length(p) / ${BOX.toFixed(1)})) * smoothstep(0.6, 2.5, d) * min(1.0, 0.35 + uWidth / thin);
+          gl_Position = projectionMatrix * vec4(at, 1.0);
+          #include <logdepthbuf_vertex>
+        }`,
+      fragmentShader: /* glsl */ `
+        #include <common>
+        #include <logdepthbuf_pars_fragment>
+        uniform vec4 uColor;
+        varying float vAlpha; varying vec2 vAt;
+        void main() {
+          #include <logdepthbuf_fragment>
+          gl_FragColor = vec4(uColor.rgb, uColor.a * vAlpha * (1.0 - vAt.y * vAt.y) * (1.0 - pow(abs(vAt.x), 6.0)));
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.frustumCulled = false;
+    this.renderOrder = 8;
+    this.visible = false;
+  }
+
+  update(dt: number, camera: THREE.PerspectiveCamera, amount: number, flakes: number, wind: THREE.Vector3, pixels: number): void {
+    this.visible = amount > 0.02;
+    const cam = camera.position, u = this.material.uniforms;
+    if (dt > 0) {
+      this.moving.copy(cam).sub(this.last).divideScalar(dt);
+      if (!(this.moving.length() < 450)) this.moving.set(0, 0, 0); // the first frame, or a jump
+      this.last.copy(cam);
+    }
+    if (!this.visible) return;
+    const fall = u.uStreak.value.copy(wind).setZ(-(9 + (1.6 - 9) * flakes)) as THREE.Vector3;
+    this.fallen.addScaledVector(fall, dt);
+    const wrap = (v: number) => v - Math.floor(v);
+    u.uShift.value.set(...(['x', 'y', 'z'] as const).map((a) => wrap((this.fallen[a] - cam[a]) / BOX)));
+    // What the eye sees in a hundredth of a second, from a moving aircraft.
+    fall.sub(this.moving).multiplyScalar(0.013 - 0.0095 * flakes);
+    u.uWidth.value = 0.006 + 0.016 * flakes;
+    u.uPixel.value = (0.55 * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / pixels;
+    const bright = 0.55 + 0.4 * flakes;
+    u.uColor.value.set(bright, bright * 1.03, bright * 1.07, (0.42 + 0.5 * flakes) * Math.min(1, amount * 1.4));
+    this.geometry.instanceCount = Math.round(COUNT * amount);
+  }
+}
+
+// ---------- Lightning ----------
+
+class Bolt extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  constructor() {
+    super(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.6, 3.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.frustumCulled = this.visible = false;
+    this.renderOrder = 6;
+  }
+
+  show(end: THREE.Vector3, camera: THREE.Vector3): void {
+    const pos: number[] = [], d = end.distanceTo(camera), r = () => Math.random() - 0.5;
+    const view = new THREE.Vector3(), side = new THREE.Vector3();
+    const run = (from: THREE.Vector3, to: THREE.Vector3, n: number, wide: number, branches: number) => {
+      const step = to.clone().sub(from).divideScalar(n), jag = step.length() * 0.7;
+      let a = from.clone();
+      for (let i = 1; i <= n; i++) {
+        const b = from.clone().addScaledVector(step, i);
+        if (i < n) b.add(view.set(r() * jag, r() * jag, r() * jag * 0.4));
+        side.copy(b).sub(a).cross(view.copy(a).sub(camera)).setLength(wide * (1 - (0.5 * i) / n));
+        const [p, q, s, t] = [a.clone().add(side), a.clone().sub(side), b.clone().add(side), b.clone().sub(side)];
+        for (const v of [p, q, s, s, q, t]) pos.push(v.x, v.y, v.z);
+        if (branches && Math.random() < 0.28) run(b, b.clone().add(new THREE.Vector3(r() * 900, r() * 900, -250 - Math.random() * 350)), 6, wide * 0.45, 0);
+        a = b;
+      }
+    };
+    run(new THREE.Vector3(end.x + r() * 700, end.y + r() * 700, end.z + 2300), end, 22, Math.max(0.6, d * 0.0016), 1);
+    this.geometry.dispose();
+    this.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.visible = true;
+  }
+  fade(k: number): void {
+    this.visible = k > 0.03;
+    this.material.opacity = Math.min(1, k * 1.6);
+  }
+}

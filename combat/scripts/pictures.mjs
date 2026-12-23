@@ -1,0 +1,83 @@
+// The pictures of the menu (public/menu): aircraft from the hangar page, places from the game itself.
+//   npm run dev    (in another terminal)
+//   npm run pictures -- [--url http://localhost:5177] [names…]     all of them if none is given
+// Needs Chrome (CHROME=path if it isn't in the usual place).
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2), at = args.indexOf('--url'), url = at >= 0 ? args.splice(at, 2)[1] : 'http://localhost:5177', PORT = 9398;
+const out = fileURLToPath(new URL('../public/menu/', import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
+/** Where the camera is: degrees round the centre, distance and height in metres. */
+const PLACES = { barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000] };
+const wanted = (names) => names.filter((n) => !args.length || args.includes(n));
+
+mkdirSync(out, { recursive: true });
+const profile = mkdtempSync(join(tmpdir(), 'combat-pictures-'));
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=1280,800', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+try {
+  let tabs;
+  for (let i = 0; i < 50 && !tabs; i++) tabs = await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json(), () => sleep(200));
+  const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl), waiting = new Map();
+  let id = 0;
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) waiting.get(d.id)(d.result ?? d);
+  };
+  await new Promise((r) => (ws.onopen = r));
+  const page = (method, params = {}) => new Promise((r) => {
+    waiting.set(++id, r);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const run = async (code) => {
+    const r = await page('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description);
+    return r.result.value;
+  };
+  const go = async (path, ready) => {
+    await page('Page.navigate', { url: url + path });
+    await sleep(300);
+    for (let i = 0; i < 100 && !(await run(`return !!(${ready})`).catch(() => false)); i++) await sleep(200);
+  };
+  const store = (name, base64) => {
+    const file = Buffer.from(base64, 'base64');
+    writeFileSync(join(out, `${name}.webp`), file);
+    console.log(name, `${Math.round(file.length / 1024)} kB`);
+  };
+
+  for (const name of wanted([...BLUE, ...RED])) {
+    await go(`/hangar.html?plane=${name}&paint=${RED.includes(name) ? 'red' : 'blue'}`, `window.hangar && location.search.includes('plane=${name}&')`);
+    store(name, await run(`
+      const { models: [m], THREE: T, renderer: r, scene, camera, from } = hangar, W = 1600, H = 1000, w = 420, h = 262;
+      r.setAnimationLoop(null); scene.background = null; r.setClearColor(0, 0); r.setPixelRatio(1); r.setSize(W, H, false);
+      camera.aspect = W / H; camera.updateProjectionMatrix();
+      for (const dt of [0, 0.03]) m.animate({ dt, throttle: 0.7, pitch: 0, roll: 0, yaw: 0 });
+      const size = new T.Box3().setFromObject(m.root).getSize(new T.Vector3());
+      camera.position.set(...from.front).multiplyScalar(Math.max(size.x, size.y) * 1.25); camera.lookAt(0, 0, 0); r.render(scene, camera);
+      const c = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true }); c.drawImage(r.domElement, 0, 0);
+      const d = c.getImageData(0, 0, W, H).data; let x0 = W, x1 = 0, y0 = H, y1 = 0;
+      for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const k = Math.min((w * 0.97) / (x1 - x0), (h * 0.97) / (y1 - y0)), o = document.createElement('canvas'); o.width = w; o.height = h;
+      const g = o.getContext('2d'); g.imageSmoothingQuality = 'high';
+      g.drawImage(c.canvas, x0, y0, x1 - x0, y1 - y0, (w - (x1 - x0) * k) / 2, (h - (y1 - y0) * k) / 2, (x1 - x0) * k, (y1 - y0) * k);
+      return o.toDataURL('image/webp', 0.86).split(',')[1];`));
+  }
+  for (const name of wanted(Object.keys(PLACES))) {
+    const [angle, radius, height] = PLACES[name];
+    await go(`/?battle=quick-${name}`, `window.combat && location.search.includes('${name}')`);
+    await run(`document.getElementById('menu').style.visibility = 'hidden'; combat.auto.enabled = false; combat.auto.reset(); Object.assign(combat.orbit, { angle: ${(angle * Math.PI) / 180}, radius: ${radius}, height: ${height} })`);
+    await sleep(6000);
+    for (let i = 0; i < 80 && (await run('return combat.cities ? combat.cities.progress < 0.99 || combat.cities.stats.loading > 0 : false')); i++) await sleep(500);
+    await sleep(1500);
+    store(name, (await page('Page.captureScreenshot', { format: 'webp', quality: 80, clip: { x: 0, y: 0, width: 1280, height: 720, scale: 0.55 } })).data);
+  }
+} finally {
+  const gone = new Promise((r) => chrome.on('exit', r));
+  chrome.kill();
+  await Promise.race([gone, sleep(4000)]);
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+process.exit(0);

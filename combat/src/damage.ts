@@ -29,6 +29,8 @@ export class Damage {
   /** Where the last bullets went in, for the HUD: metres forward and to the left. */
   readonly marks: { x: number; y: number }[] = [];
   readonly enginesAt: THREE.Vector3[];
+  /** Engines that push are in the rear half: they only take the hits near them. */
+  private readonly rear: boolean[];
   /** Rocket aircraft: no fuel left, gliding. */
   dry = false;
   private cooling = 0;
@@ -36,7 +38,8 @@ export class Damage {
   constructor(private plane: Plane) {
     const at = SHAPES[plane.spec.id].engines;
     this.engines = at.map(() => 1);
-    this.enginesAt = at.map((e) => new THREE.Vector3(e.at[0] - 0.8, e.at[1], e.at[2]));
+    this.enginesAt = at.map((e) => new THREE.Vector3(e.at[0] + (e.pusher ? 4.6 : -0.8), e.at[1], e.at[2]));
+    this.rear = at.map((e) => !!e.pusher);
   }
 
   /**
@@ -46,7 +49,7 @@ export class Damage {
   hit(at: THREE.Vector3, wing: boolean, share: number): Loose | 'fatal' | null {
     const { spec } = this.plane;
     this.mark(at.x, at.y);
-    const e = this.enginesAt.findIndex((p) => Math.abs(p.y - at.y) < 0.85 && at.x > p.x - (this.engines.length > 1 ? 3 : 1));
+    const e = this.enginesAt.findIndex((p, i) => Math.abs(p.y - at.y) < 0.85 && (this.rear[i] ? Math.abs(at.x - p.x) < 1.6 : at.x > p.x - (this.engines.length > 1 ? 3 : 1)));
     if (e >= 0) {
       const before = this.engines[e];
       this.engines[e] = Math.max(0, before - share / STRENGTH.engine);
@@ -108,6 +111,16 @@ export class Damage {
     this.cooling = 0;
   }
 
+  /** Incendiary rounds: sets fire to an engine. */
+  alight(): void {
+    if (!this.fire) this.ignite(this.enginesAt[0] ?? new THREE.Vector3());
+  }
+  /** Slow repairs in flight: only of what still works. */
+  mend(share: number): void {
+    for (let i = 0; i < this.engines.length; i++) if (this.engines[i] > 0) this.engines[i] = Math.min(1, this.engines[i] + share);
+    for (const k of ['wingL', 'wingR', 'tail', 'cockpit', 'tank'] as const) if (this[k] > 0) this[k] = Math.min(1, this[k] + share);
+  }
+
   /** Burning: `rush` = flying fast enough to blow the flames out. Returns true while on fire. */
   burn(dt: number, rush: boolean): boolean {
     if (!this.fire) return false;
@@ -144,7 +157,7 @@ export class Damage {
     // The damaged wing lifts less and drops (positive = roll right).
     a.pull = (this.wingL - this.wingR) * 0.9 + tips * 0.3;
     // Twins swing towards the dead engine (the first one is on the left).
-    if (this.engines.length === 2) a.pull += (this.engines[0] - this.engines[1]) * 0.4;
+    if (this.engines.length === 2 && !this.rear[1]) a.pull += (this.engines[0] - this.engines[1]) * 0.4;
     a.pull = THREE.MathUtils.clamp(a.pull, -1, 1);
     a.shake = (1 - this.tail) * Math.sin(time * 9) * 0.5 + (1 - this.power) * Math.sin(time * 23) * 0.12;
   }

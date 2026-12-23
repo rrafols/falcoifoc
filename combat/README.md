@@ -9,6 +9,7 @@ npm install
 npm run dev     # http://localhost:5177
 npm run build   # dist/
 npm run build:pages   # static build for GitHub Pages → ../docs/combat
+npm run check:lang    # every text translated to Catalan and Spanish?
 ```
 
 ## Battles
@@ -17,8 +18,12 @@ npm run build:pages   # static build for GitHub Pages → ../docs/combat
 |---|---|---|
 | Battle of Barcelona | `barcelona` | Six waves. Keep the bombers off three supply ships anchored off the city |
 | Pedraforca | `pedraforca` | Six waves. Keep the bombers off a camp at the foot of the mountain |
-| Jump into action | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
+| Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
 | Endless · Barcelona, Endless · Pedraforca | `barcelona-endless`, `pedraforca-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
+
+The menu has two steps: the battle (mode, place, weather, enemy pilots and, in quick fights, teams and bosses) and
+the aircraft, which flies over the chosen place; drag to turn it. There are fourteen: I-15, CR.32, I-16, Bf 109 B and G, Spitfire, Fw 190, Zero, Yak-3, Mustang,
+Lightning, Mosquito, Do 335 and Me 262. Bombers (Ju 52, SM.79, He 111, B-17, Ju 87) and the Me 163 are only enemies.
 
 You have three aircraft. A battle is lost when they are gone or everything you protect is destroyed. Each
 battle has an edge and a ceiling: a red grid appears in the air and the aircraft turns back by itself.
@@ -31,8 +36,37 @@ a hard knock tears off the wing or tail that was hit. What is left breaks up on 
 A wing loses its tip first: the aircraft still flies, but pulls to that side. With all engines dead it glides, and touching
 the ground is a crash. Without a wing it spins, without a tail it tumbles, otherwise it dives.
 
+**Upgrades**: after each wave of a mission or endless battle you choose one of three (`src/upgrades.ts`), by
+mouse, keys 1 to 3 or gamepad, while the battle waits. They last until the game ends, also with your next aircraft.
+
+**Weather**, chosen in the menu, or changing with every wave (every 70 s in quick fights):
+
+| | You see | Effects |
+|---|---|---|
+| Sunny | everything | none |
+| Cloudy | 6 km | light gusts |
+| Rain | 2.7 km | gusts, missiles lock from 20% closer, guns cool faster |
+| Thunderstorm | 2.1 km | strong gusts, missiles lock from 35% closer, lightning hits those near the ceiling |
+| Snow | 1.7 km | gusts, missiles lock from 30% closer, ice that slows you until you boost |
+
+Enemies farther away than that have no marker, but bombers do and the map still shows everyone. Gusts shake all
+aircraft and spoil the enemy's aim too.
+
+**Kill camera**: slow motion round the aircraft whose fall ends a wave or the game, never in the middle of a fight.
+Meanwhile your aircraft flies itself and nothing can hurt it. A click skips it; Settings turns it off.
+
+**Super bosses** in quick fights: the menu adds up to three of each to the enemy's side. They have no overall
+strength: burn every gas cell or stop every engine. They roam the area instead of bombing.
+
+| | |
+|---|---|
+| Zeppelin | Armoured airship: six gas cells, seven gunners |
+| Gigant | Me 323: six engines, five gunners |
+| Titan | An invented fortress, twice the size of a B-17: six engines, seven gunners, faster |
+| Hydra | A dark airship that launches two fighters every 14 s, up to six in the air at once |
+
 Add `&wave=10` to the address to start at that wave, for example `?battle=barcelona-endless&wave=20` for the
-airship. `&planes=90` makes massive fights: that many aircraft in each wave, a third of them on your side
+airship, with a random upgrade for each wave skipped. `&planes=90` makes massive fights: that many aircraft in each wave, a third of them on your side
 (up to 200). Those games don't count for the best score.
 
 The historical battles of the Spanish Civil War are off the menu for now, but still in the code:
@@ -43,6 +77,7 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 Point the mouse where you want to fly. Left button or Space fires, F or the middle button launches a missile
 at the enemy in the diamond, right button or Z zooms, Shift or W boosts, S brakes, arrows are the stick (for
 loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes view, Esc pauses.
+Settings has other keys, inverted aim, volumes, colours for colour blindness, full screen and the language.
 
 ## How it works
 
@@ -57,6 +92,13 @@ loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes 
 | `src/pilot.ts` | Computer pilots; `steer()` flies them (the player's mouse flight in arcade is `flyTo()` in `plane.ts`) |
 | `src/world.ts` | The battle: guns, bombs, hits, anti-aircraft fire, result |
 | `src/arcade.ts` | Arcade mode: arenas, area limits, waves, bombers, score, handling of each aircraft |
+| `src/upgrades.ts` | The upgrades and what each one changes |
+| `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
+| `src/showcase.ts` | The chosen aircraft on show in the menu |
+| `src/killcam.ts` | The kill camera |
+| `src/music.ts` | The music, synthesised as it plays; more instruments join in as the fight heats up |
+| `src/radio.ts` | Radio calls: captions, spoken with the voices installed on the computer (nothing is sent anywhere) |
+| `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |
 | `src/damage.ts` | Damage by parts, bullet holes, parts breaking off |
 | `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships and the camp to protect |
@@ -74,6 +116,12 @@ loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes 
 With `npm run dev` running, `npm run bench` shows frame times and memory over Barcelona with 90 aircraft and
 heavy smoke, in headless Chrome. `--shots folder` saves pictures from fixed places to compare two versions.
 Other programs using the GPU change the times a lot: compare runs made one after the other.
+
+## Pictures of the menu
+
+With `npm run dev` running, `npm run pictures` makes those in `public/menu/` again: the aircraft, the bosses and the
+places. Names after `--` make only those, for example `npm run pictures -- p51`. Run it when a model changes; a new aircraft
+also needs its name in `scripts/pictures.mjs`.
 
 ## Replacing a model
 
@@ -106,5 +154,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../NOTICE) i
   elevation model (CC BY 4.0): `src/terrain/patches.ts`.
 - 3D city of Barcelona: © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
   `public/cities/` holds only the index of tiles.
+  `node scripts/build-city-index.mjs` builds it from `flightsim/`'s, with everything within 5 km of the battles in
+  it, so that the game asks for meshes only. `source` in `cities/index.json` says which server has the meshes.
   The whole flight area loads at 1 m detail while the menu is open, 0.5 m around the aircraft, finer still in
   view (`preload` and `CITY_ERROR` in `main.ts`); tiles take up to 1.6 GB of memory (`CACHE_BYTES` in `cities.ts`).

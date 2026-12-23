@@ -1,5 +1,6 @@
 // Sound, synthesised: engine, wind, guns, explosions. No samples to download.
 import type * as THREE from 'three';
+import { Music } from './music';
 
 export type Sound = 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'gun';
 
@@ -9,10 +10,13 @@ export class Audio {
   private noise!: AudioBuffer;
   private engine!: { osc: OscillatorNode[]; gain: GainNode; filter: BiquadFilterNode };
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
+  private rain!: { gain: GainNode; filter: BiquadFilterNode };
+  music: Music | null = null;
   private howl!: { osc: OscillatorNode[]; gain: GainNode };
   private gunTimer = 0;
   private hitAgo = 0;
   private _volume = 0.6;
+  private _musicVolume = 0.5;
 
   /** Browsers allow sound only after a click. */
   start(): void {
@@ -23,7 +27,10 @@ export class Audio {
     const c = (this.ctx = new AudioContext());
     this.master = c.createGain();
     this.master.gain.value = this._volume;
-    this.master.connect(c.createDynamicsCompressor()).connect(c.destination);
+    const limiter = c.createDynamicsCompressor();
+    this.master.connect(limiter).connect(c.destination);
+    this.music = new Music(c, limiter);
+    this.music.volume = this._musicVolume;
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -68,11 +75,64 @@ export class Audio {
     w.connect(wf).connect(wg).connect(this.master);
     w.start();
     this.wind = { gain: wg, filter: wf };
+
+    const r = c.createBufferSource(), rf = c.createBiquadFilter(), rg = c.createGain();
+    r.buffer = this.noise;
+    r.loop = true;
+    rf.type = 'highpass';
+    rf.frequency.value = 1400;
+    rg.gain.value = 0;
+    r.connect(rf).connect(rg).connect(this.master);
+    r.start(0, 0.7);
+    this.rain = { gain: rg, filter: rf };
   }
 
   set volume(v: number) {
     this._volume = v;
     if (this.ctx) this.master.gain.value = v;
+  }
+
+  set musicVolume(v: number) {
+    this._musicVolume = v;
+    if (this.music) this.music.volume = v;
+  }
+  get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  /** Rain on the canopy and wind, 0..1 each. */
+  weather(rain: number, wind: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.rain.gain.gain.setTargetAtTime(rain * 0.11 + wind * 0.02, t, 0.5);
+    this.rain.filter.frequency.setTargetAtTime(rain > 0.1 ? 1400 : 500, t, 0.5);
+  }
+  thunder(distance: number, delay: number): void {
+    if (!this.running) return;
+    const near = 1 / (1 + distance / 1400);
+    if (distance < 900) this.burst(3800, 0.5, 0.35, 0.9 * near, 'lowpass', 0, delay);
+    for (let i = 0; i < 4; i++) this.burst(130 + 260 * near * Math.random(), 0.5, 1.8 + Math.random() * 2, (1.5 - i * 0.25) * near, 'lowpass', (Math.random() - 0.5) * 0.7, delay + i * (0.18 + Math.random() * 0.4));
+  }
+  /** The click and hiss of a radio before (or after) someone speaks. */
+  squelch(end = false): void {
+    if (!this.running) return;
+    this.burst(end ? 1900 : 2600, 1.6, end ? 0.12 : 0.16, 0.12, 'bandpass', 0);
+    this.burst(1200, 9, 0.05, 0.2, 'bandpass', 0, end ? 0.1 : 0.14);
+  }
+  /** An upgrade has been chosen. */
+  chime(): void {
+    if (!this.running) return;
+    const c = this.ctx!, t = c.currentTime;
+    [74, 78, 81, 86].forEach((n, i) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.value = 440 * 2 ** ((n - 69) / 12);
+      g.gain.setValueAtTime(0.16, t + i * 0.07);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.5);
+      o.connect(g).connect(this.master);
+      o.start(t + i * 0.07);
+      o.stop(t + i * 0.07 + 0.55);
+    });
   }
 
   private burst(freq: number, q: number, length: number, level: number, type: BiquadFilterType = 'lowpass', pan = 0, delay = 0): void {

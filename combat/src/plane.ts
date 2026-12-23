@@ -32,8 +32,10 @@ export interface ArcadeState {
   /** Lift lost on one side, -1..1: positive rolls right. */
   pull: number;
   shake: number;
+  /** Gusts: how fast they roll, pitch and turn the aircraft, rad/s. */
+  gust: THREE.Vector3;
 }
-export const newArcadeState = (): ArcadeState => ({ boost: 1, boosting: false, heat: 0, jammed: false, aim: null, power: 1, agility: 1, pull: 0, shake: 0 });
+export const newArcadeState = (): ArcadeState => ({ boost: 1, boosting: false, heat: 0, jammed: false, aim: null, power: 1, agility: 1, pull: 0, shake: 0, gust: new THREE.Vector3() });
 
 let nextId = 1;
 const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
@@ -277,7 +279,8 @@ export class Plane {
 
   /** Arcade: the speed goes to what the throttle asks for, with a little from diving and climbing. */
   private arcadeSpeed(dt: number): void {
-    const a = this.arcade!;
+    const a = this.arcade!, bump = a.gust.length();
+    if (bump > 1e-4) this.quat.multiply(tmpQ.setFromAxisAngle(tmpV.copy(a.gust).divideScalar(bump), bump * dt)).normalize();
     if (a.power <= 0) return this.glide(dt);
     const wanted = this.spec.vmax * a.power * ((0.5 + 0.5 * this.controls.throttle) * (a.boosting ? 1.5 : 1) - 0.2 * this.fwd.z);
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 1.8));

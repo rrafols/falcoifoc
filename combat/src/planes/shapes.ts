@@ -32,6 +32,20 @@ export interface EngineShape {
   jet?: boolean;
   /** Rocket motor in the tail: `at` is the nozzle. */
   rocket?: boolean;
+  /** Inline engines: where the first exhaust stub is (x), if not right behind the propeller; null = none. */
+  exhaust?: number | null;
+  /** Propeller at the rear, pushing. */
+  pusher?: boolean;
+  /** Ring-shaped radiator behind the propeller: its radius. */
+  ring?: number;
+}
+
+/** Another body: a tail boom, a radiator, a gondola. On both sides if it isn't on the centre line. */
+export interface BodyShape {
+  y: number;
+  sections: Section[];
+  /** Open at the front. */
+  intake?: boolean;
 }
 
 export interface PlaneShape {
@@ -43,13 +57,16 @@ export interface PlaneShape {
   wings: WingShape[];
   /** None on tailless aircraft. */
   tailplane?: WingShape;
-  fin: { x: number; z: number; height: number; chord: number; tipChord: number; sweep: number };
+  fin: { x: number; z: number; height: number; chord: number; tipChord: number; sweep: number; /** Two fins, this far from the centre. */ y?: number; /** Height of the part below. */ below?: number };
   engines: EngineShape[];
+  bodies?: BodyShape[];
   /** Streamlined struts: from, to, thickness; mirrored to both sides. */
   struts: [from: [number, number, number], to: [number, number, number], width: number][];
   wheels?: { at: [number, number, number]; radius: number; spat: boolean; row?: number }; // row: wheels one behind the other
+  /** Has no tail wheel. */
+  noseWheel?: boolean;
   /** Open cockpit (windscreen and pilot) or a glazed canopy: centre, length, half-width, height. */
-  cockpit: { open: boolean; x: number; z: number; length: number; width: number; height: number };
+  cockpit: { open: boolean; /** One clear piece, no frames behind the windscreen. */ bubble?: boolean; x: number; z: number; length: number; width: number; height: number };
   /** Extra glazing on a bomber's nose. */
   glassNose?: { x: number; length: number; radius: number; z: number };
 }
@@ -60,7 +77,7 @@ const ROUND: [number, number, number, number][] = [
 const lift = (st: [number, number, number, number][], dihedral: number, semispan: number): [number, number, number, number][] =>
   st.map(([s, dx, c, h]) => [s, dx, c, h + s * semispan * Math.tan((dihedral * Math.PI) / 180)]);
 
-export const SHAPES: Record<PlaneId, PlaneShape> = {
+const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
   i15: {
     id: 'i15', side: 'rep', paint: 'rep', boxiness: 2.3,
     fuselage: [
@@ -278,6 +295,134 @@ export const SHAPES: Record<PlaneId, PlaneShape> = {
     struts: [],
     cockpit: { open: false, x: 0.35, z: 0.55, length: 1.55, width: 0.36, height: 0.5 },
   },
+  p51: {
+    id: 'p51', side: 'rep', paint: 'blue', boxiness: 2.4,
+    fuselage: [
+      [-6.1, 0.03, 0.12, 0.1, 0.3], [-5.1, 0.14, 0.28, 0.26, 0.22], [-3.8, 0.27, 0.42, 0.44, 0.12], [-2.4, 0.38, 0.52, 0.6, 0.04],
+      [-1.0, 0.44, 0.56, 0.66, 0], [0.3, 0.45, 0.55, 0.64, 0], [1.5, 0.43, 0.48, 0.6, 0], [2.5, 0.38, 0.42, 0.56, 0], [3.1, 0.3, 0.32, 0.42, 0], [3.35, 0.25, 0.26, 0.3, 0],
+    ],
+    wings: [{ z: -0.5, x: 1.05, chord: 2.75, semispan: 5.64, thickness: 0.12, ailerons: [0.56, 0.95],
+      stations: [[0, -0.15, 1.05, 0], [0.18, 0.12, 0.93, 0.09], [0.96, 0.62, 0.5, 0.47], [1, 0.72, 0.42, 0.49]] }],
+    tailplane: { z: 0.4, x: -4.55, chord: 1.2, semispan: 2.0, thickness: 0.08, plain: true, stations: [[0, 0, 1, 0], [0.94, 0.3, 0.62, 0], [1, 0.38, 0.5, 0]] },
+    fin: { x: -4.35, z: 0.35, height: 1.5, chord: 1.65, tipChord: 0.85, sweep: 0.6 },
+    engines: [{ at: [3.5, 0, 0], prop: 1.7, blades: 4, radius: 0, length: 0, radial: false }],
+    // The radiator under the belly.
+    bodies: [{ y: 0, intake: true, sections: [[-3.5, 0.12, 0.1, 0.06, -0.42], [-2.6, 0.26, 0.2, 0.26, -0.56], [-1.4, 0.32, 0.25, 0.36, -0.62], [-0.3, 0.3, 0.16, 0.24, -0.76]] }],
+    struts: [],
+    cockpit: { open: false, bubble: true, x: -0.95, z: 0.44, length: 2.5, width: 0.35, height: 0.58 },
+  },
+  p38: {
+    id: 'p38', side: 'rep', paint: 'blue', boxiness: 2.1,
+    // Only the pilot's pod; the engines are in the booms, which carry the tail.
+    fuselage: [
+      [-2.7, 0.04, 0.06, 0.06, 0.02], [-1.9, 0.26, 0.32, 0.3, 0.02], [-0.8, 0.43, 0.56, 0.52, 0], [0.4, 0.5, 0.62, 0.64, 0],
+      [1.6, 0.48, 0.54, 0.64, 0], [2.7, 0.36, 0.38, 0.5, -0.04], [3.4, 0.2, 0.22, 0.28, -0.08], [3.65, 0.05, 0.05, 0.06, -0.1],
+    ],
+    wings: [{ z: -0.22, x: 1.45, chord: 3.1, semispan: 7.92, thickness: 0.14, ailerons: [0.6, 0.95],
+      stations: [[0, 0, 1, 0], [0.31, 0.2, 0.87, 0.08], [0.94, 0.95, 0.44, 0.7], [0.98, 1.12, 0.33, 0.74], [1, 1.35, 0.16, 0.75]] }],
+    tailplane: { z: 0.12, x: -6.75, chord: 1.05, semispan: 3.3, thickness: 0.08, plain: true, stations: [[0, 0, 1, 0], [0.93, 0, 1, 0], [1, 0.2, 0.6, 0]] },
+    fin: { x: -6.35, z: 0.05, height: 1.3, chord: 1.65, tipChord: 0.8, sweep: 0.55, y: 2.44, below: 0.85 },
+    engines: [2.44, -2.44].map((y) => ({ at: [3.05, y, -0.08] as [number, number, number], prop: 1.75, blades: 3, radius: 0, length: 0, radial: false, exhaust: null })),
+    bodies: [
+      { y: 2.44, sections: [[-7.95, 0.05, 0.12, 0.1, 0.05], [-6.6, 0.17, 0.24, 0.22, 0.03], [-4.6, 0.26, 0.32, 0.32, 0], [-2.6, 0.36, 0.42, 0.44, -0.03], [-0.6, 0.4, 0.5, 0.5, -0.06], [1.2, 0.42, 0.46, 0.6, -0.08], [2.3, 0.38, 0.38, 0.6, -0.08], [2.9, 0.26, 0.26, 0.34, -0.08]] },
+      // Radiators on both sides of each boom.
+      { y: 2.84, sections: [[-4.4, 0.03, 0.08, 0.08, -0.03], [-3.7, 0.12, 0.24, 0.24, -0.03], [-3.0, 0.16, 0.26, 0.26, -0.03]], intake: true },
+      { y: 2.04, sections: [[-4.4, 0.03, 0.08, 0.08, -0.03], [-3.7, 0.12, 0.24, 0.24, -0.03], [-3.0, 0.16, 0.26, 0.26, -0.03]], intake: true },
+    ],
+    struts: [], noseWheel: true,
+    cockpit: { open: false, x: 0.35, z: 0.5, length: 2.3, width: 0.4, height: 0.56 },
+  },
+  bf109g: {
+    id: 'bf109g', side: 'nat', paint: 'red', boxiness: 2.2,
+    fuselage: [
+      [-5.6, 0.03, 0.1, 0.08, 0.22], [-4.8, 0.12, 0.23, 0.21, 0.18], [-3.5, 0.24, 0.37, 0.38, 0.12], [-2.2, 0.35, 0.5, 0.52, 0.05],
+      [-1.0, 0.42, 0.56, 0.62, 0], [0, 0.44, 0.54, 0.66, 0], [1.0, 0.45, 0.5, 0.64, 0], [2.0, 0.41, 0.46, 0.6, 0], [2.8, 0.33, 0.36, 0.44, 0], [3.1, 0.26, 0.27, 0.3, 0],
+    ],
+    wings: [{ z: -0.46, x: 0.8, chord: 2.15, semispan: 4.96, thickness: 0.125, ailerons: [0.52, 0.92],
+      stations: [[0, 0, 1, 0], [0.12, 0.02, 0.97, 0.06], [0.88, 0.36, 0.57, 0.49], [0.95, 0.46, 0.46, 0.53], [0.985, 0.6, 0.31, 0.55], [1, 0.76, 0.14, 0.555]] }],
+    tailplane: { z: 0.55, x: -4.3, chord: 0.98, semispan: 1.5, thickness: 0.08, plain: true, stations: ROUND },
+    fin: { x: -4.15, z: 0.28, height: 1.3, chord: 1.4, tipChord: 0.7, sweep: 0.5 },
+    engines: [{ at: [3.25, 0, 0.02], prop: 1.5, blades: 3, radius: 0, length: 0, radial: false }],
+    // Oil cooler under the nose and a radiator under each wing.
+    bodies: [
+      { y: 0, intake: true, sections: [[1.3, 0.1, 0.1, 0.04, -0.52], [2.0, 0.21, 0.14, 0.14, -0.6], [2.6, 0.2, 0.12, 0.13, -0.54]] },
+      { y: 1.35, intake: true, sections: [[-1.15, 0.2, 0.04, 0.03, -0.44], [-0.7, 0.36, 0.09, 0.1, -0.46], [-0.15, 0.37, 0.09, 0.12, -0.47]] },
+    ],
+    struts: [],
+    cockpit: { open: false, x: -0.6, z: 0.42, length: 1.9, width: 0.33, height: 0.5 },
+  },
+  yak3: {
+    id: 'yak3', side: 'rep', paint: 'blue', boxiness: 2.2,
+    fuselage: [
+      [-5.3, 0.03, 0.1, 0.08, 0.24], [-4.5, 0.12, 0.24, 0.2, 0.18], [-3.3, 0.24, 0.36, 0.36, 0.1], [-2.0, 0.36, 0.47, 0.5, 0.03],
+      [-0.8, 0.41, 0.52, 0.58, 0], [0.3, 0.42, 0.52, 0.58, 0], [1.3, 0.41, 0.47, 0.56, 0], [2.2, 0.36, 0.4, 0.48, 0], [2.8, 0.28, 0.3, 0.34, 0], [3.0, 0.24, 0.25, 0.28, 0],
+    ],
+    wings: [{ z: -0.42, x: 0.95, chord: 2.35, semispan: 4.6, thickness: 0.125, ailerons: [0.55, 0.93],
+      stations: [[0, -0.1, 1.04, 0], [0.16, 0.06, 0.92, 0.07], [0.86, 0.5, 0.52, 0.42], [0.94, 0.62, 0.41, 0.46], [0.985, 0.78, 0.26, 0.48], [1, 0.95, 0.1, 0.485]] }],
+    tailplane: { z: 0.38, x: -4.0, chord: 1.05, semispan: 1.6, thickness: 0.08, plain: true, stations: ROUND },
+    fin: { x: -3.85, z: 0.28, height: 1.25, chord: 1.4, tipChord: 0.65, sweep: 0.65 },
+    engines: [{ at: [3.15, 0, 0], prop: 1.5, blades: 3, radius: 0, length: 0, radial: false }],
+    bodies: [{ y: 0, intake: true, sections: [[-2.6, 0.12, 0.1, 0.05, -0.38], [-1.9, 0.26, 0.18, 0.18, -0.48], [-1.0, 0.31, 0.18, 0.22, -0.55], [-0.4, 0.29, 0.12, 0.16, -0.6]] }],
+    struts: [],
+    cockpit: { open: false, bubble: true, x: -0.85, z: 0.42, length: 2.1, width: 0.33, height: 0.5 },
+  },
+  zero: {
+    id: 'zero', side: 'nat', paint: 'red', boxiness: 2,
+    fuselage: [
+      [-6.0, 0.02, 0.05, 0.05, 0.16], [-5.1, 0.12, 0.2, 0.18, 0.14], [-3.8, 0.26, 0.38, 0.36, 0.09], [-2.3, 0.4, 0.52, 0.52, 0.03],
+      [-0.9, 0.49, 0.56, 0.6, 0], [0.4, 0.53, 0.54, 0.6, 0], [1.4, 0.55, 0.55, 0.58, 0], [1.75, 0.55, 0.55, 0.56, 0],
+    ],
+    wings: [{ z: -0.4, x: 1.05, chord: 2.55, semispan: 5.5, thickness: 0.125, ailerons: [0.5, 0.92],
+      stations: [[0, 0, 1, 0], [0.25, 0.08, 0.9, 0.14], [0.84, 0.42, 0.55, 0.52], [0.93, 0.58, 0.43, 0.58], [0.98, 0.78, 0.27, 0.61], [1, 0.98, 0.1, 0.62]] }],
+    tailplane: { z: 0.28, x: -4.45, chord: 1.2, semispan: 2.05, thickness: 0.08, plain: true, stations: ROUND },
+    fin: { x: -4.2, z: 0.2, height: 1.45, chord: 1.6, tipChord: 0.6, sweep: 0.85 },
+    engines: [{ at: [2.75, 0, 0], prop: 1.52, blades: 3, radius: 0.6, length: 1.05, radial: true }],
+    struts: [],
+    // The long greenhouse canopy.
+    cockpit: { open: false, x: -0.85, z: 0.46, length: 2.9, width: 0.37, height: 0.56 },
+  },
+  do335: {
+    id: 'do335', side: 'nat', paint: 'red', boxiness: 2.1,
+    fuselage: [
+      [-7.0, 0.22, 0.24, 0.24, 0.12], [-6.0, 0.34, 0.4, 0.38, 0.1], [-4.4, 0.5, 0.6, 0.62, 0.06], [-2.4, 0.62, 0.76, 0.84, 0],
+      [-0.4, 0.66, 0.84, 0.9, 0], [1.6, 0.65, 0.8, 0.88, 0], [3.4, 0.62, 0.7, 0.78, 0], [4.8, 0.62, 0.64, 0.66, 0], [5.75, 0.58, 0.58, 0.58, 0],
+    ],
+    wings: [{ z: -0.42, x: 2.0, chord: 3.9, semispan: 6.9, thickness: 0.14, ailerons: [0.56, 0.94],
+      stations: [[0, 0, 1, 0], [0.12, 0.2, 0.93, 0.07], [0.94, 1.75, 0.42, 0.68], [1, 2.05, 0.27, 0.72]] }],
+    tailplane: { z: 0.2, x: -4.75, chord: 1.6, semispan: 2.8, thickness: 0.09, plain: true, stations: [[0, 0, 1, 0], [0.92, 0.6, 0.58, 0], [1, 0.8, 0.38, 0]] },
+    // Fins above and below: the lower one keeps the rear propeller off the runway.
+    fin: { x: -4.3, z: 0.4, height: 1.95, chord: 2.1, tipChord: 0.95, sweep: 1.0, below: 1.95 },
+    engines: [
+      { at: [5.95, 0, 0], prop: 1.75, blades: 3, radius: 0, length: 0, radial: false, exhaust: 4.3, ring: 0.52 },
+      { at: [-7.1, 0, 0.12], prop: 1.65, blades: 3, radius: 0, length: 0, radial: false, exhaust: -1.5, pusher: true },
+    ],
+    bodies: [{ y: 0, intake: true, sections: [[-4.6, 0.2, 0.1, 0.06, -0.55], [-3.4, 0.36, 0.2, 0.26, -0.72], [-2.0, 0.42, 0.2, 0.3, -0.86], [-1.2, 0.38, 0.12, 0.2, -0.94]] }],
+    struts: [], noseWheel: true,
+    cockpit: { open: false, x: 0.75, z: 0.68, length: 2.4, width: 0.42, height: 0.6 },
+  },
+  sm79: {
+    id: 'sm79', side: 'nat', paint: 'red', boxiness: 3,
+    fuselage: [
+      [-9.3, 0.06, 0.2, 0.14, 0.5], [-7.8, 0.3, 0.46, 0.4, 0.4], [-5.4, 0.6, 0.74, 0.74, 0.22], [-2.6, 0.82, 0.98, 1.02, 0.06],
+      [0.4, 0.9, 1.08, 1.12, 0], [2.6, 0.9, 1.06, 1.1, 0], [4.0, 0.82, 0.86, 0.98, 0], [5.0, 0.68, 0.68, 0.74, 0],
+    ],
+    wings: [{ z: -0.62, x: 2.55, chord: 4.55, semispan: 10.6, thickness: 0.15, ailerons: [0.55, 0.93],
+      stations: [[0, 0, 1, 0], [0.24, 0.2, 0.9, 0.14], [0.9, 1.35, 0.44, 0.62], [0.97, 1.75, 0.28, 0.68], [1, 2.15, 0.12, 0.7]] }],
+    tailplane: { z: 0.6, x: -6.4, chord: 2.3, semispan: 3.9, thickness: 0.09, plain: true, stations: ROUND },
+    fin: { x: -6.3, z: 0.5, height: 2.3, chord: 2.7, tipChord: 1.2, sweep: 1.1 },
+    engines: [
+      { at: [6.35, 0, 0], prop: 1.6, blades: 3, radius: 0.72, length: 1.35, radial: true },
+      { at: [4.5, 3.05, -0.35], prop: 1.6, blades: 3, radius: 0.7, length: 2.3, radial: true },
+      { at: [4.5, -3.05, -0.35], prop: 1.6, blades: 3, radius: 0.7, length: 2.3, radial: true },
+    ],
+    // The hump that gave it its nickname, "gobbo", and the bomb aimer's gondola.
+    bodies: [
+      { y: 0, sections: [[-2.9, 0.3, 0.12, 0.3, 0.85], [-1.7, 0.5, 0.42, 0.4, 1.05], [-0.2, 0.55, 0.62, 0.4, 1.05], [1.4, 0.56, 0.6, 0.4, 1.05], [2.4, 0.5, 0.3, 0.4, 1.02]] },
+      { y: 0, sections: [[-4.2, 0.2, 0.3, 0.08, -0.72], [-3.0, 0.4, 0.4, 0.4, -0.95], [-1.4, 0.45, 0.4, 0.5, -1.02], [-0.3, 0.3, 0.3, 0.12, -1.0]] },
+    ],
+    struts: [],
+    cockpit: { open: false, x: 2.85, z: 0.9, length: 2.0, width: 0.66, height: 0.66 },
+  },
   me323: {
     id: 'me323', side: 'nat', paint: 'red', boxiness: 4.5,
     fuselage: [
@@ -301,4 +446,24 @@ export const SHAPES: Record<PlaneId, PlaneShape> = {
     engines: ([[34, 12.5], [34, -12.5], [-30, 12.5], [-30, -12.5]] as const).map(([x, y]) => ({ at: [x, y, -13] as [number, number, number], prop: 3, blades: 4, radius: 1.3, length: 6, radial: false })),
     struts: [], cockpit: { open: false, x: 48, z: -17, length: 6, width: 1.6, height: 1 },
   },
+};
+
+/** The same aircraft at another size. */
+function scaled(s: PlaneShape, k: number, id: PlaneId): PlaneShape {
+  type P3 = [number, number, number];
+  const at = (p: P3) => p.map((n) => n * k) as P3;
+  const wing = (w: WingShape): WingShape => ({ ...w, z: w.z * k, x: w.x * k, chord: w.chord * k, semispan: w.semispan * k, stations: w.stations.map(([y, dx, c, h]) => [y, dx * k, c, h * k]) });
+  const all = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([n, v]) => [n, typeof v === 'number' ? v * k : v])) as T;
+  return {
+    ...s, id, fuselage: s.fuselage.map((f) => f.map((n) => n * k) as Section), wings: s.wings.map(wing), tailplane: s.tailplane && wing(s.tailplane), fin: all(s.fin),
+    engines: s.engines.map((e) => ({ ...e, at: at(e.at), prop: e.prop * k, radius: e.radius * k, length: e.length * k })), struts: s.struts.map(([a, b, w]) => [at(a), at(b), w * k]),
+    wheels: s.wheels && { ...s.wheels, at: at(s.wheels.at), radius: s.wheels.radius * k }, cockpit: all(s.cockpit), glassNose: s.glassNose && all(s.glassNose),
+  };
+}
+const outer = (y: number): EngineShape => ({ ...DRAWN.b17.engines[2], at: [3.95, y, 0.2] });
+
+export const SHAPES: Record<PlaneId, PlaneShape> = {
+  ...DRAWN,
+  hydra: { ...DRAWN.zeppelin, id: 'hydra' },
+  titan: scaled({ ...DRAWN.b17, side: 'nat', paint: 'red', engines: [...DRAWN.b17.engines, outer(10.8), outer(-10.8)] }, 2, 'titan'),
 };

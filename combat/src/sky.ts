@@ -9,20 +9,28 @@ export const SUN_DIR = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
 /** Seconds, for drifting clouds and waves. */
 export const skyTime = { value: 0 };
 
+/**
+ * The air, shared by every shader that shows it (weather.ts changes it). A plain array, because
+ * three.js copies vectors when it makes a material's uniforms, but keeps a typed array as it is.
+ * 0 horizon, fog (1/m) · 1 zenith, sun (0..1) · 2 underside of the clouds, how much they cover (0..1)
+ * · 3 lightning, snow on the ground, wet ground, height of the waves
+ */
+export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1]) };
+
 const v3 = (x: number, y: number, z: number) => `vec3(${x.toFixed(6)}, ${y.toFixed(6)}, ${z.toFixed(6)})`;
-const col = (c: THREE.Color) => v3(c.r, c.g, c.b); // linear working space
 
 export const ATMOSPHERE_GLSL = /* glsl */ `
 #ifndef ATMOSPHERE
 #define ATMOSPHERE
 const vec3 SUN_DIR = ${v3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z)};
+uniform vec4 uAtm[4];
 const vec3 SUN_GLOW = vec3(1.0, 0.86, 0.66);
 /** Clear-sky radiance towards a unit direction (Z up), without the sun's disc. */
 vec3 atmSky(vec3 d) {
   float h = max(d.z, 0.0);
-  vec3 c = mix(${col(HORIZON)}, ${col(ZENITH)}, 1.0 - exp(-3.4 * h));
+  vec3 c = mix(uAtm[0].rgb, uAtm[1].rgb, 1.0 - exp(-3.4 * h));
   float m = max(dot(d, SUN_DIR), 0.0), m2 = m * m, m8 = m2 * m2 * m2 * m2;
-  return c + SUN_GLOW * (0.10 * m2 * m2 + 0.16 * m8 * m8 * m8);
+  return c + SUN_GLOW * uAtm[1].w * (0.10 * m2 * m2 + 0.16 * m8 * m8 * m8) + vec3(0.55, 0.6, 0.75) * uAtm[3].x;
 }
 /**
  * Aerial perspective: air density falls off exponentially with altitude, so valleys fill with haze
@@ -37,7 +45,7 @@ void atmAir(vec3 cam, vec3 pos, out vec3 T, out vec3 glow) {
   float k = v.z / H;
   float avg = abs(k) < 1e-3 ? 1.0 - 0.5 * k : (1.0 - exp(-k)) / k;
   float od = exp(-max(cam.z, 0.0) / H) * avg * dist;
-  T = exp(-vec3(1.3e-5, 1.8e-5, 2.9e-5) * od) * (1.0 - smoothstep(80000.0, 165000.0, dist));
+  T = exp(-vec3(1.3e-5, 1.8e-5, 2.9e-5) * od) * (1.0 - smoothstep(80000.0, 165000.0, dist)) * exp(-uAtm[0].w * dist);
   vec3 d = v / dist;
   glow = atmSky(normalize(vec3(d.xy, max(d.z, 0.0)))) * (1.0 - T);
 }
@@ -55,6 +63,7 @@ vec3 atmHaze(vec3 color, vec3 cam, vec3 pos) {
  */
 export function installHaze(): void {
   const c = THREE.ShaderChunk as Record<string, string>;
+  for (const s of Object.values(THREE.ShaderLib)) s.uniforms.uAtm = uAtm;
   c.fog_pars_vertex = '#ifdef USE_FOG\n  varying vec3 vHazePos;\n#endif';
   c.fog_vertex = `#ifdef USE_FOG
     vec4 hazePos = vec4(transformed, 1.0);
@@ -68,29 +77,34 @@ export function installHaze(): void {
 }
 
 /** Reflections of the sky and the ground for physically based materials (the aircraft). */
+let reflections: THREE.WebGLRenderTarget | null = null;
 export function skyReflections(renderer: THREE.WebGLRenderer): THREE.Texture {
   const scene = new THREE.Scene();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthTest: false, depthWrite: false,
+    uniforms: { uAtm }, side: THREE.BackSide, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec3 vDir;\nvoid main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec3 vDir;\n${ATMOSPHERE_GLSL}
       void main() {
         vec3 d = normalize(vDir);
         vec3 c = mix(atmSky(vec3(d.xy, max(d.z, 0.0))), vec3(0.12, 0.13, 0.09), smoothstep(0.02, -0.12, d.z));
-        c += vec3(1.0, 0.93, 0.8) * 14.0 * smoothstep(0.9965, 0.999, dot(d, SUN_DIR));
+        c += vec3(1.0, 0.93, 0.8) * 14.0 * uAtm[1].w * smoothstep(0.9965, 0.999, dot(d, SUN_DIR));
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
   scene.add(dome);
-  const pmrem = new THREE.PMREMGenerator(renderer), t = pmrem.fromScene(scene, 0, 1, 100).texture;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  reflections?.dispose();
+  reflections = pmrem.fromScene(scene, 0, 1, 100);
   pmrem.dispose();
-  return t;
+  dome.geometry.dispose();
+  dome.material.dispose();
+  return reflections.texture;
 }
 
 /** Sky dome that follows the camera; drawn after everything solid, only where nothing covers it. */
 export function createSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: skyTime },
+    uniforms: { uTime: skyTime, uAtm },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -131,10 +145,19 @@ export function createSky(): THREE.Mesh {
           float warp = fbm(p * 0.7 + 3.1);
           float n = fbm(vec2(p.x * 0.7 + warp, p.y * 1.7 - warp)); // stretched into streaks
           float cover = smoothstep(0.42, 0.62, fbm(p * 0.22 + 11.0)); // patches of cloud and clear sky
-          float a = smoothstep(0.38, 0.85, n) * cover * smoothstep(0.015, 0.16, d.z) * 0.8;
+          float a = smoothstep(0.38, 0.85, n) * cover * smoothstep(0.015, 0.16, d.z) * 0.8 * (1.0 - uAtm[2].w);
           c = mix(c, vec3(0.86, 0.89, 0.93) + SUN_GLOW * 0.3 * pow(m, 12.0), a);
         }
-        c += vec3(1.0, 0.95, 0.85) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
+        // The low ones of bad weather, at 5 km. The horizon stays clear of them: the haze hides it.
+        float over = uAtm[2].w;
+        if (over > 0.0 && d.z > 0.01) {
+          vec2 p = (cameraPosition.xy + d.xy / d.z * (5200.0 - cameraPosition.z) + uTime * vec2(26.0, 11.0)) / 3400.0;
+          float n = fbm(p + 0.6 * fbm(p * 1.7 + 4.0)), a = smoothstep(0.72 - 0.75 * over, 1.0 - 0.75 * over, n) * smoothstep(0.02, 0.22, d.z);
+          vec3 cloud = uAtm[2].rgb * (0.62 + 0.85 * n) + SUN_GLOW * uAtm[1].w * 0.35 * pow(m, 8.0) + vec3(0.7, 0.75, 0.95) * uAtm[3].x * (0.4 + n);
+          c = mix(c, cloud, a);
+          m *= 1.0 - 0.0006 * a; // no sun's disc through them
+        }
+        c += uAtm[1].w * vec3(1.0, 0.95, 0.85) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
         c += (hash(gl_FragCoord.xy) - 0.5) / 400.0; // dither: no banding in the gradient
         gl_FragColor = vec4(max(c, 0.0), 1.0);
         #include <colorspace_fragment>

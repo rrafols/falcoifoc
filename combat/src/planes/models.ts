@@ -61,8 +61,17 @@ export const MODELS: Record<PlaneId, ModelSource> = {
   ju87: coded('ju87'),
   mosquito: coded('mosquito'),
   me163: coded('me163'),
+  p51: coded('p51'),
+  p38: coded('p38'),
+  bf109g: coded('bf109g'),
+  yak3: coded('yak3'),
+  zero: coded('zero'),
+  do335: coded('do335'),
+  sm79: coded('sm79'),
   me323: coded('me323'),
   zeppelin: { load: async (paint) => (await import('./zeppelin')).zeppelin(paint === 'blue' ? '#1f5fae' : '#a5251e') },
+  hydra: { load: async () => (await import('./zeppelin')).zeppelin('#3b3034') },
+  titan: coded('titan'),
 };
 
 const loaded = new Map<string, Promise<ModelFactory>>();
@@ -74,7 +83,7 @@ export function loadModel(id: PlaneId, paint?: Paint): Promise<ModelFactory> {
   if (!p) {
     p = MODELS[id].load(paint).catch((err) => {
       console.warn(`Model of ${id} unavailable, using the coded one:`, err);
-      return (id === 'zeppelin' ? MODELS[id] : coded(id)).load(paint);
+      return (id === 'zeppelin' || id === 'hydra' ? MODELS[id] : coded(id)).load(paint);
     });
     loaded.set(key, p);
   }

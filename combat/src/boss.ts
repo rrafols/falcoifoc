@@ -1,5 +1,5 @@
-// The bosses of the endless mode. They have no overall strength: they fall when every part that keeps
-// them up is gone, the engines of the Me 323 or the gas cells of the airship. Gunners can be silenced.
+// The bosses of the endless mode and of the quick fights. They have no overall strength: they fall when every part that keeps
+// them up is gone, the engines of a giant or the gas cells of an airship. Gunners can be silenced.
 import * as THREE from 'three';
 import type { Plane } from './plane';
 import { cellAt, CELLS } from './planes/zeppelin';
@@ -17,6 +17,12 @@ export interface Part {
   max: number;
 }
 
+/** Fuselage and wing of those with engines: centre, half extents along x, y, z, and height of the centre. */
+type Box = [cx: number, hx: number, hy: number, hz: number, cz: number];
+const BOXES: Partial<Record<string, [body: Box, wing: Box]>> = {
+  me323: [[-2, 12, 1.7, 2.1, 0], [1.6, 3.4, 27.6, 0.7, 2.2]],
+  titan: [[-3.6, 20, 2.2, 2.5, 0], [1, 4.2, 31.6, 1.2, 0.2]],
+};
 const GLANCING = 0.3; // share of a hit elsewhere that reaches the nearest part
 const a = new THREE.Vector3(), b = new THREE.Vector3();
 
@@ -28,9 +34,10 @@ export class Boss {
 
   constructor(readonly plane: Plane) {
     const { spec } = plane, airship = !!spec.hull;
-    const places = airship ? Array.from({ length: CELLS }, (_, i) => new THREE.Vector3(cellAt(i), 0, 0)) : SHAPES[spec.id].engines.map((e) => new THREE.Vector3(e.at[0] - 0.9, e.at[1], e.at[2]));
+    const engines = SHAPES[spec.id].engines;
+    const places = airship ? Array.from({ length: CELLS }, (_, i) => new THREE.Vector3(cellAt(i), 0, 0)) : engines.map((e) => new THREE.Vector3(e.at[0] - 0.9, e.at[1], e.at[2]));
     const max = spec.hp / places.length;
-    this.vital = places.map((at, i) => ({ kind: airship ? 'cell' : 'engine', i, at, radius: airship ? spec.hull!.radius : 1.3, hp: max, max }));
+    this.vital = places.map((at, i) => ({ kind: airship ? 'cell' : 'engine', i, at, radius: airship ? spec.hull!.radius : engines[i].radius * 1.8, hp: max, max }));
     this.parts = [...this.vital, ...spec.turrets.map((t, i): Part => ({ kind: 'gunner', i, at: new THREE.Vector3(...t.at), radius: 1.3, hp: max * 0.35, max: max * 0.35 }))];
   }
 
@@ -69,8 +76,7 @@ export class Boss {
     for (const p of this.parts) if (p.hp > 0 && p.kind !== 'cell') ball(p.at, p.radius + easy, p.radius + easy);
     if (hull) ball(null, hull.half, hull.radius);
     else {
-      const body = segmentBox(from, to, -2, 12, 1.7, 2.1), wing = segmentBox(from, to, 1.6, 3.4, 27.6, 0.7, 2.2);
-      first = Math.min(first, body ?? Infinity, wing ?? Infinity);
+      for (const box of BOXES[this.plane.spec.id] ?? []) first = Math.min(first, segmentBox(from, to, ...box) ?? Infinity);
     }
     return first <= 1 ? first : null;
   }

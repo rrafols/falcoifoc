@@ -1,6 +1,16 @@
 // Keyboard, mouse (pointer lock) and gamepad.
 import * as THREE from 'three';
 
+export type Action = 'fire' | 'missile' | 'zoom' | 'boost' | 'brake' | 'next' | 'look' | 'view' | 'rudderL' | 'rudderR' | 'pitchUp' | 'pitchDown' | 'rollL' | 'rollR' | 'pause';
+export type Keys = Record<Action, string[]>;
+export const DEFAULT_KEYS: Keys = {
+  fire: ['Space'], missile: ['KeyF', 'KeyR'], zoom: ['KeyZ'], boost: ['ShiftLeft', 'KeyW', 'ShiftRight'], brake: ['KeyS'], next: ['Tab'], look: ['KeyV'], view: ['KeyC'],
+  rudderL: ['KeyQ'], rudderR: ['KeyE'], pitchUp: ['ArrowDown'], pitchDown: ['ArrowUp'], rollL: ['ArrowLeft', 'KeyA'], rollR: ['ArrowRight', 'KeyD'], pause: ['KeyP'],
+};
+const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt' };
+/** What is written on a key. */
+export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+
 export interface PlayerInput {
   /** Direct stick, -1..1 (keys or gamepad); overrides the mouse while in use. */
   pitch: number;
@@ -16,6 +26,10 @@ const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 export class Input {
   sensitivity = 1;
+  /** Pulling the mouse back lifts the nose. */
+  invert = false;
+  keysFor: Keys = structuredClone(DEFAULT_KEYS);
+  onAction?: (action: Action) => void;
   /** Where the mouse points in the world: azimuth (radians from east) and elevation. */
   azimuth = 0;
   elevation = 0;
@@ -33,7 +47,10 @@ export class Input {
   constructor(private element: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (!this.keys.has(e.code) && !e.repeat) this.onKey?.(e.code);
+      if (!this.keys.has(e.code) && !e.repeat) {
+        this.onKey?.(e.code);
+        for (const a of Object.keys(this.keysFor) as Action[]) if (this.keysFor[a].includes(e.code)) this.onAction?.(a);
+      }
       this.keys.add(e.code);
       if (e.code.startsWith('Arrow') || ['Space', 'Tab'].includes(e.code)) e.preventDefault();
     });
@@ -53,7 +70,7 @@ export class Input {
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
       const k = 0.0021 * this.sensitivity * this.zoomFactor;
       this.azimuth -= (e.movementX * k) / Math.max(0.3, Math.cos(this.elevation));
-      this.elevation = THREE.MathUtils.clamp(this.elevation - e.movementY * k, -this.steepest, this.steepest);
+      this.elevation = THREE.MathUtils.clamp(this.elevation - e.movementY * k * (this.invert ? -1 : 1), -this.steepest, this.steepest);
     });
     document.addEventListener('pointerlockchange', () => {
       this.buttons.clear();
@@ -68,8 +85,17 @@ export class Input {
     // Refused without a recent click, or just after Esc: the keyboard works meanwhile.
     void Promise.resolve(this.element.requestPointerLock() as unknown).catch(() => {});
   }
-  held(code: string): boolean {
-    return this.keys.has(code);
+  held(action: Action): boolean {
+    return this.keysFor[action].some((c) => this.keys.has(c));
+  }
+  /** Gives a key to an action; whoever had it gets this action's old one. */
+  assign(action: Action, code: string): void {
+    for (const a of Object.keys(this.keysFor) as Action[]) {
+      if (a === action || !this.keysFor[a].includes(code)) continue;
+      const rest = this.keysFor[a].filter((c) => c !== code);
+      this.keysFor[a] = rest.length ? rest : [this.keysFor[action][0]];
+    }
+    this.keysFor[action] = [code];
   }
 
   aim(out: THREE.Vector3): THREE.Vector3 {
@@ -89,27 +115,44 @@ export class Input {
     this.aimAt(nose.clone().applyAxisAngle(axis.normalize(), angle));
   }
 
+  /** Buttons just pressed on a gamepad, outside the flight: left, right and A. */
+  menuPad(): { move: number; ok: boolean } {
+    const out = { move: 0, ok: false };
+    for (const gp of navigator.getGamepads?.() ?? []) {
+      if (!gp) continue;
+      const now = (i: number) => {
+        const down = !!gp.buttons[i]?.pressed, fresh = down && !this.pad[i];
+        this.pad[i] = down;
+        return fresh;
+      };
+      if (now(14)) out.move--;
+      if (now(15)) out.move++;
+      if (now(0)) out.ok = true;
+    }
+    return out;
+  }
+
   read(dt: number): PlayerInput {
-    const k = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
-    let pitch = k('ArrowDown') - k('ArrowUp'); // stick back = nose up
-    let roll = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA');
-    let yaw = k('KeyE') - k('KeyQ');
-    let throttle = k('KeyW', 'Equal', 'NumpadAdd') - k('KeyS', 'Minus', 'NumpadSubtract');
-    let fire = this.buttons.has(0) || !!k('Space');
-    let zoom = this.buttons.has(2) || !!k('KeyZ');
+    const k = (a: Action) => (this.held(a) ? 1 : 0);
+    let pitch = k('pitchUp') - k('pitchDown'); // stick back = nose up
+    let roll = k('rollR') - k('rollL');
+    let yaw = k('rudderR') - k('rudderL');
+    let throttle = k('boost') - k('brake');
+    let fire = this.buttons.has(0) || !!k('fire');
+    let zoom = this.buttons.has(2) || !!k('zoom');
     for (const gp of navigator.getGamepads?.() ?? []) {
       if (!gp) continue;
       const dz = (v: number | undefined) => (Math.abs(v ?? 0) < 0.12 ? 0 : v!);
       roll += dz(gp.axes[0]);
-      pitch += dz(gp.axes[1]);
+      pitch += dz(gp.axes[1]) * (this.invert ? -1 : 1);
       yaw += dz(gp.axes[2]);
       throttle -= dz(gp.axes[3]);
       fire ||= (gp.buttons[7]?.value ?? 0) > 0.3;
       zoom ||= (gp.buttons[6]?.value ?? 0) > 0.3;
-      // A = missile (or bomb), B = camera, X = next target.
-      (['KeyF', 'KeyC', 'Tab'] as const).forEach((code, i) => {
+      // A = missile (or bomb), B = camera, X = next target, Start = pause.
+      ([['missile', 0], ['view', 1], ['next', 2], ['pause', 9]] as const).forEach(([action, i]) => {
         const down = !!gp.buttons[i]?.pressed;
-        if (down && !this.pad[i]) this.onKey?.(code);
+        if (down && !this.pad[i]) this.onAction?.(action);
         this.pad[i] = down;
       });
     }
