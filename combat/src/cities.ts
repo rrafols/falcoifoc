@@ -8,6 +8,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
+import { BURN_GLSL, Burns } from './burns';
 import { packTexture } from './citypack';
 import { lite } from './device';
 import { forgetUpload, freeAfterUpload, uploadSoon } from './uploads';
@@ -176,16 +177,18 @@ const COVER_SIZE = 256; // ~31 m per texel
  * is pushed back further than any city tile.
  */
 export const CITY_MAX_BIAS = 25; // m; keep below the terrain's bias (terrain.ts)
-function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number): void {
+function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
     shader.uniforms.uSelf = { value: self };
+    shader.uniforms.uBurns = burns.uniform;
+    shader.uniforms.uBurnRow = burns.rowOf(material);
     shader.uniforms.uLodBias = { value: Math.min(CITY_MAX_BIAS - 3, 2.5 * geometricError) };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;\nvarying float vHeight;',
+        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;\nvarying vec3 vCity;',
       )
       .replace(
         '#include <logdepthbuf_vertex>',
@@ -195,7 +198,7 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
           // buffer) and the GPU can reject hidden pixels early.
           vec3 cityAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
           vec2 cityPos = cityAt.xy;
-          vHeight = cityAt.z;
+          vCity = cityAt;
           float w = max(gl_Position.w, 1.0); // view depth
           float selfScore = distance(cityPos, uSelf.xy) / uSelf.z;
           vBias = uLodBias + 0.004 * w;
@@ -210,7 +213,10 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
         }`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vBias;\nvarying float vHeight;')
+      .replace('#include <common>', `#include <common>
+varying float vBias;
+varying vec3 vCity;
+${BURN_GLSL}`)
       // The photos already have the light and shade of the day. The meshes have no normals either, and
       // lighting them triangle by triangle adds dark blotches: light them as nearly level ground.
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -218,11 +224,12 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
           float up = abs((vec4(normal, 0.0) * viewMatrix).z);
           diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * smoothstep(0.55, 0.9, up) * 0.78);
+          if (uBurnRow >= 0) diffuseColor.rgb = burnt(diffuseColor.rgb);
         }
         normal = normalize(mix(normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz), normal, ${FACE_SHADING.toFixed(2)}));`)
       .replace(
         '#include <logdepthbuf_fragment>',
-        `if (vHeight < ${SEA_CUT.toFixed(1)}) discard;
+        `if (vCity.z < ${SEA_CUT.toFixed(1)}) discard;
         #if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
         gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( vFragDepth + vBias ) * logDepthBufFC * 0.5;
         #endif`,
@@ -269,6 +276,7 @@ class PlacementPlugin {
     private shared: CityUniforms,
     private wireframe: () => boolean,
     private renderer: THREE.WebGLRenderer,
+    private burns: Burns,
   ) {
     this.groupInverse = group.clone().invert();
   }
@@ -286,7 +294,7 @@ class PlacementPlugin {
         o.receiveShadow = true; // the aircraft's
         const map = (m as THREE.MeshBasicMaterial).map;
         if (map) map.anisotropy = 8; // streets and façades seen at low angles
-        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0);
+        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns);
       }
     });
     const maps = new Map<THREE.Texture, Promise<THREE.Texture>>(), waiting: Promise<void>[] = [];
@@ -326,6 +334,7 @@ export class Cities extends THREE.Group {
       c.tiles?.forEachLoadedModel((scene) => setWire(scene, v));
   }
   preload: Preload | null = null;
+  private burns = new Burns();
   private maskAt = 0;
   private raycaster = new THREE.Raycaster();
   private down = new THREE.Vector3(0, 0, -1);
@@ -467,7 +476,7 @@ export class Cities extends THREE.Group {
     t.group.matrixWorldNeedsUpdate = true;
     // Barcelona's blocks are glTF with CESIUM_RTC centres.
     t.registerPlugin(new GLTFExtensionsPlugin({ rtc: true, metadata: false }));
-    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer));
+    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer, this.burns));
     t.registerPlugin(new PreloadPlugin(g, () => this.preload, () => this.errorTarget));
     t.lruCache.maxBytesSize = CACHE_BYTES;
     t.lruCache.minBytesSize = CACHE_BYTES * 0.8;
@@ -483,6 +492,8 @@ export class Cities extends THREE.Group {
     // Tiles behind the camera go to the GPU too, or turning round would send hundreds at once.
     t.addEventListener('load-model', ({ scene }) => eachMap(scene, (map) => uploadSoon(freeAfterUpload(map))));
     t.addEventListener('dispose-model', ({ scene }) => eachMap(scene, forgetUpload));
+    t.addEventListener('load-model', ({ scene }) => this.burns.add(scene, t.group.matrixWorld));
+    t.addEventListener('dispose-model', ({ scene }) => this.burns.drop(scene));
     c.tiles = t;
     this.add(t.group);
   }
@@ -503,6 +514,7 @@ export class Cities extends THREE.Group {
     this.coverQuad.material.dispose();
     this.coverQuad.dispose();
     this.roofMaterial.dispose();
+    this.burns.dispose();
     this.maskScene.overrideMaterial?.dispose();
     this.uniforms.uCityCount.value = 0;
     this.uniforms.uCityMask.value = null;
@@ -580,6 +592,31 @@ export class Cities extends THREE.Group {
       }
     }
     this.roofs = { data, x, y };
+  }
+
+  /** First point of the city along a line, and which way it faces there. */
+  strike(from: THREE.Vector3, dir: THREE.Vector3, far: number): { point: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const r = this.raycaster;
+    r.set(from, dir);
+    r.near = 0;
+    r.far = far;
+    let best: THREE.Intersection | null = null;
+    for (const c of this.list) {
+      if (!c.tiles || Math.hypot(from.x - c.x, from.y - c.y) > c.radius + far) continue;
+      for (const hit of r.intersectObject(c.tiles.group, true)) if (!best || hit.distance < best.distance) best = hit;
+    }
+    r.far = Infinity;
+    if (!best?.face) return null;
+    const normal = best.face.normal.clone().transformDirection(best.object.matrixWorld);
+    if (normal.dot(dir) > 0) normal.negate();
+    return { point: best.point, normal };
+  }
+  /** Soot around a point. */
+  burn(at: THREE.Vector3, radius: number): void {
+    this.burns.burn(at, radius);
+  }
+  clearBurns(): void {
+    this.burns.clear();
   }
 
   /** Height of the city under a position near the camera, or null. */

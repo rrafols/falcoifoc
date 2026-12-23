@@ -456,6 +456,31 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     struts: [],
     cockpit: { open: false, x: 2.85, z: 0.9, length: 2.0, width: 0.66, height: 0.66 },
   },
+  sm81: {
+    id: 'sm81', side: 'nat', paint: 'red', boxiness: 3.4,
+    fuselage: [
+      [-10.6, 0.06, 0.22, 0.16, 0.45], [-9.0, 0.3, 0.52, 0.46, 0.36], [-6.2, 0.62, 0.86, 0.86, 0.2], [-3.0, 0.88, 1.14, 1.16, 0.05],
+      [0.4, 0.98, 1.24, 1.28, 0], [2.6, 0.98, 1.22, 1.26, 0], [4.0, 0.88, 0.95, 1.1, 0], [5.0, 0.7, 0.72, 0.8, 0],
+    ],
+    wings: [{ z: -0.78, x: 2.75, chord: 5.4, semispan: 12, thickness: 0.17, ailerons: [0.55, 0.92],
+      stations: [[0, 0, 1, 0], [0.24, 0.2, 0.93, 0.12], [0.8, 1.25, 0.6, 0.62], [0.92, 1.7, 0.43, 0.74], [0.97, 2.05, 0.29, 0.78], [1, 2.5, 0.12, 0.8]] }],
+    tailplane: { z: 0.55, x: -7.5, chord: 2.6, semispan: 4.4, thickness: 0.09, plain: true, stations: ROUND },
+    fin: { x: -7.4, z: 0.5, height: 2.5, chord: 3.0, tipChord: 1.5, sweep: 1.1 },
+    engines: [
+      { at: [6.35, 0, 0], prop: 1.7, blades: 3, radius: 0.72, length: 1.35, radial: true },
+      { at: [4.75, 3.4, -0.45], prop: 1.7, blades: 3, radius: 0.72, length: 2.5, radial: true },
+      { at: [4.75, -3.4, -0.45], prop: 1.7, blades: 3, radius: 0.72, length: 2.5, radial: true },
+    ],
+    // The gunner's turret on its back and the bomb aimer's gondola.
+    bodies: [
+      { y: 0, sections: [[0.2, 0.2, 0.14, 0.2, 1.15], [0.7, 0.44, 0.4, 0.3, 1.25], [1.5, 0.46, 0.42, 0.3, 1.25], [2.1, 0.24, 0.16, 0.2, 1.15]] },
+      { y: 0, sections: [[-4.4, 0.2, 0.3, 0.08, -0.86], [-3.2, 0.42, 0.4, 0.38, -1.08], [-1.6, 0.46, 0.4, 0.44, -1.12], [-0.4, 0.3, 0.3, 0.12, -1.1]] },
+    ],
+    // Fixed undercarriage in large spats, below the outer engines.
+    struts: [[[3.5, 3.4, -0.9], [3.6, 3.4, -2.2], 0.42]],
+    wheels: { at: [3.6, 3.4, -2.35], radius: 0.6, spat: true },
+    cockpit: { open: false, x: 3.0, z: 1.05, length: 2.0, width: 0.72, height: 0.66 },
+  },
   me323: {
     id: 'me323', side: 'nat', paint: 'red', boxiness: 4.5,
     fuselage: [

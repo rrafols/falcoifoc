@@ -42,7 +42,7 @@ function model(): THREE.Object3D {
 
 export class Missiles extends THREE.Group {
   readonly list: Missile[] = [];
-  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Prey, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1) {
+  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Prey, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1, private landed: (at: THREE.Vector3, dir: THREE.Vector3) => void = () => {}) {
     super();
   }
 
@@ -79,6 +79,7 @@ export class Missiles extends THREE.Group {
       if (!hit && m.life > 0 && (g === null || m.pos.z > g)) continue;
       this.effects.explosion(m.pos, 6, false);
       if (hit) this.strike(t!, m.by, m.dir, m.pos);
+      else if (g !== null && m.pos.z <= g) this.landed(m.pos, m.dir);
       this.remove(m.mesh);
       this.list.splice(i, 1);
     }

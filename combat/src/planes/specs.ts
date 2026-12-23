@@ -2,7 +2,7 @@
 // Figures are rounded from published ones, which differ between sources and versions.
 
 export type Side = 'rep' | 'nat';
-export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229';
+export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'sm81' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229';
 
 export interface Gun {
   /** Muzzle in the body frame (m): x forward, y left, z up. */
@@ -209,6 +209,12 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     span: 21.2, length: 16.2, mass: 10500, area: 61.7, power: 1_750_000, vmax: 100, vne: 135, clMax: 1.45, gMax: 3, rollRate: 0.7, hp: 165,
     guns: [], ammo: 0,
     turrets: [{ at: [-2.2, 0, 1.45], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-3.6, 0, -1.25], dir: [-0.8, 0, -0.6], cone: 55 }],
+  },
+  sm81: {
+    id: 'sm81', name: 'Savoia-Marchetti SM.81 Pipistrello', nick: 'SM.81', side: 'nat', about: '',
+    span: 24, length: 17.8, mass: 9300, area: 93, power: 1_450_000, vmax: 88, vne: 115, clMax: 1.45, gMax: 2.8, rollRate: 0.6, hp: 155,
+    guns: [], ammo: 0,
+    turrets: [{ at: [1.2, 0, 1.75], dir: [-0.6, 0, 0.8], cone: 70 }, { at: [-3.2, 0, -1.35], dir: [-0.8, 0, -0.6], cone: 55 }],
   },
   // Bosses. Their strength is shared out among the parts that keep them in the air (boss.ts).
   me323: {

@@ -20,7 +20,7 @@ export function dice(seed: string): () => number {
 }
 
 const TIERS: PlaneId[][] = [['cr32', 'i15', 'i16'], ['i16', 'bf109', 'zero'], ['bf109', 'zero', 'spitfire', 'bf109g'], ['yak3', 'bf109g', 'fw190', 'p38', 'f4u'], ['p51', 'do335', 'me262', 'ho229']];
-const RAIDS: PlaneId[] = ['ju52', 'ju87', 'sm79', 'he111', 'b17'];
+const RAIDS: PlaneId[] = ['ju52', 'ju87', 'sm81', 'sm79', 'he111', 'b17'];
 
 export interface Daily {
   day: string;

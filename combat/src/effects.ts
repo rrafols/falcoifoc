@@ -118,6 +118,23 @@ export class Effects extends THREE.Points {
     this.puff(at, new THREE.Vector3(0, 0, 4), { size: 1.2, grow: 3, life: 0.9, color: [0.42, 0.34, 0.24], alpha: 0.6, drag: 2 }, 0.3, 1.5);
   }
 
+  /** Plaster and stone where a bullet hits a building. */
+  chip(at: THREE.Vector3, away: THREE.Vector3): void {
+    this.puff(at, away.clone().multiplyScalar(3).setZ(2.5), { size: 0.7, grow: 2.6, life: 0.9, color: [0.34, 0.31, 0.27], alpha: 0.55, drag: 2 }, 0.2, 1.2);
+    if (Math.random() < 0.4) this.puff(at, away.clone().multiplyScalar(6), { size: 0.5, grow: 1, life: 0.12, color: [1, 0.75, 0.35], alpha: 0.9 }, 0.1, 2);
+  }
+  /** A fire that stays in one place, and its column of smoke. */
+  blaze(at: THREE.Vector3, size: number, strength: number, dt: number): void {
+    dt *= this.share;
+    if (Math.random() < dt * 9) this.puff(at, new THREE.Vector3(2.2, 1, 7), { size: size * 1.3, grow: size * 0.75, life: 5 + 4 * strength, color: [0.03, 0.028, 0.026], to: [0.075, 0.072, 0.07], alpha: 0.35 + 0.3 * strength, drag: 0.08 }, size * 0.35, 0.9);
+    if (Math.random() < dt * 34 * strength) this.puff(at, new THREE.Vector3(0.6, 0.3, size * 1.6), { size: size * 0.9, grow: -size * 0.9, life: 0.65, color: [1, 0.5, 0.1], to: [0.8, 0.12, 0.01], alpha: 0.8 }, size * 0.4, 1);
+  }
+  /** Dust and rubble thrown out of a building. */
+  rubble(at: THREE.Vector3, away: THREE.Vector3, size: number): void {
+    for (let i = 0; i < 12; i++) this.puff(at, away.clone().multiplyScalar(size * (0.5 + Math.random())), { size: size * 0.35, grow: size * 0.3, life: 2 + Math.random() * 2.5, color: [0.27, 0.24, 0.2], to: [0.33, 0.3, 0.27], alpha: 0.5, drag: 1.6, rise: -0.6 }, size * 0.25, size * 0.5);
+    for (let i = 0; i < 16; i++) this.puff(at, away.clone().multiplyScalar(size * (0.8 + Math.random())).setZ(size * (0.4 + Math.random())), { size: 0.35 + Math.random() * 0.5, life: 1.2 + Math.random(), color: [0.14, 0.12, 0.1], alpha: 1, drag: 0.3, rise: -9.8 }, size * 0.15, size * 0.7);
+  }
+
   spark(at: THREE.Vector3, vel: THREE.Vector3): void {
     this.puff(at, vel, { size: 0.9, grow: 2, life: 0.14, color: [6, 4, 1.6], alpha: 1 });
     this.puff(at, vel.clone().multiplyScalar(0.5), { size: 0.7, grow: 3, life: 0.5, color: [0.25, 0.25, 0.25], alpha: 0.4 }, 0.3, 2);

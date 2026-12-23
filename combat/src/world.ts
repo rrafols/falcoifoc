@@ -12,7 +12,7 @@ import { enemyOf, SPECS, type PlaneId, type PlaneSpec, type Side } from './plane
 import { BRIDGE_BAY, burn, makeTargets, type GroundTarget } from './targets';
 import type { Terrain } from './terrain/terrain';
 import { segmentBox } from './segment';
-import { Tracers } from './tracers';
+import { Tracers, type Bullet } from './tracers';
 
 interface Bomb {
   pos: THREE.Vector3;
@@ -185,6 +185,8 @@ export class World extends THREE.Group {
   }
   /** A bullet has gone in at a point of the body frame. */
   protected impact(_p: Plane, _inside: THREE.Vector3, _wing: boolean, _damage: number, _by: Plane, _at: THREE.Vector3, _vel: THREE.Vector3): void {}
+  /** An aircraft has come down here. */
+  protected crashed(_p: Plane): void {}
   protected bombLanded(_at: THREE.Vector3, _size: number, _by: Plane): void {}
   /** Where a bullet meets an aircraft with a shape of its own; undefined = the usual body and wings. */
   protected trace(_p: Plane, _from: THREE.Vector3, _to: THREE.Vector3, _easy: number): number | null | undefined {
@@ -429,6 +431,7 @@ export class World extends THREE.Group {
     if (g === null || p.pos.z > g + 1.2) return;
     p.pos.z = g + 0.5;
     this.effects.explosion(p.pos, p.spec.length > 10 ? 14 : 7, true);
+    this.crashed(p);
     if (p.alive) this.down(p, true);
     else this.events.sound('boom', p.pos);
     p.state = 'gone';
@@ -442,7 +445,11 @@ export class World extends THREE.Group {
       if (b.life <= 0) continue;
       if (b.ground <= 0) {
         b.life = 0;
-        this.effects.dust(b.pos);
+        if (!this.hitsTown(b, 90)) this.effects.dust(b.pos);
+        continue;
+      }
+      if (this.inTown(b.pos) && this.hitsTown(b, 25)) {
+        b.life = 0;
         continue;
       }
       for (const p of this.near.at(enemyOf(b.by.side), b.pos)) {
@@ -483,6 +490,14 @@ export class World extends THREE.Group {
         break;
       }
     }
+  }
+
+  /** Below the roofs of a 3D city, and the mark of a bullet on them; `reach` = how far around it to look (m). */
+  protected inTown(_at: THREE.Vector3): boolean {
+    return false;
+  }
+  protected hitsTown(_b: Bullet, _reach: number): boolean {
+    return false;
   }
 
   protected damageTarget(t: GroundTarget, damage: number, by: Plane): void {

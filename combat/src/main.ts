@@ -12,6 +12,7 @@ import { browserLanguage, FLAGS, LANGS, language, missing, number, setLanguage, 
 import { DEFAULT_KEYS, Input, keyName, type Action, type Keys, type MenuPad } from './input';
 import { dailyFor, today } from './daily';
 import { KillCam } from './killcam';
+import { Marks } from './marks';
 import { AutoQuality, SceneOutput } from './output';
 import { padMenu } from './padmenu';
 import { leadPoint, steer } from './pilot';
@@ -195,6 +196,9 @@ function surfaceAt(x: number, y: number): number | null {
 }
 const effects = new Effects(() => output.height);
 scene.add(effects);
+/** What the battle leaves on the city. */
+const marks = new Marks(effects, () => cities);
+scene.add(marks);
 const batch = new PlaneBatch();
 scene.add(batch);
 scene.onBeforeRender = (_renderer, _scene, cam) => batch.update(world?.planes ?? [], world?.player ?? null, cam);
@@ -270,6 +274,7 @@ function closeWorld(): void {
   world.dispose();
   world = null;
   effects.reset();
+  marks.reset();
 }
 
 async function startBattle(): Promise<void> {
@@ -328,7 +333,7 @@ async function startBattle(): Promise<void> {
     },
   };
   world = arcade
-    ? new ArcadeWorld(battle, { plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, weather: weather.now }, terrain, origin, fleet.teams, effects, events, surfaceAt)
+    ? new ArcadeWorld(battle, { plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, weather: weather.now }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
     : new World(battle, settings.side, myPlane(), { enemy: Number(settings.skill), friend: 0.5 }, terrain, origin, models, effects, events);
   if (world instanceof ArcadeWorld) {
     world.wave = Math.min(firstWave, world.waves) - 1;
@@ -1286,7 +1291,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, goTo, renderer, hud, output, auto, effects, fleet, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, goTo, renderer, hud, output, auto, effects, marks, fleet, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

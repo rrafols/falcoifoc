@@ -27,7 +27,7 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 
 The menu has two steps: the battle (mode, place, weather, enemy pilots and, in quick fights, teams and bosses) and
 the aircraft, which flies over the chosen place; drag to turn it. There are sixteen: I-15, CR.32, I-16, Bf 109 B and G, Spitfire, Fw 190, Zero, Yak-3, Mustang,
-Lightning, Mosquito, Corsair, Do 335, Me 262 and the Horten flying wing. Bombers (Ju 52, SM.79, He 111, B-17, Ju 87) and the Me 163 are only enemies.
+Lightning, Mosquito, Corsair, Do 335, Me 262 and the Horten flying wing. Bombers (Ju 52, SM.79, SM.81, He 111, B-17, Ju 87) and the Me 163 are only enemies.
 
 You have three aircraft. A battle is lost when they are gone or everything you protect is destroyed. Each
 battle has an edge and a ceiling: a red grid appears in the air and the aircraft turns back by itself.

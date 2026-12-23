@@ -13,6 +13,8 @@ import { Near } from './near';
 import { barsApart } from './segment';
 import { bulletHole, Damage, Debris, type Loose } from './damage';
 import { lite } from './device';
+import type { Marks } from './marks';
+import type { Bullet } from './tracers';
 import type { Effects } from './effects';
 import { t } from './i18n';
 import { Missiles, type Prey } from './missiles';
@@ -137,7 +139,7 @@ export const QUICK: Battle[] = [
 
 const MISSION: Wave[] = [
   { fighters: [['cr32', 6], ['i15', 4]] },
-  { fighters: [['i15', 6], ['i16', 3]], bombers: ['ju52', 3] },
+  { fighters: [['i15', 6], ['i16', 3]], bombers: ['sm81', 3] },
   { fighters: [['i16', 9], ['bf109', 2, true]], bombers: ['ju87', 4], ground: 5 },
   { fighters: [['bf109', 9], ['zero', 4]], bombers: ['sm79', 5] },
   { fighters: [['fw190', 6], ['bf109g', 7], ['yak3', 3, true]], ground: 7 },
@@ -149,7 +151,7 @@ const LADDER: PlaneId[][] = [
   ['cr32', 'i15'], ['i15', 'cr32'], ['i15', 'i16'], ['i16', 'i15'], ['i16', 'bf109'], ['i16', 'zero'], ['bf109', 'spitfire'], ['zero', 'bf109g'], ['spitfire', 'fw190'], ['bf109g', 'yak3'],
   ['fw190', 'me262'], ['do335', 'p51'], ['p38', 'me262'], ['do335', 'me262'], ['me262', 'ho229'],
 ];
-const BOMBERS: PlaneId[] = ['ju52', 'sm79', 'he111', 'b17'];
+const BOMBERS: PlaneId[] = ['sm81', 'ju52', 'sm79', 'he111', 'b17'];
 
 /** Red fighters of a quick fight: a match for the player's. */
 const RIVALS: Record<string, PlaneId[]> = {
@@ -356,6 +358,7 @@ export class ArcadeWorld extends World {
     private teams: Record<Side, Map<PlaneId, ModelFactory>>, effects: Effects, events: WorldEvents,
     /** Height of the ground or of the roofs. */
     private surface: (x: number, y: number) => number | null,
+    private marks: Marks | null = null,
   ) {
     super(battle, BLUE, choice.plane, { enemy: choice.skill, friend: battle.arcade!.mode === 'quick' ? FRIENDS : 0.55 }, terrain, origin, teams[BLUE], effects, events);
     this.rules = battle.arcade!;
@@ -367,7 +370,7 @@ export class ArcadeWorld extends World {
     this.factor = choice.skill < 0.35 ? 1 : choice.skill < 0.7 ? 1.5 : 2;
     this.assets = makeAssets(this.rules);
     for (const a of this.assets) this.add(a.object);
-    this.flying = new Missiles(effects, (x, y) => this.ground(x, y), (p, by, dir, at) => this.struckByMissile(p, by, dir, at), () => this.loadout.mods.seeker);
+    this.flying = new Missiles(effects, (x, y) => this.ground(x, y), (p, by, dir, at) => this.struckByMissile(p, by, dir, at), () => this.loadout.mods.seeker, (at, dir) => this.marks?.blast(at, dir, 9, 8));
     this.fence = makeFence(this.rules);
     this.add(this.flying, this.debris, this.fence);
     this.takeOver(this.newPlayer());
@@ -1340,6 +1343,7 @@ export class ArcadeWorld extends World {
     for (let i = 0; i < 12; i++) this.pendingDrops.push({ at: this.time + Math.max(0, first + i * gap), plane: p });
   }
   protected override bombLanded(at: THREE.Vector3, size: number, by: Plane): void {
+    this.marks?.blast(at, normal.set(0, 0, -1), size > 20 ? 16 : 10, 15);
     for (const a of this.assets) {
       if (a.hp <= 0) continue;
       const c = Math.cos(a.heading), s = Math.sin(a.heading), dx = at.x - a.pos.x, dy = at.y - a.pos.y;
@@ -1431,6 +1435,7 @@ export class ArcadeWorld extends World {
     this.collide(dt);
     this.flying.step(dt);
     this.debris.step(dt, (x, y) => this.ground(x, y));
+    this.marks?.step(dt);
     this.keepAssets(dt);
     if (this.outcome !== 'running') return;
     const me = this.player!;
@@ -1668,11 +1673,23 @@ export class ArcadeWorld extends World {
   }
 
   /** Aircraft bounce off the ground; it costs the player some airframe. */
+  // ---- Marks on the city ----
+  protected override inTown(at: THREE.Vector3): boolean {
+    return !!this.marks?.under(at);
+  }
+  protected override hitsTown(b: Bullet, reach: number): boolean {
+    return !!this.marks?.bullet(b.pos, b.vel, reach, b.damage >= 4);
+  }
+  protected override crashed(p: Plane): void {
+    this.marks?.blast(p.pos, p.vel, THREE.MathUtils.clamp(p.spec.span * 1.1, 12, 24), 35);
+  }
+
   protected override checkGround(p: Plane): void {
     const { x, y } = p.pos, g = this.ground(x, y);
     if (!p.alive && this.bossOf(p)) {
       if (g === null || p.pos.z > g + (p.spec.hull ? p.spec.hull.radius * 0.7 : 2)) return;
       for (let i = -3; i <= 3; i++) this.effects.explosion(p.pos.clone().addScaledVector(p.fwd, (i / 7) * p.spec.length).setZ(g + 4), p.spec.hull ? 26 : 16, true);
+      for (const k of [-0.3, 0, 0.3]) this.marks?.blast(tmp.copy(p.pos).addScaledVector(p.fwd, k * p.spec.length).setZ(g ?? 0).clone(), p.vel, 24, 60);
       this.events.sound('bomb', p.pos);
       p.state = 'gone';
       p.holder.visible = false;
