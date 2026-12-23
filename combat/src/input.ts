@@ -1,5 +1,6 @@
 // Keyboard, mouse (pointer lock) and gamepad.
 import * as THREE from 'three';
+import { touch } from './device';
 
 export type Action = 'fire' | 'missile' | 'zoom' | 'boost' | 'brake' | 'next' | 'look' | 'view' | 'rudderL' | 'rudderR' | 'pitchUp' | 'pitchDown' | 'rollL' | 'rollR' | 'pause';
 export type Keys = Record<Action, string[]>;
@@ -33,6 +34,9 @@ export interface PlayerInput {
   zoom: boolean;
 }
 
+/** Fastest turn of the aim with the stick on the screen (radians/s). */
+const TOUCH_TURN = 1.9;
+
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 export class Input {
@@ -50,6 +54,8 @@ export class Input {
   steepest = 1.45;
   onKey?: (code: string) => void;
   onLock?: (locked: boolean) => void;
+  /** The controls on the screen (touch.ts): stick to the right and down, -1..1, and what is held. */
+  readonly touch = { x: 0, y: 0, fire: false, boost: false, brake: false, look: false };
   private keys = new Set<string>();
   private buttons = new Set<number>();
   private pad: boolean[] = [];
@@ -79,9 +85,7 @@ export class Input {
       if (!this.locked) return;
       // Browsers sometimes report one huge jump when the pointer is captured.
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
-      const k = 0.0021 * this.sensitivity * this.zoomFactor;
-      this.azimuth -= (e.movementX * k) / Math.max(0.3, Math.cos(this.elevation));
-      this.elevation = THREE.MathUtils.clamp(this.elevation - e.movementY * k * (this.invert ? -1 : 1), -this.steepest, this.steepest);
+      this.turn(e.movementX, e.movementY);
     });
     document.addEventListener('pointerlockchange', () => {
       this.buttons.clear();
@@ -89,15 +93,26 @@ export class Input {
     });
   }
 
+  /** Moves the aim, by so many pixels of the mouse. */
+  turn(x: number, y: number): void {
+    const k = 0.0021 * this.sensitivity * this.zoomFactor;
+    this.azimuth -= (x * k) / Math.max(0.3, Math.cos(this.elevation));
+    this.elevation = THREE.MathUtils.clamp(this.elevation - y * k * (this.invert ? -1 : 1), -this.steepest, this.steepest);
+  }
+  /** The aircraft follows the aim: the mouse is captured, or there are controls on the screen. */
+  get aiming(): boolean {
+    return touch || this.locked;
+  }
   get locked(): boolean {
     return document.pointerLockElement === this.element;
   }
   lock(): void {
+    if (touch) return;
     // Refused without a recent click, or just after Esc: the keyboard works meanwhile.
     void Promise.resolve(this.element.requestPointerLock() as unknown).catch(() => {});
   }
   held(action: Action): boolean {
-    return this.keysFor[action].some((c) => this.keys.has(c));
+    return this.keysFor[action].some((c) => this.keys.has(c)) || (this.touch as Partial<Record<Action, unknown>>)[action] === true;
   }
   /** Gives a key to an action; whoever had it gets this action's old one. */
   assign(action: Action, code: string): void {
@@ -164,6 +179,12 @@ export class Input {
     let roll = k('rollR') - k('rollL');
     let yaw = k('rudderR') - k('rudderL');
     let throttle = k('boost') - k('brake');
+    const { x, y } = this.touch, far = Math.hypot(x, y);
+    if (far > 0.06) {
+      // Gentle near the middle, for aiming. In pixels of the mouse, so that the settings count too.
+      const by = (TOUCH_TURN * dt * far ** 0.7) / 0.0021;
+      this.turn(x * by, y * by);
+    }
     let fire = this.buttons.has(0) || !!k('fire');
     let zoom = this.buttons.has(2) || !!k('zoom');
     for (const gp of navigator.getGamepads?.() ?? []) {

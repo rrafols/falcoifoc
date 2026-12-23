@@ -15,7 +15,7 @@ export function runUploads(renderer: THREE.WebGLRenderer): void {
     const { width, height } = t.image as { width: number; height: number };
     waiting.delete(t);
     renderer.initTexture(t); // nothing happens if it has been drawn already
-    if ((sent += width * height * 4) >= BYTES_PER_FRAME) return;
+    if ((sent += width * height * ((t as unknown as THREE.CompressedTexture).isCompressedTexture ? 1 : 4)) >= BYTES_PER_FRAME) return;
   }
 }
 

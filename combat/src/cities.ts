@@ -8,6 +8,8 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
+import { packTexture } from './citypack';
+import { lite } from './device';
 import { forgetUpload, freeAfterUpload, uploadSoon } from './uploads';
 
 const BASE = 'https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/';
@@ -53,6 +55,8 @@ export interface City {
   radius: number;
   ecef: [number, number, number];
   tiles: TilesRenderer | null;
+  /** When it last chose its tiles (ms). */
+  chosenAt: number;
 }
 
 /** ECEF → world frame (UTM relative to origin, Z = height above sea level). */
@@ -137,7 +141,7 @@ class PreloadPlugin {
 }
 
 /** Memory for tiles, shared by all towns; the library's 0.4 GB also stops loading once it is full. */
-const CACHE_BYTES = 1.6e9;
+const CACHE_BYTES = lite ? 2.6e8 : 1.6e9;
 /** Shortest time between redraws of the coverage mask while tiles stream in (ms). */
 const MASK_EVERY = 250;
 
@@ -264,10 +268,11 @@ class PlacementPlugin {
     private self: THREE.Vector3,
     private shared: CityUniforms,
     private wireframe: () => boolean,
+    private renderer: THREE.WebGLRenderer,
   ) {
     this.groupInverse = group.clone().invert();
   }
-  processTileModel(scene: THREE.Object3D, tile: { boundingVolume?: { sphere?: number[] }; geometricError?: number }) {
+  async processTileModel(scene: THREE.Object3D, tile: { boundingVolume?: { sphere?: number[] }; geometricError?: number }) {
     const s = tile.boundingVolume?.sphere;
     const e = scene.matrix.elements;
     const [X, Y, Z] = s ? s : [e[12], e[13], e[14]];
@@ -284,9 +289,20 @@ class PlacementPlugin {
         patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0);
       }
     });
+    const maps = new Map<THREE.Texture, Promise<THREE.Texture>>(), waiting: Promise<void>[] = [];
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined, map = m?.map;
+      if (!m || !map) return;
+      if (!maps.has(map)) maps.set(map, packTexture(this.renderer, map));
+      waiting.push(maps.get(map)!.then((packed) => void (m.map = packed)));
+    });
+    await Promise.all(waiting);
     if (this.wireframe()) setWire(scene, true);
   }
 }
+
+/** How often each town chooses its tiles again (ms): the ones nearby, and the rest. It takes milliseconds in a whole city. */
+const CHOOSE_NEAR = 110, CHOOSE_FAR = 330;
 
 export class Cities extends THREE.Group {
   list: City[] = [];
@@ -311,7 +327,6 @@ export class Cities extends THREE.Group {
   }
   preload: Preload | null = null;
   private maskAt = 0;
-  private turn = 0;
   private raycaster = new THREE.Raycaster();
   private down = new THREE.Vector3(0, 0, -1);
   private mask = new THREE.WebGLRenderTarget(MASK_SIZE, MASK_SIZE, {
@@ -437,6 +452,7 @@ export class Cities extends THREE.Group {
       x, y, radius: r,
       ecef: [X, Y, Z],
       tiles: null,
+      chosenAt: 0,
     });
   }
 
@@ -451,7 +467,7 @@ export class Cities extends THREE.Group {
     t.group.matrixWorldNeedsUpdate = true;
     // Barcelona's blocks are glTF with CESIUM_RTC centres.
     t.registerPlugin(new GLTFExtensionsPlugin({ rtc: true, metadata: false }));
-    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe));
+    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer));
     t.registerPlugin(new PreloadPlugin(g, () => this.preload, () => this.errorTarget));
     t.lruCache.maxBytesSize = CACHE_BYTES;
     t.lruCache.minBytesSize = CACHE_BYTES * 0.8;
@@ -501,20 +517,24 @@ export class Cities extends THREE.Group {
   update(): void {
     const cam = this.camera.position;
     let n = 0;
-    this.turn++;
+    const now = performance.now();
+    let next: City | null = null, late = 1;
     for (const c of this.list) {
       const d = Math.hypot(cam.x - c.x, cam.y - c.y) - c.radius;
       const fresh = !c.tiles;
       if (!c.tiles && d < ACTIVATE) this.activate(c);
       else if (c.tiles && d > DEACTIVATE) this.deactivate(c);
       if (c.tiles) {
-        // Choosing tiles takes milliseconds in a whole city: a third of the towns each frame.
-        if (fresh || (this.turn + n) % 3 === 0) {
-          c.tiles.setResolutionFromRenderer(this.camera, this.renderer);
-          c.tiles.update();
-        }
+        // One town a frame, the one that has waited the longest.
+        const wait = fresh ? Infinity : (now - c.chosenAt) / (d < 800 ? CHOOSE_NEAR : CHOOSE_FAR);
+        if (wait >= late) [next, late] = [c, wait];
         if (n < this.uniforms.uCities.value.length) this.uniforms.uCities.value[n++].set(c.x, c.y, c.radius, 300);
       }
+    }
+    if (next?.tiles) {
+      next.chosenAt = now;
+      next.tiles.setResolutionFromRenderer(this.camera, this.renderer);
+      next.tiles.update();
     }
     this.uniforms.uCityCount.value = n;
     this.updateMask(n > 0);

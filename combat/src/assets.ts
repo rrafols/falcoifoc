@@ -1,6 +1,7 @@
-// What the player defends in the arcade missions: supply ships at anchor, or a mountain camp.
+// What the player defends in the arcade missions: supply ships at anchor, a mountain camp, an airfield or a radar station.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { ArcadeRules } from './battles';
 
 export interface Asset {
   name: string;
@@ -15,7 +16,7 @@ export interface Asset {
 }
 
 const mat = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
-const hullPaint = mat(0x2b3a47), red = mat(0x7e2a22), deck = mat(0x8b6f4a), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39);
+const hullPaint = mat(0x2b3a47), red = mat(0x7e2a22), deck = mat(0x8b6f4a), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), concrete = mat(0x8f8c84, 0.95);
 const box = (l: number, w: number, h: number, x: number, y: number, z: number) => new THREE.BoxGeometry(l, w, h).translate(x, y, z + h / 2);
 const tube = (r: number, h: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, h, 20).rotateX(Math.PI / 2).translate(x, y, z + h / 2);
 const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
@@ -68,16 +69,74 @@ function camp(): THREE.Group {
   return g;
 }
 
-/** Three ships at anchor or three parts of the camp around (east, north), in metres. */
-export function makeAssets(kind: 'ships' | 'camp' | 'none', at: [number, number]): Asset[] {
+/** One of the hangars of an airfield, its control tower, or its fuel and crates. They stand on deep footings: no field is quite level. */
+function airfield(i: number): THREE.Group {
+  const g = new THREE.Group();
+  if (i === 0) {
+    // Two arched hangars, their doors to the front.
+    for (const y of [-15, 15]) {
+      const arch = new THREE.Shape();
+      arch.absarc(0, 0, 11, 0, Math.PI);
+      add(g, steel, new THREE.ExtrudeGeometry(arch, { depth: 34, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(-17, y, 1));
+      add(g, concrete, box(36, 24, 8, 0, y, -7));
+      add(g, black, box(0.3, 14, 7, 17.1, y, 1));
+      add(g, white, box(0.35, 0.5, 7, 17.1, y, 1), box(0.35, 14.8, 0.5, 17.1, y, 8));
+    }
+  } else if (i === 1) {
+    add(g, concrete, box(30, 18, 8, 0, 0, -7));
+    add(g, white, box(20, 11, 7, -3, 0, 1), box(7, 7, 13, 6, 0, 1));
+    add(g, black, box(20.2, 11.2, 1.1, -3, 0, 3.6), box(8.6, 8.6, 2.6, 6, 0, 14.2));
+    add(g, red, box(9.2, 9.2, 0.6, 6, 0, 16.8), box(20.6, 11.6, 0.5, -3, 0, 8));
+    add(g, steel, tube(0.12, 9, 6, 0, 17.4), ...[-12, -9, -6].map((x) => tube(0.7, 1.8, x, 8.2, 1)));
+  } else {
+    add(g, concrete, box(40, 26, 8, 0, 0, -7));
+    add(g, steel, ...[-12, -2].flatMap((x) => [tube(4, 7, x, 6, 1), tube(4, 7, x, -6, 1)]));
+    add(g, red, ...[-12, -2].flatMap((x) => [tube(4.06, 0.8, x, 6, 5.8), tube(4.06, 0.8, x, -6, 5.8)]));
+    add(g, wood, ...Array.from({ length: 14 }, (_, k) => box(2.2, 2.2, 1.9, 7 + (k % 5) * 2.7, 6 - Math.floor(k / 5) * 4.4, 1 + (k % 4 === 0 ? 1.9 : 0))));
+  }
+  return g;
+}
+
+/** A radar: a lattice tower with its aerial, and a hut. */
+function station(): THREE.Group {
+  const g = new THREE.Group(), H = 26, bar = (a: [number, number, number], b: [number, number, number], r: number) => {
+    const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), dir = to.clone().sub(from);
+    return new THREE.CylinderGeometry(r, r, dir.length(), 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize())).translate(...from.add(to).multiplyScalar(0.5).toArray());
+  };
+  add(g, concrete, box(30, 20, 9, 0, 0, -8));
+  add(g, white, box(11, 8, 4.2, -8, 0, 1));
+  add(g, red, box(11.8, 8.8, 0.5, -8, 0, 5.2));
+  add(g, black, box(0.1, 1.6, 2.6, -2.45, 0, 1), box(5, 0.1, 1.2, -9, 4.02, 2.8));
+  const legs = [[1, 1], [1, -1], [-1, -1], [-1, 1]], wide = (z: number) => 3.4 - (2.2 * z) / H, at = (k: number, z: number): [number, number, number] => [7 + legs[k % 4][0] * wide(z), legs[k % 4][1] * wide(z), 1 + z], lattice: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 4; k++) {
+    lattice.push(bar(at(k, 0), at(k, H), 0.2));
+    for (let z = 0; z < H - 1; z += H / 6) lattice.push(bar(at(k, z), at(k + 1, z + H / 6), 0.1), bar(at(k + 1, z), at(k, z + H / 6), 0.1), bar(at(k, z + H / 6), at(k + 1, z + H / 6), 0.1));
+  }
+  add(g, steel, ...lattice);
+  // The aerial: a wide curved grid.
+  add(g, buff, ...Array.from({ length: 9 }, (_, i) => bar([7 + Math.abs(i - 4) ** 2 * 0.12, (i - 4) * 1.9, H + 1], [7 + Math.abs(i - 4) ** 2 * 0.12, (i - 4) * 1.9, H + 7], 0.11)),
+    ...Array.from({ length: 5 }, (_, j) => Array.from({ length: 8 }, (_, i) => bar([7 + Math.abs(i - 4) ** 2 * 0.12, (i - 4) * 1.9, H + 1 + j * 1.5], [7 + Math.abs(i - 3) ** 2 * 0.12, (i - 3) * 1.9, H + 1 + j * 1.5], 0.11))).flat());
+  return g;
+}
+
+const NAMES = {
+  ships: ['Mercè', 'Montserrat', 'Eulàlia'],
+  camp: ['West camp', 'Fuel depot', 'East camp'],
+  airfield: ['Hangars', 'Control tower', 'Fuel depot'],
+  station: ['South radar', 'West radar', 'North radar'],
+};
+const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10] };
+
+/** What there is to defend: three things around `at`, or where `sites` says. */
+export function makeAssets({ assets: kind, at, sites }: ArcadeRules): Asset[] {
   if (kind === 'none') return [];
-  const names = kind === 'ships' ? ['Mercè', 'Montserrat', 'Eulàlia'] : ['West camp', 'Fuel depot', 'East camp'];
-  return names.map((name, i) => {
-    const k = i - 1, heading = kind === 'ships' ? 0.75 + k * 0.12 : k * 0.5;
-    const object = kind === 'ships' ? ship() : camp();
-    const pos = new THREE.Vector3(at[0] + k * 330, at[1] + k * (kind === 'ships' ? 300 : 60) + (k ? 0 : -70), 0);
+  const afloat = kind === 'ships';
+  return NAMES[kind].map((name, i) => {
+    const k = i - 1, site = sites?.[i], heading = site?.[2] ?? (afloat ? 0.75 + k * 0.12 : k * 0.5);
+    const object = afloat ? ship() : kind === 'camp' ? camp() : kind === 'station' ? station() : airfield(i);
+    const pos = site ? new THREE.Vector3(site[0], site[1], 0) : new THREE.Vector3(at[0] + k * 330, at[1] + k * (afloat ? 300 : 60) + (k ? 0 : -70), 0);
     object.rotation.z = heading;
     object.traverse((o) => (o.castShadow = false));
-    return { name, pos, heading, half: kind === 'ships' ? [50, 7] : [30, 16], hp: 100, object, gone: 0, afloat: kind === 'ships' };
+    return { name, pos, heading, half: HALF[kind], hp: 100, object, gone: 0, afloat };
   });
 }

@@ -1,6 +1,7 @@
 // The textures of the coded aircraft. The blue and the red one of a type differ only in colour: they
 // share the panel lines and rivets (normals) and the bare metal (surface).
 import * as THREE from 'three';
+import { lite } from '../device';
 import { forgetUpload, freeAfterUpload, uploadSoon } from '../uploads';
 import type { Mip } from './compress';
 import { H, Livery, squadron, W, type Packed, type Painted } from './livery';
@@ -33,7 +34,7 @@ async function paint(shape: PlaneShape, relief: boolean): Promise<Sheets> {
   const id = nextId++;
   const sheets = await new Promise<Sheets | null>((done) => {
     pending.set(id, done);
-    worker!.postMessage({ id, shape, relief, pack });
+    worker!.postMessage({ id, shape, relief, pack, small: lite });
   });
   return sheets ?? { painted: new Livery(shape).paint(relief) }; // no worker: here, then
 }
@@ -77,8 +78,8 @@ export async function paintTextures(shape: PlaneShape): Promise<PaintTextures> {
         const { normals, surface } = sheets.packed.relief!;
         return { normals: ready(compressed(normals, THREE.RED_GREEN_RGTC2_Format)), surface: ready(compressed(surface, THREE.RGB_S3TC_DXT1_Format)) };
       }
-      const { relief } = sheets.painted;
-      const normals = new THREE.DataTexture(relief!.normals, W, H);
+      const { painted } = sheets, { relief } = painted;
+      const normals = new THREE.DataTexture(relief!.normals, painted.colour.width, painted.colour.height);
       normals.minFilter = THREE.LinearMipmapLinearFilter;
       normals.magFilter = THREE.LinearFilter;
       normals.generateMipmaps = true;

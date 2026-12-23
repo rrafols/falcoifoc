@@ -29,7 +29,6 @@ const each = (f, re) => { for (const m of read(f).matchAll(re)) if (m[1]) used.a
 each('src/upgrades.ts', /\b(?:name|text): '((?:[^'\\]|\\.)*)'/g);
 each('src/progress.ts', /\b(?:name|text): '((?:[^'\\]|\\.)*)'/g);
 each('src/daily.ts', /\bhistory: '((?:[^'\\]|\\.)*)'/g);
-each('src/daily.ts', /place\.orders\.rep : '((?:[^'\\]|\\.)*)'/g);
 const arcade = read('src/arcade.ts');
 for (const re of [/\b(?:history|date): '((?:[^'\\]|\\.)*)'/g, /\bname: '((?:[^'\\]|\\.)*)'/g, /\brep: '((?:[^'\\]|\\.)*)', nat/g]) for (const m of arcade.matchAll(re)) if (m[1]) used.add(plain(m[1]));
 for (const m of arcade.matchAll(/quickAt\('[^']+', '([^']+)'/g)) used.add(m[1]);
@@ -37,7 +36,7 @@ for (const m of /ARCADE_ABOUT[^{]*\{([\s\S]*?)\n\}/.exec(arcade)[1].matchAll(STR
 for (const m of /BOSS_ABOUT[^{]*\{([\s\S]*?)\n\}/.exec(arcade)[1].matchAll(STRING)) used.add(plain(m[1]));
 for (const m of /const ACTIONS[^=]*= \[([\s\S]*?)\n\]/.exec(read('src/main.ts'))[1].matchAll(/\['\w+', '([^']+)'\]/g)) used.add(m[1]);
 for (const m of /const MODES = \[([\s\S]*?)\n\]/.exec(read('src/main.ts'))[1].matchAll(/(?:name|about): '([^']+)'/g)) used.add(m[1]);
-for (const m of /'ships' \? \[[^\]]*\] : \[([^\]]*)\]/.exec(read('src/assets.ts'))[1].matchAll(STRING)) used.add(m[1]);
+for (const m of /const NAMES = \{\n.*\n([\s\S]*?)\n\}/.exec(read('src/assets.ts'))[1].matchAll(STRING)) used.add(m[1]); // not the ships
 for (const m of /const text = (\{[^}]*\})/.exec(read('src/radio.ts'))[1].matchAll(/: '([^']+)'/g)) used.add(m[1]);
 for (const m of read('src/planes/specs.ts').matchAll(/id: '(?:me323|zeppelin|titan|hydra)', name: '([^']+)'/g)) used.add(m[1]);
 const page = read('index.html');

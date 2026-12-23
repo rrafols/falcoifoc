@@ -12,6 +12,7 @@ import { Boss, type Part } from './boss';
 import { Near } from './near';
 import { barsApart } from './segment';
 import { bulletHole, Damage, Debris, type Loose } from './damage';
+import { lite } from './device';
 import type { Effects } from './effects';
 import { t } from './i18n';
 import { Missiles, type Prey } from './missiles';
@@ -49,6 +50,28 @@ export const ARCADE_ABOUT: Partial<Record<PlaneId, string>> = {
 
 const BARCELONA: ArcadeRules = { mode: 'mission', radius: 3600, ceiling: 1500, assets: 'ships', at: [900, -900], from: [-75, 10], bombersAt: 620, level: 450, city: true };
 const PEDRAFORCA: ArcadeRules = { mode: 'mission', radius: 2900, ceiling: 3300, assets: 'camp', at: [1100, -1500], from: [-140, -30], bombersAt: 2250, level: 2250 };
+const MONTSERRAT: ArcadeRules = {
+  mode: 'mission', radius: 3200, ceiling: 2300, assets: 'airfield', at: [-1160, -2010], sites: [[-1520, -1750, 0.6], [-1160, -2060, -0.5], [-800, -2180, 0.2]], from: [-165, -75], bombersAt: 1150, level: 1300,
+  waves: [
+    { fighters: [['cr32', 5], ['i16', 5]] },
+    { fighters: [['i16', 5], ['zero', 4]], bombers: ['ju87', 4] },
+    { fighters: [['zero', 7], ['bf109', 2, true]], ground: 6 },
+    { fighters: [['bf109g', 8], ['zero', 4]], bombers: ['sm79', 5] },
+    { fighters: [['yak3', 7], ['f4u', 5], ['f4u', 1, true]], bombers: ['ju87', 5] },
+    { fighters: [['p38', 5], ['f4u', 4], ['ho229', 3, true]], bombers: ['b17', 5] },
+  ],
+};
+const NURIA: ArcadeRules = {
+  mode: 'mission', radius: 3400, ceiling: 4000, assets: 'station', at: [40, 90], sites: [[110, -50, 0.3], [-130, 180, 2.4], [180, 185, 1.2]], from: [-150, -30], bombersAt: 3050, level: 2850,
+  waves: [
+    { fighters: [['i16', 6], ['bf109', 4]] },
+    { fighters: [['bf109', 9]], bombers: ['ju52', 4] },
+    { fighters: [['yak3', 7], ['bf109g', 3], ['p38', 2, true]], ground: 6 },
+    { fighters: [['fw190', 7], ['yak3', 5]], bombers: ['he111', 5] },
+    { fighters: [['p51', 7], ['do335', 3], ['me262', 2, true]], bombers: ['ju87', 5] },
+    { fighters: [['do335', 4], ['ho229', 3], ['me262', 3, true]], boss: 'me323' },
+  ],
+};
 const common = {
   zone: 31 as const, simplified: '', sources: [] as [string, string][], attacker: BLUE,
   goal: { kind: 'destroy' as const, need: 1, what: 'waves cleared', minutes: 60 },
@@ -67,6 +90,16 @@ export const ARENAS: Battle[] = [
     orders: { rep: 'Protect the camp.', nat: '' },
   },
   {
+    ...common, id: 'montserrat', name: 'Montserrat', date: 'Mission · 6 waves', centre: [41.602, 1.815], arcade: MONTSERRAT,
+    history: 'The squadron’s airfield lies on the plain below the mountain, and the red bombers know it. Dive bombers come early, so be quick. The needles of rock are a good place to shake off whoever is behind you.',
+    orders: { rep: 'Protect the airfield.', nat: '' },
+  },
+  {
+    ...common, id: 'nuria', name: 'Vall de Núria', date: 'Mission · 6 waves', centre: [42.397, 2.153], arcade: NURIA,
+    history: 'Three radars at the bottom of a deep valley, almost 2,000 m up and ringed by peaks of 2,900. The fighters are faster here from the start, and a giant transport comes last.',
+    orders: { rep: 'Protect the radar station.', nat: '' },
+  },
+  {
     ...common, id: 'barcelona-endless', name: 'Endless · Barcelona', date: 'As long as you last', centre: [41.376, 2.194], arcade: { ...BARCELONA, mode: 'endless' },
     history: 'Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and a new ship.',
     orders: { rep: 'Survive, and keep the ships afloat.', nat: '' },
@@ -75,6 +108,16 @@ export const ARENAS: Battle[] = [
     ...common, id: 'pedraforca-endless', name: 'Endless · Pedraforca', date: 'As long as you last', centre: [42.2395, 1.7055], arcade: { ...PEDRAFORCA, mode: 'endless' },
     history: 'Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and rebuilds part of the camp.',
     orders: { rep: 'Survive, and keep the camp standing.', nat: '' },
+  },
+  {
+    ...common, id: 'montserrat-endless', name: 'Endless · Montserrat', date: 'As long as you last', centre: [41.602, 1.815], arcade: { ...MONTSERRAT, mode: 'endless' },
+    history: 'Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and rebuilds part of the airfield.',
+    orders: { rep: 'Survive, and keep the airfield standing.', nat: '' },
+  },
+  {
+    ...common, id: 'nuria-endless', name: 'Endless · Vall de Núria', date: 'As long as you last', centre: [42.397, 2.153], arcade: { ...NURIA, mode: 'endless' },
+    history: 'Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and rebuilds part of the radar station.',
+    orders: { rep: 'Survive, and keep the radars standing.', nat: '' },
   },
 ];
 
@@ -149,7 +192,7 @@ export function waveTypes({ mode, waves = MISSION }: ArcadeRules, n: number): Pl
 const SQUADRON = 5; // friends flying with the player
 const FLIGHT = 6; // fighters per group in massive fights
 /** Quick fights: aircraft in the air at once; the rest arrive in flights as others fall, every so many seconds. */
-const AIRBORNE = 100, ARRIVALS = 2.5;
+const AIRBORNE = lite ? 40 : 100, ARRIVALS = 2.5;
 const RELIEF = 18; // s until a lost friend is replaced
 const BREAK = 5; // s between waves
 const CHOICES = 3; // upgrades to choose from
@@ -320,7 +363,7 @@ export class ArcadeWorld extends World {
     this.waves = this.quick ? 1 : this.rules.mode === 'endless' ? Infinity : (this.rules.waves ?? MISSION).length;
     if (this.quick) this.pause = 0.4;
     this.factor = choice.skill < 0.35 ? 1 : choice.skill < 0.7 ? 1.5 : 2;
-    this.assets = makeAssets(this.rules.assets, this.rules.at);
+    this.assets = makeAssets(this.rules);
     for (const a of this.assets) this.add(a.object);
     this.flying = new Missiles(effects, (x, y) => this.ground(x, y), (p, by, dir, at) => this.struckByMissile(p, by, dir, at), () => this.loadout.mods.seeker);
     this.fence = makeFence(this.rules);
@@ -851,7 +894,7 @@ export class ArcadeWorld extends World {
   protected override judge(): void {
     if (this.outcome !== 'running') return;
     if (this.assets.length && this.assets.every((a) => a.hp <= 0)) {
-      this.ending = this.rules.assets === 'ships' ? t('All the ships have been sunk.') : t('The camp has been destroyed.');
+      this.ending = this.rules.assets === 'ships' ? t('All the ships have been sunk.') : this.rules.assets === 'airfield' ? t('The airfield has been destroyed.') : this.rules.assets === 'station' ? t('The radar station has been destroyed.') : t('The camp has been destroyed.');
       this.outcome = 'lost';
       return;
     }
@@ -885,7 +928,7 @@ export class ArcadeWorld extends World {
       if (lost) {
         lost.hp = 100;
         lost.gone = 0;
-        extra = this.rules.assets === 'ships' ? t('An extra aircraft and a new ship') : t('An extra aircraft and part of the camp rebuilt');
+        extra = this.rules.assets === 'ships' ? t('An extra aircraft and a new ship') : this.rules.assets === 'camp' ? t('An extra aircraft and part of the camp rebuilt') : t('An extra aircraft and part of what you defend rebuilt');
       }
     }
     this.pause = BREAK;

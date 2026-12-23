@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lite } from '../device';
 import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo';
 import { ATMOSPHERE_GLSL, skyTime } from '../sky';
 import { freeAfterUpload } from '../uploads';
@@ -294,7 +295,7 @@ export class Terrain extends THREE.Group {
   hasCity: (box: THREE.Box3) => boolean = () => true;
   private cityKey = '';
   private closed = false;
-  maxTiles = 1300;
+  maxTiles = lite ? 320 : 1300;
   private roots: Tile[] = [];
   private tiles = new Map<string, Tile>();
   private workers: Worker[] = [];

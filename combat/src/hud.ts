@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { ArcadeWorld } from './arcade';
 import type { Boss } from './boss';
+import { touch } from './device';
+import { notch } from './touch';
 import { FpsHistory } from './fps';
 import { number, t } from './i18n';
 import { leadPoint } from './pilot';
@@ -37,6 +39,9 @@ export interface HudState {
 export class Hud {
   readonly canvas = document.createElement('canvas');
   private g = this.canvas.getContext('2d')!;
+  /** On phones the panels are smaller and at the top: the thumbs are below. */
+  private small = 1;
+  private side = { left: 0, right: 0 };
   private feed: { text: string; color: string; at: number }[] = [];
   private banner: { text: string; until: number } | null = null;
   private struck = 0;
@@ -90,11 +95,13 @@ export class Hud {
     if (this.canvas.width !== Math.round(this.w * dpr) || this.canvas.height !== Math.round(this.h * dpr)) {
       this.canvas.width = Math.round(this.w * dpr);
       this.canvas.height = Math.round(this.h * dpr);
+      this.side = notch();
     }
     const g = this.g;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     if (!world) return;
+    this.small = touch ? THREE.MathUtils.clamp(this.h / 620, 0.6, 1) : 1;
     s.camera.updateMatrixWorld();
     const me = world.player;
     if (s.cinema) {
@@ -107,14 +114,28 @@ export class Hud {
     this.markers(world, s);
     if (me?.alive) {
       this.sights(me, s);
-      this.instruments(me, s);
-      if (world instanceof ArcadeWorld) this.condition(world, me, s);
+      this.moved(14, this.h - 174, this.side.left + 8, 8, () => {
+        this.instruments(me, s);
+        if (world instanceof ArcadeWorld) this.condition(world, me, s);
+      });
+      if (world instanceof ArcadeWorld) this.troubles(world, me);
       this.warnings(world, me);
     }
-    if (world instanceof ArcadeWorld) this.arcade(world);
+    if (world instanceof ArcadeWorld) this.moved(this.w / 2, 0, this.w / 2, 0, () => this.arcade(world), 0.85);
     else this.objective(world);
-    this.minimap(world);
+    this.moved(this.w - 18, this.h - 202, this.w - this.side.right - 10, 8, () => this.minimap(world));
     this.messages(s);
+  }
+
+  /** Draws something where it belongs, or on phones smaller and with its point (x, y) at (toX, toY). */
+  private moved(x: number, y: number, toX: number, toY: number, draw: () => void, size = 1): void {
+    if (!touch) return draw();
+    const k = Math.min(1, this.small * (size === 1 ? 1 : 1.25)) * size;
+    this.g.save();
+    this.g.translate(toX - x * k, toY - y * k);
+    this.g.scale(k, k);
+    draw();
+    this.g.restore();
   }
 
   private text(text: string, x: number, y: number, size = 13, color = '#fff', align: CanvasTextAlign = 'left', bold = false): void {
@@ -538,7 +559,13 @@ export class Hud {
         g.fillRect(mx - 3, y + 40 + 16 * (1 - part), 6, 16 * part);
       }
     }
-    this.text(`${s.keys.missile} · ${t('missiles')}`, x, y + 68, 10, '#c9d4df', 'center');
+    this.text(`${s.keys.missile && `${s.keys.missile} · `}${t('missiles')}`, x, y + 68, 10, '#c9d4df', 'center');
+  }
+
+  /** Warnings about the aircraft, in the middle. */
+  private troubles(w: ArcadeWorld, me: Plane): void {
+    const d = w.damages.get(me);
+    if (!d) return;
     if (d.fire && w.time % 0.7 < 0.45) this.text(t('FIRE · boost to blow it out'), this.w / 2, this.h * 0.8 + 28, 20, '#ff9f43', 'center', true);
     else if (d.dead) this.text(t('ENGINE DEAD · you are gliding'), this.w / 2, this.h * 0.8 + 28, 18, FOE, 'center', true);
     else if (d.power < 0.35) this.text(t('ENGINE FAILING'), this.w / 2, this.h * 0.8 + 28, 16, FOE, 'center', true);
@@ -646,23 +673,24 @@ export class Hud {
     this.feed = this.feed.filter((f) => now - f.at < 9000);
     this.feed.forEach((f, i) => {
       this.g.globalAlpha = Math.min(1, (9000 - (now - f.at)) / 1500);
-      this.text(f.text, this.w - 18, FpsHistory.height + 38 + i * 19, 13, f.color, 'right');
+      if (!touch) this.text(f.text, this.w - 18, FpsHistory.height + 38 + i * 19, 13, f.color, 'right');
+      else if (i >= this.feed.length - 3) this.text(f.text, this.side.left + 10, 150 * this.small + 26 + (i - Math.max(0, this.feed.length - 3)) * 14, 11, f.color);
     });
     this.g.globalAlpha = 1;
     if (s.radio) {
-      const g = this.g, who = `${s.radio.who}:`, y = this.h - 34;
-      g.font = '15px ui-sans-serif, system-ui, sans-serif';
+      const g = this.g, who = `${s.radio.who}:`, size = touch ? 12 : 15, y = this.h - (touch ? 14 : 34);
+      g.font = `${size}px ui-sans-serif, system-ui, sans-serif`;
       const b = g.measureText(s.radio.text).width;
-      g.font = '600 15px ui-sans-serif, system-ui, sans-serif';
+      g.font = `600 ${size}px ui-sans-serif, system-ui, sans-serif`;
       const a = g.measureText(who).width + 7, x = this.w / 2 - (a + b) / 2;
       g.fillStyle = INK;
       g.beginPath();
       g.roundRect(x - 14, y - 20, a + b + 28, 30, 8);
       g.fill();
-      this.text(who, x, y, 15, FRIEND, 'left', true);
-      this.text(s.radio.text, x + a, y, 15);
+      this.text(who, x, y, size, FRIEND, 'left', true);
+      this.text(s.radio.text, x + a, y, size);
     }
-    if (!s.cinema) s.fps.draw(this.g, this.w - FpsHistory.width - 14, 10);
+    if (!s.cinema && !touch) s.fps.draw(this.g, this.w - FpsHistory.width - 14, 10);
     const banner = s.message ?? (this.banner && now < this.banner.until ? this.banner.text : null);
     if (banner) banner.split('\n').forEach((l, i) => this.text(l, this.w / 2, this.h * 0.24 + i * 26, i ? 15 : 22, i ? '#fff' : GOLD, 'center', !i));
   }

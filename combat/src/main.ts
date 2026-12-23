@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, BOSSES, handling, QUICK, quickTypes, waveTypes } from './arcade';
 import { Audio } from './audio';
 import { BATTLES, type Battle } from './battles';
+import { lite, touch } from './device';
 import { Effects } from './effects';
 import { FpsHistory } from './fps';
 import { Fleet } from './fleet';
@@ -13,7 +14,7 @@ import { dailyFor, today } from './daily';
 import { KillCam } from './killcam';
 import { AutoQuality, SceneOutput } from './output';
 import { padMenu } from './padmenu';
-import { steer } from './pilot';
+import { leadPoint, steer } from './pilot';
 import type { Plane } from './plane';
 import type { ModelFactory } from './planes/model';
 import { loadModel } from './planes/models';
@@ -30,6 +31,7 @@ import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } fro
 import { useModernPhotos } from './terrain/photos';
 import { Terrain, terrainUniforms } from './terrain/terrain';
 import { runUploads } from './uploads';
+import { TouchControls, wholeScreen } from './touch';
 import { Weather, WEATHERS, type WeatherId } from './weather';
 import { World, type WorldEvents } from './world';
 
@@ -46,7 +48,9 @@ if (!LANGS.some((l) => l.id === settings.lang)) settings.lang = 'en';
 if (settings.weather !== 'changing' && !WEATHERS.includes(settings.weather)) settings.weather = 'sunny';
 setLanguage(settings.lang);
 translatePage();
-settings.quickPlanes = THREE.MathUtils.clamp(Math.round((Number(settings.quickPlanes) || 40) / 10) * 10, 10, 150);
+/** The largest quick fight. */
+const MOST = lite ? 60 : 150;
+settings.quickPlanes = THREE.MathUtils.clamp(Math.round((Number(settings.quickPlanes) || 40) / 10) * 10, 10, MOST);
 settings.quickBlue = THREE.MathUtils.clamp(Math.round((Number(settings.quickBlue) || 50) / 5) * 5, 10, 90);
 const BOSS_MAX = 3; // of each type
 settings.quickBosses = Object.fromEntries(BOSSES.map((id) => [id, THREE.MathUtils.clamp(Math.floor(Number(settings.quickBosses?.[id]) || 0), 0, BOSS_MAX)]));
@@ -97,7 +101,7 @@ installHaze();
 const clipControl = !!document.createElement('canvas').getContext('webgl2')?.getExtension('EXT_clip_control');
 const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, reversedDepthBuffer: clipControl, logarithmicDepthBuffer: !clipControl, powerPreference: 'high-performance' });
 useCompression(renderer);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, lite ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 // Front to back, whatever the material: every tile has its own, and what is hidden costs little that way.
@@ -136,14 +140,14 @@ const setWeather = () => {
 };
 
 /** Pixels a city tile may be off before a finer one is loaded. */
-const CITY_ERROR = 1.6;
+const CITY_ERROR = lite ? 5 : 1.6;
 let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, share = 1;
 /** Detail of the ground: less when the computer can't keep up. */
 function setDetail(): void {
-  terrain.lodFactor = Math.max(1.2, 3.2 * share);
+  terrain.lodFactor = Math.max(1.2, (lite ? 2.2 : 3.2) * share);
   if (!cities) return;
   cities.errorTarget = CITY_ERROR / share;
-  cities.preload!.nearDetail = share < 0.8 ? 1 : 0.5;
+  cities.preload!.nearDetail = lite ? 2 : share < 0.8 ? 1 : 0.5;
 }
 /** Another place: its ground instead of the one there was. */
 function openGround(): void {
@@ -159,9 +163,9 @@ function openGround(): void {
   const town = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
   if (town) {
     scene.add(town);
-    // The whole area at 1 m from the moment the menu opens, and twice as fine around the aircraft.
+    // The whole area at 1 m (4 m on phones) from the moment the menu opens, and twice as fine around the aircraft.
     const r = battle.arcade!.radius;
-    town.preload = { x: 0, y: 0, radius: r + 300, detail: 1, near: new THREE.Vector3(...battle.arcade!.at, 0), nearRadius: 700, nearDetail: 0.5 };
+    town.preload = { x: 0, y: 0, radius: r + 300, detail: lite ? 4 : 1, near: new THREE.Vector3(...battle.arcade!.at, 0), nearRadius: 700, nearDetail: 0.5 };
     terrain.isCovered = (box) => town.covers(box);
     terrain.hasCity = (box) => town.touches(box);
     void town.load().catch((err) => console.warn('3D city unavailable', err));
@@ -202,6 +206,7 @@ const auto = new AutoQuality((scale, part) => {
 });
 
 const input = new Input(renderer.domElement);
+document.body.classList.toggle('fingers', touch);
 const hud = new Hud($('app'));
 const audio = new Audio(), radio = new Radio(audio), killcam = new KillCam(surfaceAt);
 
@@ -278,6 +283,7 @@ async function startBattle(): Promise<void> {
   }
   audio.start();
   input.lock();
+  if (touch) wholeScreen();
   closeChoice();
   killcam.stop();
   clearTimeout(rest);
@@ -361,6 +367,7 @@ function show(m: Mode): void {
   $('choice').hidden = m !== 'flying' || !choosing;
   if (m !== 'flying') radio.hush();
   $('menu').hidden = m !== 'menu';
+  document.body.classList.toggle('flying', m === 'flying');
   $('pause').hidden = m !== 'paused' && m !== 'over';
   if (m === 'paused' || m === 'over') {
     const w = world!;
@@ -566,7 +573,7 @@ function drawMenu(): void {
   const inMode = MODES.find((m) => m.of().includes(battle))?.of() ?? [];
   fill('places', inMode.map((b) => {
     const best = quick ? 0 : b === daily.battle ? bests[`daily ${daily.day}`] : bests[b.id];
-    const el = option(`<span>${PLACES[placeOf(b)]}<small>${best ? `${t('Best score')}: ${number(best)}` : ''}</small></span>`, b === battle, () => goTo(b), quick ? 'small-one' : '');
+    const el = option(`<span>${PLACES[placeOf(b)]}<small>${best ? `${t('Best score')}: ${number(best)}` : ''}</small></span>`, b === battle, () => goTo(b), inMode.length > 2 ? 'small-one' : '');
     el.style.backgroundImage = `url("${picture(placeOf(b))}")`;
     return el;
   }));
@@ -605,6 +612,7 @@ function drawMenu(): void {
     save();
     label();
   };
+  amount.max = String(MOST);
   amount.value = String(settings.quickPlanes);
   amount.oninput = () => {
     settings.quickPlanes = Number(amount.value);
@@ -691,10 +699,18 @@ const ACTIONS: [Action, string][] = [
   ['pitchUp', 'Nose up'], ['pitchDown', 'Nose down'], ['rollL', 'Roll left'], ['rollR', 'Roll right'], ['rudderL', 'Rudder left'], ['rudderR', 'Rudder right'], ['pause', 'Pause'],
 ];
 const firstKey = (a: Action) => keyName(input.keysFor[a][0]);
+/** Controls on the screen, with the same actions as the keys. */
+const screenPad = touch ? new TouchControls(input, Object.fromEntries(ACTIONS.map(([a, name]) => [a, () => t(name)])), (a) => input.onAction?.(a), () => skipKillcam()) : null;
+if (screenPad) document.body.insertBefore(screenPad.root, $('veil'));
+/** A phone held upright has no room to fly: the battle waits. */
+const upright = () => touch && window.innerHeight > window.innerWidth;
 let asking: Action | null = null; // waiting for its new key
 function drawControls(): void {
   const kbd = Object.fromEntries(ACTIONS.map(([a]) => [a, `<kbd>${firstKey(a)}</kbd>`]));
-  $('controls').innerHTML = [
+  $('controls').innerHTML = touch ? [
+    t('<b>Left thumb</b> anywhere on the left: a stick to steer · <b>Right thumb</b> fire, and slide it to aim finely'),
+    t('Missile at the enemy in the diamond · Boost · Brake, to turn tighter · Target: tap for the next enemy, hold to look at it'),
+  ].join('<br />') : [
     t('<b>Mouse</b> point where you want to fly · <b>Left button</b> or {fire} fire · {missile} or <b>middle button</b> missile, at the enemy in the diamond · <b>Right button</b> or {zoom} zoom', kbd),
     t('{boost} boost · {brake} brake, to turn tighter · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd),
     t('{rollL} {rollR} {pitchDown} {pitchUp} stick instead of the mouse, for loops and rolls · {rudderL} {rudderR} rudder · gamepads work too', kbd),
@@ -746,6 +762,7 @@ function speakIn(lang: Lang): void {
   save();
   setLanguage(lang);
   translatePage();
+  screenPad?.label();
   markLanguage();
   drawMenu();
   if (mode === 'paused') show('paused');
@@ -797,6 +814,7 @@ $('quit').onclick = () => {
 $('resume').onclick = () => {
   audio.start();
   input.lock();
+  if (touch) wholeScreen();
   show('flying');
 };
 const bind = <K extends 'helper' | 'mouse' | 'volume' | 'music' | 'radio' | 'voice' | 'invert' | 'colours' | 'killcam'>(id: K, get: (el: HTMLInputElement) => (typeof settings)[K]) => {
@@ -996,7 +1014,8 @@ function flyPlayer(dt: number): void {
     c.fire = i.fire && !a.jammed;
     if (w instanceof ArcadeWorld) {
       const edge = w.nearEdge(me);
-      if (input.locked && !i.stick) {
+      if (input.aiming && !i.stick) {
+        if (touch) magnet(w, me, dt);
         input.leash(me.fwd, 1.25);
         a.aim = w.confine(me, input.aim(aim)).clone();
         if (edge > 0.7) input.aimAt(a.aim); // the view turns back too
@@ -1013,7 +1032,7 @@ function flyPlayer(dt: number): void {
     c.throttle = THREE.MathUtils.clamp(c.throttle + i.throttle * dt * 0.8, 0, 1);
     c.fire = i.fire;
   }
-  if (i.stick || !input.locked) {
+  if (i.stick || !input.aiming) {
     c.pitch = i.pitch;
     c.roll = i.roll;
     c.yaw = i.yaw;
@@ -1023,6 +1042,25 @@ function flyPlayer(dt: number): void {
     steer(me, input.aim(aim), 1, 3);
     if (Math.abs(i.yaw) > 0.05) c.yaw = i.yaw;
   }
+}
+
+/** Thumbs are less exact than a mouse: near the spot to aim at, the aim leans towards it. */
+const MAGNET = 0.1; // radians
+const lead = new THREE.Vector3();
+function magnet(w: ArcadeWorld, me: Plane, dt: number): void {
+  input.aim(aim);
+  let best = MAGNET;
+  const to = new THREE.Vector3();
+  for (const p of w.planes) {
+    if (!p.alive || p.side === me.side || p.pos.distanceToSquared(me.pos) > 650 ** 2) continue;
+    leadPoint(me, { pos: w.aimPoint(p), vel: p.vel }, me.spec.guns[0].speed, lead).sub(me.pos).normalize();
+    const off = lead.angleTo(aim);
+    if (off < best) {
+      best = off;
+      to.copy(lead);
+    }
+  }
+  if (best < MAGNET) input.aimAt(aim.lerp(to, 1 - Math.exp(-dt * 3.5 * (1 - best / MAGNET))).normalize());
 }
 
 // ---------- Camera ----------
@@ -1059,7 +1097,7 @@ function moveCamera(dt: number, now: number): void {
   } else {
     const v = input.held('look') && locked?.alive;
     if (v) look.copy(locked!.pos).sub(me.pos).normalize();
-    else if (!me.alive || !input.locked) look.copy(me.fwd);
+    else if (!me.alive || !input.aiming) look.copy(me.fwd);
     else input.aim(look);
     camDir.lerp(look, 1 - Math.exp(-dt * (me.alive ? 9 : 2))).normalize();
     fov += ((zoomed ? FOV_ZOOM : FOV + 7 * THREE.MathUtils.smoothstep(me.speed, me.spec.vmax * 0.8, me.spec.vne)) - fov) * (1 - Math.exp(-dt * 10));
@@ -1170,7 +1208,8 @@ function tick(now: number): void {
   last = now;
   auto.frame(ms);
   const dt = Math.min(0.1, ms / 1000);
-  const running = mode === 'flying' && world && !choosing;
+  const running = mode === 'flying' && world && !choosing && !upright();
+  screenPad?.show(mode === 'flying' && !choosing);
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
   if (mode !== 'flying') workMenu(input.menuPad());
@@ -1227,8 +1266,8 @@ function tick(now: number): void {
   output.render(scene, camera);
   hud.draw(mode === 'menu' ? null : world, {
     camera, locked, cockpit, fps, helper: settings.helper, cinema: killcam.active || choosing, radio: choosing || killcam.active ? null : radio.caption,
-    keys: { boost: firstKey('boost'), missile: firstKey('missile') },
-    aim: me?.alive && input.locked && !input.held('look') ? input.aim(aim) : null,
+    keys: touch ? { boost: '', missile: '' } : { boost: firstKey('boost'), missile: firstKey('missile') },
+    aim: me?.alive && input.aiming && !input.held('look') ? input.aim(aim) : null,
     message: choosing ? '' : downFor > 0 ? t('Shot down') : null,
   });
 }

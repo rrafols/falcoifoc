@@ -5,6 +5,8 @@ import { ATMOSPHERE_GLSL, uAtm } from './sky';
 const MAX = 6000;
 /** Beyond this many layers of smoke over the whole view, trails get thinner. */
 const BUDGET = 2.2;
+/** Beyond this many, only some of the puffs are drawn, denser. More layers can't be told apart, and each costs the same. */
+const LAYERS = 4;
 
 export interface Puff {
   size: number; // m
@@ -29,7 +31,7 @@ export class Effects extends THREE.Points {
   private vel = new Float32Array(MAX * 3);
   private look = new Float32Array(MAX * 4); // r, g, b, alpha
   private size = new Float32Array(MAX);
-  private data: { age: number; p: Puff }[] = Array.from({ length: MAX }, () => ({ age: 1, p: { size: 1, life: 1, color: [0, 0, 0] } }));
+  private data: { age: number; rank: number; p: Puff }[] = Array.from({ length: MAX }, () => ({ age: 1, rank: 0, p: { size: 1, life: 1, color: [0, 0, 0] } }));
 
   constructor(private pixelHeight: () => number) {
     const g = new THREE.BufferGeometry();
@@ -43,30 +45,31 @@ export class Effects extends THREE.Points {
           ${ATMOSPHERE_GLSL}
           attribute vec4 look; attribute float size;
           uniform float uScale;
-          varying vec4 vLook; varying vec3 vAir, vGlow;
+          // The scene's target holds sRGB (output.ts).
+          vec3 encoded(vec3 c) { return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.41666)) - 0.055, 12.92 * c, vec3(lessThanEqual(c, vec3(0.0031308)))); }
+          // The same all over a puff, so worked out here: the fragments, millions of them, only mix.
+          varying mediump vec3 vTop, vBottom; varying mediump float vAlpha;
           void main() {
-            vLook = look;
-            atmAir(cameraPosition, position, vAir, vGlow); // the same all over a puff
+            vec3 air, glow;
+            atmAir(cameraPosition, position, air, glow);
+            vTop = encoded(look.rgb * 1.18 * air + glow); // lit from above
+            vBottom = encoded(look.rgb * 0.82 * air + glow);
             vec4 mvPosition = viewMatrix * vec4(position, 1.0);
             gl_Position = projectionMatrix * mvPosition;
             float px = size * uScale / max(-mvPosition.z, 0.1);
             gl_PointSize = clamp(px, 1.5, 700.0);
-            vLook.a *= min(1.0, px / 1.5);
+            vAlpha = look.a * min(1.0, px / 1.5);
+            if (look.a <= 0.0) gl_Position = vec4(0.0, 0.0, 9.0, 1.0); // left out
             #include <logdepthbuf_vertex>
           }`,
         fragmentShader: /* glsl */ `
-          #include <common>
           #include <logdepthbuf_pars_fragment>
-          varying vec4 vLook; varying vec3 vAir, vGlow;
+          varying mediump vec3 vTop, vBottom; varying mediump float vAlpha;
           void main() {
             #include <logdepthbuf_fragment>
-            vec2 q = gl_PointCoord * 2.0 - 1.0;
-            float r = dot(q, q);
-            if (r > 1.0) discard;
-            float a = vLook.a * (1.0 - r) * (1.0 - r * 0.5);
-            vec3 c = vLook.rgb * (1.0 - 0.18 * q.y); // lit from above
-            gl_FragColor = vec4(c * vAir + vGlow, a);
-            #include <colorspace_fragment>
+            mediump vec2 q = gl_PointCoord * 2.0 - 1.0;
+            mediump float r = dot(q, q);
+            gl_FragColor = vec4(mix(vTop, vBottom, gl_PointCoord.y), vAlpha * max(0.0, 1.0 - r) * (1.0 - r * 0.5));
           }`,
         transparent: true,
         depthWrite: false,
@@ -84,7 +87,7 @@ export class Effects extends THREE.Points {
     const r = () => (Math.random() - 0.5) * 2;
     this.pos.set([at.x + r() * spread, at.y + r() * spread, at.z + r() * spread], i * 3);
     this.vel.set([(vel?.x ?? 0) + r() * speed, (vel?.y ?? 0) + r() * speed, (vel?.z ?? 0) + r() * speed], i * 3);
-    this.data[i] = { age: 0, p };
+    this.data[i] = { age: 0, rank: Math.random(), p };
   }
 
   /** Fireball, smoke and debris; `size` in metres. */
@@ -124,6 +127,7 @@ export class Effects extends THREE.Points {
     const { pos, vel, look, size, data } = this;
     const blow = this.wind.toArray(), eye = camera.position.toArray(), e = camera.matrixWorld.elements;
     const wide = 1 / (4 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) ** 2 * camera.aspect);
+    const keep = THREE.MathUtils.clamp(LAYERS / Math.max(this.cover, 0.01), 0.12, 1);
     let cover = 0;
     for (let i = 0; i < this.n; i++) {
       const d = data[i], p = d.p;
@@ -148,7 +152,10 @@ export class Effects extends THREE.Points {
         pos[i * 3 + a] += (vel[i * 3 + a] + blow[a] * Math.min(1, d.age)) * dt;
         look[i * 4 + a] = p.to ? p.color[a] + (p.to[a] - p.color[a]) * t : p.color[a];
       }
-      look[i * 4 + 3] = (p.alpha ?? 1) * (1 - t) * Math.min(1, 0.4 + d.age * 12);
+      let alpha = (p.alpha ?? 1) * (1 - t) * Math.min(1, 0.4 + d.age * 12);
+      // Those left out fade away; the others make up for them.
+      if (keep < 1) alpha = (1 - (1 - Math.min(alpha, 0.98)) ** Math.min(1 / keep, 3)) * THREE.MathUtils.clamp((keep - d.rank) * 6 + 1, 0, 1);
+      look[i * 4 + 3] = alpha;
       size[i] = Math.max(0.05, p.size + (p.grow ?? 0) * d.age);
       const ahead = (eye[0] - pos[i * 3]) * e[8] + (eye[1] - pos[i * 3 + 1]) * e[9] + (eye[2] - pos[i * 3 + 2]) * e[10];
       if (ahead > 1) cover += Math.min(0.5, (size[i] / ahead) ** 2 * wide);

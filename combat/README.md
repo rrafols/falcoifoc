@@ -18,8 +18,10 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 |---|---|---|
 | Battle of Barcelona | `barcelona` | Six waves. Keep the bombers off three supply ships anchored off the city |
 | Pedraforca | `pedraforca` | Six waves. Keep the bombers off a camp at the foot of the mountain |
+| Montserrat | `montserrat` | Six waves. Keep the bombers off an airfield on the plain below the mountain; dive bombers come early |
+| Vall de Núria | `nuria` | Six waves. Keep the bombers off three radars at the bottom of a deep valley; faster fighters from the start |
 | Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
-| Endless · Barcelona, Endless · Pedraforca | `barcelona-endless`, `pedraforca-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
+| Endless, in the four places | `barcelona-endless`, `pedraforca-endless`, `montserrat-endless`, `nuria-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
 | Daily challenge | `daily` | Five waves, the last with a super boss. Place, weather, aircraft, enemies and upgrades come from the date (UTC), so they are the same for everyone without a server. The best score of the day is kept |
 
@@ -91,6 +93,12 @@ Point the mouse where you want to fly. Left button or Space fires, F or the midd
 at the enemy in the diamond, right button or Z zooms, Shift or W boosts, S brakes, arrows are the stick (for
 loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes view, Esc pauses.
 A gamepad flies and works in every menu: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
+
+**Phones and tablets**, held sideways: the left thumb steers with a stick that appears where it lands; the right one has fire
+(slide it to aim finely), missile, boost, brake and target (tap for the next enemy, hold to look at it). Near the spot to aim at,
+the aim leans towards it a little. Graphics are lighter: fewer pixels, a coarser city, up to 60 aircraft in quick fights.
+`?touch=1` and `?lite=1` try the controls and the graphics on a computer, `=0` turns them off.
+
 Settings has other keys, inverted aim, volumes, colours for colour blindness, full screen and the language.
 
 ## How it works
@@ -108,6 +116,7 @@ Settings has other keys, inverted aim, volumes, colours for colour blindness, fu
 | `src/arcade.ts` | Arcade mode: arenas, area limits, waves, bombers, score, handling of each aircraft |
 | `src/daily.ts`, `src/progress.ts` | The daily challenge; points, medals and what they open |
 | `src/ground.ts` | Targets on the ground and at sea |
+| `src/touch.ts`, `src/device.ts` | Controls on the screen; is this a phone? |
 | `src/padmenu.ts` | The menus with a gamepad |
 | `src/upgrades.ts` | The upgrades and what each one changes |
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
@@ -118,7 +127,7 @@ Settings has other keys, inverted aim, volumes, colours for colour blindness, fu
 | `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |
 | `src/damage.ts` | Damage by parts, bullet holes, parts breaking off |
-| `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships and the camp to protect |
+| `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships, camp, airfield and radars to protect |
 | `src/fleet.ts` | Which aircraft models are in memory: those of this wave and the next |
 | `src/planes/paint.ts`, `paint.worker.ts` | Textures of the coded aircraft, painted in a worker; blue and red share all but the colour |
 | `src/planes/compress.ts` | Compresses those textures in the worker (BC7, BC5, BC1): a quarter of the memory or less |
@@ -128,6 +137,7 @@ Settings has other keys, inverted aim, volumes, colours for colour blindness, fu
 | `src/fps.ts` | Frame rate panel with its history |
 | `src/uploads.ts` | Sends textures to the GPU a few per frame and frees their copies in main memory |
 | `src/cities.ts` | 3D city (from `flightsim/`), plus the roof heights used for collisions |
+| `src/citypack.ts`, `citypack.worker.ts` | Compresses the city's photos as they arrive, off the main thread |
 | `src/terrain/photos.ts` | 1956–57 aerial photos with colour from modern ones; only modern ones in arcade |
 
 ## Measuring

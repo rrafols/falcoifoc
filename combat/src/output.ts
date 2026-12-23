@@ -1,5 +1,6 @@
 // Off-screen scene target and automatic quality.
 import * as THREE from 'three';
+import { lite } from './device';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 /**
@@ -16,7 +17,7 @@ export class SceneOutput {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.target = new THREE.WebGLRenderTarget(4, 4, {
-      samples: 4,
+      samples: lite ? 2 : 4,
       colorSpace: THREE.SRGBColorSpace, // stored gamma-encoded: 8 bits without banding in the darks
       depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType),
       resolveDepthBuffer: false,
@@ -70,6 +71,8 @@ const STEPS = [
   { scale: 0.7, detail: 0.62 },
   { scale: 0.58, detail: 0.5 },
 ] as const;
+/** Where it starts: phones go up from the middle. */
+const FIRST = lite ? 2 : 0;
 const WINDOW = 60; // frames per decision
 
 /**
@@ -79,7 +82,7 @@ const WINDOW = 60; // frames per decision
  */
 export class AutoQuality {
   enabled = true;
-  level = 0;
+  level = FIRST;
   private times: number[] = [];
   private good = 0; // consecutive fast windows
   private patience = 4; // fast windows needed before raising
@@ -97,7 +100,8 @@ export class AutoQuality {
 
   reset(): void {
     this.times.length = 0;
-    this.level = this.good = this.lowered = this.hold = 0;
+    this.level = FIRST;
+    this.good = this.lowered = this.hold = 0;
     this.patience = 4;
     this.raisedAgo = Infinity;
     this.apply(this.step.scale, this.step.detail);

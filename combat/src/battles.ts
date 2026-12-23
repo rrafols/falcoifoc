@@ -48,7 +48,9 @@ export interface ArcadeRules {
   radius: number;
   ceiling: number;
   /** What the bombers go for, and where (m east and north of the centre). */
-  assets: 'ships' | 'camp' | 'none';
+  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'none';
+  /** Where each of the three is: m east and north of the centre, and heading (radians). Otherwise around `at`. */
+  sites?: [east: number, north: number, heading: number][];
   at: [number, number];
   /** Bombers come from between these directions (degrees counter-clockwise from east), this high. */
   from: [number, number];

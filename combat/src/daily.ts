@@ -1,6 +1,6 @@
 // The daily challenge: place, weather, aircraft, enemies and upgrades come from the date (UTC), so they are
 // the same for everyone, and nothing has to be downloaded.
-import { ARCADE_PLANES, ARENAS, QUICK } from './arcade';
+import { ARCADE_PLANES, ARENAS } from './arcade';
 import type { ArcadeRules, Battle, Wave } from './battles';
 import type { PlaneId } from './planes/specs';
 import { WEATHERS, type WeatherId } from './weather';
@@ -33,24 +33,24 @@ export interface Daily {
 
 export function dailyFor(day: string): Daily {
   const r = dice(day), pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
-  const place = pick([ARENAS[0], ARENAS[1], ...QUICK.slice(2)]), defended = place.arcade!.assets !== 'none';
+  const place = pick(ARENAS.filter((b) => b.arcade!.mode === 'mission'));
   const plane = pick(ARCADE_PLANES), weather = pick(WEATHERS);
   const waves = TIERS.map((tier, i): Wave => {
     const a = pick(tier), b = pick(tier.filter((p) => p !== a)), n = 7 + i + Math.floor(r() * 3), last = i === TIERS.length - 1;
     return {
       fighters: ([[a, Math.ceil((n - i) * 0.6)], [b, Math.floor((n - i) * 0.4)], [b, i, true]] as Wave['fighters']).filter((f) => f[1] > 0),
-      bombers: defended && !last && i % 2 ? [RAIDS[Math.min(4, i + Math.floor(r() * 2))], 3 + Math.floor(r() * 3)] : undefined,
+      bombers: !last && i % 2 ? [RAIDS[Math.min(4, i + Math.floor(r() * 2))], 3 + Math.floor(r() * 3)] : undefined,
       boss: last ? pick(['me323', 'zeppelin'] as PlaneId[]) : undefined,
       ground: i === 1 || i === 3 ? 5 : undefined,
     };
   });
   const rules: ArcadeRules = { ...place.arcade!, mode: 'mission', waves, seed: day };
   return {
-    day, plane, weather, place: place.id.replace('quick-', ''),
+    day, plane, weather, place: place.id,
     battle: {
       ...place, id: 'daily', name: 'Daily challenge', date: day, arcade: rules,
       history: 'Five waves, the last one with a super boss. Place, weather, aircraft and enemies are the same for everyone, and change at midnight (UTC). Try as often as you like: your best score of the day counts.',
-      orders: { rep: defended ? place.orders.rep : 'Shoot down all five waves.', nat: '' },
+      orders: { rep: place.orders.rep, nat: '' },
     },
   };
 }

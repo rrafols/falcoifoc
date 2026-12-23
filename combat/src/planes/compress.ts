@@ -10,7 +10,7 @@ export interface Mip {
 export type Kind = 'colour' | 'normals' | 'surface';
 
 /** `px`: RGBA. Colours are averaged as light, not as numbers, or fine lines would darken with distance. */
-function halve({ data, width, height }: Mip, colour: boolean): Mip {
+export function halve({ data, width, height }: Mip, colour: boolean): Mip {
   const w = Math.max(1, width >> 1), h = Math.max(1, height >> 1), out = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) {
     const r0 = Math.min(height - 1, y * 2) * width, r1 = Math.min(height - 1, y * 2 + 1) * width;
@@ -164,10 +164,10 @@ function bc1(m: Mip): Uint8Array<ArrayBuffer> {
 }
 
 const PACK = { colour: bc7, normals: bc5, surface: bc1 };
-export function compress(px: Uint8Array<ArrayBuffer>, width: number, height: number, kind: Kind): Mip[] {
+export function compress(px: Uint8Array<ArrayBuffer>, width: number, height: number, kind: Kind, mips = true): Mip[] {
   const out: Mip[] = [];
   for (let m: Mip = { data: px, width, height }; ; m = halve(m, kind === 'colour')) {
     out.push({ data: PACK[kind](m), width: m.width, height: m.height });
-    if (m.width === 1 && m.height === 1) return out;
+    if (!mips || (m.width === 1 && m.height === 1)) return out;
   }
 }
