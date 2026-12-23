@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Air combat over Catalonia</title>
+    <link rel="icon" href="data:," />
+    <style>html,body{color:#eef3f8;background:#c3d3e2;height:100%;margin:0;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;overflow:hidden}#app canvas{outline:none;display:block}[hidden]{display:none!important}.screen{background:#0c11168c;position:fixed;inset:0;overflow:auto}.sheet{background:#121920ed;border:1px solid #ffffff1f;border-radius:10px;max-width:1080px;margin:4vh auto;padding:22px 26px}h1{margin:0 0 2px;font-size:24px}h2{margin:0;font-size:19px}h3{color:#ffd166;margin:16px 0 6px;font-size:14px}.dim{color:#a9bac9}a{color:#8ecbff}.cols{grid-template-columns:290px 1fr;gap:26px;margin-top:16px;display:grid}@media (width<=800px){.cols{grid-template-columns:1fr}}button{font:inherit;color:inherit;cursor:pointer;text-align:left;background:#22303d;border:1px solid #3a4a5a;border-radius:7px;padding:9px 12px}button:hover{background:#2c3d4d}button:focus-visible{outline:2px solid #8ecbff}button[aria-pressed=true]{background:#3a3524;border-color:#ffd166}.list{flex-direction:column;gap:8px;display:flex}.list small{color:#a9bac9;display:block}.row{flex-wrap:wrap;gap:8px;display:flex}.row button{flex:1;min-width:200px}.row small{color:#c0ccd8;display:block}.row.tight button{text-align:center;min-width:110px}#number,#share{width:240px}.go{text-align:center;background:#b3261e;border-color:#d9584f;padding:11px 30px;font-size:17px;font-weight:600}.go:hover{background:#cc342b}.foot{flex-wrap:wrap;align-items:center;gap:18px;margin-top:18px;display:flex}label{align-items:center;gap:8px;display:flex}select{font:inherit;color:inherit;background:#22303d;border:1px solid #3a4a5a;border-radius:5px;padding:3px 6px}kbd{background:#1e2a36;border:1px solid #3a4a5a;border-radius:3px;padding:0 5px;font-size:12px}.keys{font-size:13px;line-height:1.9}.small{font-size:12px}#pause .sheet{max-width:560px;margin-top:16vh}#stats{border-collapse:collapse;width:100%;margin:10px 0 18px}#stats td{padding:3px 0}#stats td+td{text-align:right;font-variant-numeric:tabular-nums}</style>
+    <script type="module" crossorigin src="./assets/index-CxpJDaYE.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/coded-Cywgv0rN.js">
+    <link rel="modulepreload" crossorigin href="./assets/shapes-BaLT7XNw.js">
+    <link rel="modulepreload" crossorigin href="./assets/models-Dy-3fTWt.js">
+    <link rel="modulepreload" crossorigin href="./assets/zeppelin-C_FvRoIn.js">
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="menu" class="screen">
+      <div class="sheet">
+        <h1>Air combat over Catalonia</h1>
+        <div class="dim">A fictional arcade fight between blue and red squadrons, over real places.</div>
+        <div class="cols">
+          <div>
+            <h3 style="margin-top: 0">Battles</h3>
+            <div id="arenas" class="list"></div>
+          </div>
+          <div>
+            <h2 id="b-name"></h2>
+            <div id="b-date" class="dim"></div>
+            <p id="b-history"></p>
+            <p id="b-simple" class="dim small"></p>
+            <p id="b-sources" class="small"></p>
+            <div id="quick" hidden>
+              <h3>Place</h3>
+              <div id="places" class="row tight"></div>
+              <h3>Game</h3>
+              <div id="games" class="row"></div>
+              <h3>Aircraft in the fight</h3>
+              <label><input id="number" type="range" min="10" max="150" step="10" aria-label="Aircraft in the fight" /> <span id="number-text"></span></label>
+              <div id="teams">
+                <h3>Your team’s share</h3>
+                <label><input id="share" type="range" min="10" max="90" step="5" aria-label="Your team’s share of the aircraft" /> <span id="share-text"></span></label>
+              </div>
+            </div>
+            <h3 id="side-title">Side</h3>
+            <div id="sides" class="row"></div>
+            <h3>Your aircraft</h3>
+            <div id="planes" class="row"></div>
+            <div class="foot">
+              <button id="fly" class="go">Fly</button>
+              <span id="city" class="dim small"></span>
+              <label>Enemy pilots <select id="skill"><option value="0.2">Novice</option><option value="0.5">Trained</option><option value="0.85">Veteran</option></select></label>
+              <label><input id="helper" type="checkbox" /> Aiming marker</label>
+              <label>Mouse <input id="mouse" type="range" min="0.3" max="2.5" step="0.1" /></label>
+              <label>Sound <input id="volume" type="range" min="0" max="1" step="0.05" /></label>
+            </div>
+          </div>
+        </div>
+        <h3>Controls</h3>
+        <div class="keys">
+          <b>Mouse</b> point where you want to fly · <b>Left button</b> or <kbd>Space</kbd> fire · <kbd>F</kbd> or <b>middle button</b> missile, at the enemy in the diamond · <b>Right button</b> or <kbd>Z</kbd> zoom<br />
+          <kbd>Shift</kbd> or <kbd>W</kbd> boost · <kbd>S</kbd> brake, to turn tighter · <kbd>Tab</kbd> next enemy · <kbd>V</kbd> look at it · <kbd>C</kbd> cockpit or chase view · <kbd>Esc</kbd> or <kbd>P</kbd> pause<br />
+          <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> stick instead of the mouse, for loops and rolls · <kbd>Q</kbd> <kbd>E</kbd> rudder · gamepads work too
+        </div>
+        <p class="dim small">Ground photos: PNOA, CC BY 4.0 scne.es (IGN Spain). 3D city of Barcelona: © ICGC. Elevation: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>, corrected in a few places with © ICGC (CC BY 4.0). <a href="hangar.html">Look at the aircraft</a></p>
+      </div>
+    </div>
+    <div id="pause" class="screen" hidden>
+      <div class="sheet">
+        <h1 id="p-title">Paused</h1>
+        <p id="p-text" class="dim"></p>
+        <table id="stats"></table>
+        <div class="row"><button id="resume" class="go">Continue</button><button id="again">Fly it again</button><button id="quit">Choose a battle</button></div>
+      </div>
+    </div>
+  </body>
+</html>

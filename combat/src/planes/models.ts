@@ -1,0 +1,92 @@
+// Where each aircraft's model comes from. This is the only file to change to replace one:
+//
+//   i16: gltf({ url: 'models/i16.glb', length: 5.99, turn: [0, 90, 0], propellers: ['Prop'], credit: '…' }),
+//
+// See README.md, "Replacing a model".
+import type { ModelFactory } from './model';
+import type { Paint } from './livery';
+import type { PlaneId } from './specs';
+import { SHAPES } from './shapes';
+
+export interface ModelSource {
+  /** `paint` replaces the usual one; only the coded models can do it. */
+  load(paint?: Paint): Promise<ModelFactory>;
+  credit?: string;
+}
+
+/** Built by our own code from the shapes in shapes.ts. */
+const coded = (id: PlaneId): ModelSource => ({
+  load: async (paint) => (await import('./coded')).codedModel(paint ? { ...SHAPES[id], paint } : SHAPES[id]),
+});
+
+export interface GltfOptions {
+  /** Relative to public/, or a full address. */
+  url: string;
+  /** Real length in metres: the model is scaled to it. */
+  length: number;
+  /**
+   * Degrees about X, Y, Z (applied in that order) that bring the file into the body frame (+X
+   * forward, +Z up). The default suits glTF's convention: Y up, nose towards +Z.
+   */
+  turn?: [number, number, number];
+  /** Moves the origin to the centre of gravity (m, body frame), after centring on the bounding box. */
+  offset?: [number, number, number];
+  /** Names of nodes that spin about the body's X axis, and of control surfaces, if it has any. */
+  propellers?: string[];
+  elevators?: string[];
+  aileronsLeft?: string[];
+  aileronsRight?: string[];
+  rudders?: string[];
+  eye?: [number, number, number];
+  credit?: string;
+}
+
+/** A glTF file (.glb), for example a downloaded model. */
+export const gltf = (o: GltfOptions): ModelSource => ({
+  load: async () => (await import('./gltf')).gltfModel(o),
+  credit: o.credit,
+});
+
+export const MODELS: Record<PlaneId, ModelSource> = {
+  i15: coded('i15'),
+  i16: coded('i16'),
+  cr32: coded('cr32'),
+  bf109: coded('bf109'),
+  ju52: coded('ju52'),
+  he111: coded('he111'),
+  spitfire: coded('spitfire'),
+  fw190: coded('fw190'),
+  me262: coded('me262'),
+  b17: coded('b17'),
+  ju87: coded('ju87'),
+  mosquito: coded('mosquito'),
+  me163: coded('me163'),
+  me323: coded('me323'),
+  zeppelin: { load: async (paint) => (await import('./zeppelin')).zeppelin(paint === 'blue' ? '#1f5fae' : '#a5251e') },
+};
+
+const loaded = new Map<string, Promise<ModelFactory>>();
+
+/** The model of an aircraft; falls back to the coded one if its file can't be loaded. */
+export function loadModel(id: PlaneId, paint?: Paint): Promise<ModelFactory> {
+  const key = `${id}/${paint ?? ''}`;
+  let p = loaded.get(key);
+  if (!p) {
+    p = MODELS[id].load(paint).catch((err) => {
+      console.warn(`Model of ${id} unavailable, using the coded one:`, err);
+      return (id === 'zeppelin' ? MODELS[id] : coded(id)).load(paint);
+    });
+    loaded.set(key, p);
+  }
+  return p;
+}
+
+/** Frees a model's memory, if it can; `loadModel` builds it again. */
+export function unloadModel(id: PlaneId, paint?: Paint): void {
+  const key = `${id}/${paint ?? ''}`, p = loaded.get(key);
+  void p?.then((make) => {
+    if (!make.dispose || loaded.get(key) !== p) return;
+    loaded.delete(key);
+    make.dispose();
+  });
+}

@@ -1,0 +1,564 @@
+// Everything drawn over the view: sights, aircraft markers, instruments, map and messages.
+import * as THREE from 'three';
+import { ArcadeWorld } from './arcade';
+import type { Boss } from './boss';
+import { FpsHistory } from './fps';
+import { leadPoint } from './pilot';
+import type { Plane } from './plane';
+import { enemyOf, type Side } from './planes/specs';
+import type { World } from './world';
+
+const FRIEND = '#8ecbff', FOE = '#ff7b6b', GOLD = '#ffd166', INK = 'rgba(10, 16, 22, 0.55)';
+const MAP = 'https://www.ign.es/wms/pnoa-historico?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=AMS_1956-1957&STYLES=&CRS=EPSG:3857&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg';
+const MODERN_MAP = 'https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:3857&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg';
+const MAP_SIZE = 22000; // m
+
+export interface HudState {
+  camera: THREE.PerspectiveCamera;
+  aim: THREE.Vector3 | null; // where the mouse points (direction)
+  locked: Plane | null;
+  helper: boolean; // aiming marker
+  cockpit: boolean;
+  fps: FpsHistory;
+  message: string | null;
+}
+
+export class Hud {
+  readonly canvas = document.createElement('canvas');
+  private g = this.canvas.getContext('2d')!;
+  private feed: { text: string; color: string; at: number }[] = [];
+  private banner: { text: string; until: number } | null = null;
+  private struck = 0;
+  private hit = 0;
+  private map: HTMLImageElement | null = null;
+  private w = 0;
+  private h = 0;
+
+  constructor(parent: HTMLElement) {
+    this.canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+    parent.appendChild(this.canvas);
+  }
+
+  loadMap(centre: [number, number], modern = false): void {
+    const R = 6378137;
+    const [lat, lon] = centre;
+    const x = THREE.MathUtils.degToRad(lon) * R, y = R * Math.asinh(Math.tan(THREE.MathUtils.degToRad(lat)));
+    const half = MAP_SIZE / 2 / Math.cos(THREE.MathUtils.degToRad(lat));
+    const img = new Image();
+    img.onload = () => (this.map = img);
+    img.src = `${modern ? MODERN_MAP : MAP}&BBOX=${x - half},${y - half},${x + half},${y + half}`;
+  }
+
+  news(text: string, about: Side | null, mine: Side): void {
+    this.feed.push({ text, color: about === null ? GOLD : about === mine ? FOE : FRIEND, at: performance.now() });
+    if (this.feed.length > 6) this.feed.shift();
+  }
+  announce(text: string, seconds = 4): void {
+    this.banner = { text, until: performance.now() + seconds * 1000 };
+  }
+  /** Red edges when hit; a cross when hitting. */
+  flash(kind: 'struck' | 'hit'): void {
+    this[kind] = performance.now();
+  }
+
+  private project(p: THREE.Vector3, cam: THREE.PerspectiveCamera): { x: number; y: number; behind: boolean } {
+    const v = p.clone().applyMatrix4(cam.matrixWorldInverse);
+    const behind = v.z > -0.1;
+    const f = this.h / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const z = Math.max(0.1, Math.abs(v.z));
+    return { x: this.w / 2 + (v.x / z) * f, y: this.h / 2 - (v.y / z) * f, behind };
+  }
+
+  draw(world: World | null, s: HudState): void {
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    this.w = window.innerWidth;
+    this.h = window.innerHeight;
+    if (this.canvas.width !== Math.round(this.w * dpr) || this.canvas.height !== Math.round(this.h * dpr)) {
+      this.canvas.width = Math.round(this.w * dpr);
+      this.canvas.height = Math.round(this.h * dpr);
+    }
+    const g = this.g;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, this.w, this.h);
+    if (!world) return;
+    s.camera.updateMatrixWorld();
+    const me = world.player;
+    this.markers(world, s);
+    if (me?.alive) {
+      this.sights(me, s);
+      this.instruments(me);
+      if (world instanceof ArcadeWorld) this.condition(world, me);
+      this.warnings(world, me);
+    }
+    if (world instanceof ArcadeWorld) this.arcade(world);
+    else this.objective(world);
+    this.minimap(world);
+    this.messages(s);
+  }
+
+  private text(t: string, x: number, y: number, size = 13, color = '#fff', align: CanvasTextAlign = 'left', bold = false): void {
+    const g = this.g;
+    g.font = `${bold ? '600 ' : ''}${size}px ui-sans-serif, system-ui, sans-serif`;
+    g.textAlign = align;
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(0,0,0,0.55)';
+    g.lineJoin = 'round';
+    g.strokeText(t, x, y);
+    g.fillStyle = color;
+    g.fillText(t, x, y);
+  }
+
+  private markers(world: World, s: HudState): void {
+    const g = this.g, me = world.player;
+    const from = me?.pos ?? s.camera.position;
+    // With many aircraft about, only the closest enemies get a name and an aiming mark.
+    const crowd = world instanceof ArcadeWorld ? world.planes.filter((p) => p.alive && p.side !== world.side).sort((a, b) => from.distanceToSquared(a.pos) - from.distanceToSquared(b.pos)).slice(0, 3) : null;
+    for (const p of world.planes) {
+      if (p === me || !p.alive) continue;
+      const named = !crowd || crowd.includes(p) || p === s.locked || (world instanceof ArcadeWorld && (p === world.lock || world.isBomber(p)));
+      const foe = p.side !== world.side, d = from.distanceTo(p.pos);
+      if (d > (foe ? 12000 : 6000)) continue;
+      const at = this.project(p.pos, s.camera);
+      const color = foe ? FOE : FRIEND;
+      const inside = !at.behind && at.x > 20 && at.x < this.w - 20 && at.y > 20 && at.y < this.h - 20;
+      const locked = p === s.locked;
+      if (!inside) {
+        // Arrow on the edge, for nearby enemies and the locked one.
+        if (!foe || (d > 1500 && !locked && !(world instanceof ArcadeWorld && world.isBomber(p)))) continue;
+        let dx = at.x - this.w / 2, dy = at.y - this.h / 2;
+        if (at.behind) {
+          dx = -dx;
+          dy = Math.abs(dy) + 1;
+        }
+        const a = Math.atan2(dy, dx), r = Math.min(this.w, this.h) * 0.4;
+        g.save();
+        g.translate(this.w / 2 + Math.cos(a) * r, this.h / 2 + Math.sin(a) * r);
+        g.rotate(a);
+        g.fillStyle = locked ? GOLD : color;
+        g.beginPath();
+        g.moveTo(12, 0);
+        g.lineTo(-6, 7);
+        g.lineTo(-6, -7);
+        g.fill();
+        g.restore();
+        continue;
+      }
+      const f = this.h / 2 / Math.tan(THREE.MathUtils.degToRad(s.camera.fov / 2));
+      const size = Math.max(9, (p.spec.span * f * 0.62) / s.camera.position.distanceTo(p.pos));
+      g.strokeStyle = locked ? GOLD : color;
+      g.lineWidth = locked ? 2 : 1.3;
+      g.globalAlpha = foe ? 0.95 : 0.6;
+      if (size < 90) {
+        // Corner brackets.
+        const k = size * 0.4;
+        g.beginPath();
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          g.moveTo(at.x + sx * size, at.y + sy * (size - k));
+          g.lineTo(at.x + sx * size, at.y + sy * size);
+          g.lineTo(at.x + sx * (size - k), at.y + sy * size);
+        }
+        g.stroke();
+        if (named && (locked || d < (foe ? 2000 : 900))) this.text(`${p.spec.nick} ${d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`}`, at.x, at.y - size - 6, 11, locked ? GOLD : color, 'center');
+        if (foe && p.damage > 0.02 && d < 1500) {
+          g.fillStyle = INK;
+          g.fillRect(at.x - 16, at.y + size + 4, 32, 3);
+          g.fillStyle = color;
+          g.fillRect(at.x - 16, at.y + size + 4, 32 * (1 - p.damage), 3);
+        }
+      }
+      g.globalAlpha = 1;
+      const parts = world instanceof ArcadeWorld && d < 1600 ? world.bossOf(p) : null;
+      if (parts) for (const part of parts.parts) {
+        // What can be shot at: engines or gas cells as rings, gunners as dots.
+        if (part.hp <= 0) continue;
+        const q = this.project(parts.where(part), s.camera);
+        if (q.behind) continue;
+        g.beginPath();
+        g.arc(q.x, q.y, part.kind === 'gunner' ? 3 : 9, 0, Math.PI * 2);
+        g.strokeStyle = g.fillStyle = part.kind === 'gunner' ? GOLD : color;
+        g.lineWidth = 2;
+        if (part.kind === 'gunner') g.fill();
+        else g.stroke();
+      }
+      if (world instanceof ArcadeWorld && p === world.lock && world.missiles > 0) {
+        // Missile lock: a diamond.
+        const boss = world.bossOf(p), at = this.project(world.aimPoint(p), s.camera), q = boss ? 22 : Math.max(16, size * 1.35);
+        g.strokeStyle = GOLD;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(at.x, at.y - q);
+        g.lineTo(at.x + q, at.y);
+        g.lineTo(at.x, at.y + q);
+        g.lineTo(at.x - q, at.y);
+        g.closePath();
+        g.stroke();
+      }
+      // Where to aim.
+      if (s.helper && named && foe && me?.alive && d < 650 && (locked || !s.locked)) {
+        const l = this.project(leadPoint(me, { pos: world instanceof ArcadeWorld ? world.aimPoint(p) : p.pos, vel: p.vel }, me.spec.guns[0].speed, new THREE.Vector3()), s.camera);
+        if (!l.behind) {
+          g.strokeStyle = GOLD;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(l.x, l.y, 7, 0, Math.PI * 2);
+          g.moveTo(l.x + 1.5, l.y);
+          g.arc(l.x, l.y, 1.5, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+    }
+    if (world instanceof ArcadeWorld) {
+      const used: { x: number; y: number }[] = [];
+      for (const a of world.assets) {
+        if (a.hp <= 0) continue;
+        const at = this.project(new THREE.Vector3(a.pos.x, a.pos.y, a.pos.z + 28), s.camera);
+        if (at.behind) continue;
+        while (used.some((u) => Math.abs(u.x - at.x) < 125 && Math.abs(u.y - at.y) < 13)) at.y -= 13;
+        used.push({ x: at.x, y: at.y });
+        this.text(`▼ ${a.name} ${(from.distanceTo(a.pos) / 1000).toFixed(1)} km`, at.x, at.y, 11, FRIEND, 'center');
+      }
+    }
+    // Ground targets.
+    for (const t of world.targets) {
+      if (t.hp <= 0 || t.kind === 'positions') continue;
+      const d = from.distanceTo(t.pos);
+      if (d > 4500 && t.kind !== 'bridge') continue;
+      const at = this.project(new THREE.Vector3(t.pos.x, t.pos.y, t.pos.z + 5), s.camera);
+      if (at.behind) continue;
+      g.fillStyle = t.side === world.side ? FRIEND : FOE;
+      g.globalAlpha = 0.85;
+      g.beginPath();
+      g.moveTo(at.x, at.y - 6);
+      g.lineTo(at.x - 5, at.y - 14);
+      g.lineTo(at.x + 5, at.y - 14);
+      g.fill();
+      g.globalAlpha = 1;
+      if (t.kind === 'bridge') this.text(`${t.name} ${(d / 1000).toFixed(1)} km`, at.x, at.y - 20, 11, g.fillStyle as string, 'center');
+    }
+    // Where a bomb dropped now would land.
+    if (me?.alive && me.bombs > 0 && me.vel.z < 5) {
+      const h = world.ground(me.pos.x, me.pos.y);
+      if (h !== null && me.pos.z - h < 1200) {
+        const { t } = world.bombRange(me, h);
+        const x = me.pos.x + me.vel.x * t, y = me.pos.y + me.vel.y * t;
+        const at = this.project(new THREE.Vector3(x, y, world.ground(x, y) ?? h), s.camera);
+        if (!at.behind) {
+          g.strokeStyle = '#ff9f43';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(at.x, at.y, 11, 0, Math.PI * 2);
+          g.moveTo(at.x - 16, at.y);
+          g.lineTo(at.x + 16, at.y);
+          g.moveTo(at.x, at.y - 16);
+          g.lineTo(at.x, at.y + 16);
+          g.stroke();
+        }
+      }
+    }
+  }
+
+  private sights(me: Plane, s: HudState): void {
+    const g = this.g;
+    const gun = this.project(me.pos.clone().addScaledVector(me.fwd, 350), s.camera);
+    if (!gun.behind) {
+      g.strokeStyle = 'rgba(255,255,255,0.9)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        g.moveTo(gun.x + dx * 6, gun.y + dy * 6);
+        g.lineTo(gun.x + dx * 15, gun.y + dy * 15);
+      }
+      g.stroke();
+      const since = performance.now() - this.hit;
+      if (since < 180) {
+        g.strokeStyle = GOLD;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          g.moveTo(gun.x + dx * 8, gun.y + dy * 8);
+          g.lineTo(gun.x + dx * 15, gun.y + dy * 15);
+        }
+        g.stroke();
+      }
+    }
+    if (s.aim) {
+      const a = this.project(s.camera.position.clone().addScaledVector(s.aim, 1000), s.camera);
+      if (!a.behind) {
+        g.strokeStyle = 'rgba(255,255,255,0.75)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(a.x, a.y, 17, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+  }
+
+  private instruments(me: Plane): void {
+    const g = this.g, x = 24, y = this.h - 150;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(x - 10, y - 24, 206, 150, 8);
+    g.fill();
+    this.text(me.spec.name, x, y - 4, 13, GOLD, 'left', true);
+    this.text(`${Math.round(me.speed * 3.6)}`, x + 54, y + 28, 24, me.stalling ? FOE : '#fff', 'right', true);
+    this.text('km/h', x + 59, y + 28, 11, '#c9d4df');
+    this.text(`${Math.round(me.pos.z)}`, x + 164, y + 28, 24, '#fff', 'right', true);
+    this.text('m', x + 169, y + 28, 11, '#c9d4df');
+    const bar = (label: string, k: number, yy: number, color: string, value: string) => {
+      this.text(label, x, yy + 7, 11, '#c9d4df');
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillRect(x + 58, yy, 88, 7);
+      g.fillStyle = color;
+      g.fillRect(x + 58, yy, 88 * THREE.MathUtils.clamp(k, 0, 1), 7);
+      this.text(value, x + 186, yy + 7, 11, '#fff', 'right');
+    };
+    const a = me.arcade;
+    if (a) bar('Boost', a.boost, y + 44, a.boosting ? GOLD : FRIEND, 'Shift');
+    else bar('Throttle', me.controls.throttle, y + 44, '#fff', `${Math.round(me.controls.throttle * 100)}%`);
+    const left = 1 - me.damage;
+    bar('Airframe', left, y + 62, left > 0.6 ? '#7ee787' : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
+    if (a) bar('Gun heat', a.heat, y + 80, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? 'HOT' : '');
+    else bar('Rounds', me.ammo / me.spec.ammo, y + 80, me.ammo ? '#fff' : FOE, `${me.ammo * me.spec.guns.length}`);
+    this.text(`${me.load.toFixed(1)} g${a ? '' : me.bombs ? `  ·  Bombs: ${'●'.repeat(me.bombs)} (B)` : ''}`, x, y + 108, 12, me.bombs ? '#ff9f43' : '#c9d4df');
+  }
+
+  private warnings(world: World, me: Plane): void {
+    const y = this.h * 0.7;
+    const h = world.ground(me.pos.x + me.vel.x * 3, me.pos.y + me.vel.y * 3);
+    if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text('PULL UP', this.w / 2, y, 26, FOE, 'center', true);
+    else if (me.stalling) this.text('STALL · lower the nose', this.w / 2, y, 20, FOE, 'center', true);
+    else if (!me.arcade && me.speed > me.spec.vne * 0.97) this.text('TOO FAST', this.w / 2, y, 20, FOE, 'center', true);
+    const age = (performance.now() - this.struck) / 500;
+    if (age < 1) {
+      const g = this.g, grad = g.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.35, this.w / 2, this.h / 2, this.h * 0.85);
+      grad.addColorStop(0, 'rgba(190,20,10,0)');
+      grad.addColorStop(1, `rgba(190,20,10,${(world instanceof ArcadeWorld ? 0.28 : 0.55) * (1 - age)})`);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, this.w, this.h);
+    }
+  }
+
+  private arcade(w: ArcadeWorld): void {
+    const g = this.g, mid = this.w / 2;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(mid - 150, 10, 300, 62, 8);
+    g.fill();
+    this.text(w.score.toLocaleString('en'), mid, 40, 28, GOLD, 'center', true);
+    if (w.quick) this.text(`${w.freeForAll ? `place ${w.place}   ·   rivals ${w.enemies}` : `blue ${w.allies}   ·   red ${w.enemies}`}   ·   kills ${w.playerKills}   ·   aircraft ${w.lives}`, mid, 61, 12, '#dfe7ee', 'center');
+    else this.text(`Wave ${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}   ·   enemies ${w.enemies}   ·   aircraft ${w.lives}`, mid, 61, 12, '#dfe7ee', 'center');
+    if (w.combo > 1) {
+      this.text(`×${w.combo}`, mid + 166, 44, 28, GOLD, 'left', true);
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.fillRect(mid + 166, 54, 50, 4);
+      g.fillStyle = GOLD;
+      g.fillRect(mid + 166, 54, 50 * w.comboTime, 4);
+    }
+    const recent = w.popups.filter((p) => w.time - p.at < 1.8);
+    recent.forEach((p, i) => {
+      const t = (w.time - p.at) / 1.8;
+      g.globalAlpha = Math.min(1, (1 - t) * 2.5);
+      this.text(p.text, mid, this.h * 0.4 - (recent.length - 1 - i) * 24 - t * 14, 18, GOLD, 'center', true);
+    });
+    g.globalAlpha = 1;
+    if (w.low) this.text('LOW FLYING', mid, this.h * 0.64, 14, FRIEND, 'center', true);
+    if (w.player?.alive && w.nearEdge(w.player) > 0.15) this.text('EDGE OF THE AREA', mid, this.h * 0.75, 18, FOE, 'center', true);
+    // What has to be protected.
+    w.assets.forEach((a, i) => {
+      const x = mid - 150 + i * 102, k = a.hp / 100, color = k > 0.6 ? '#7ee787' : k > 0.3 ? GOLD : FOE;
+      g.fillStyle = INK;
+      g.fillRect(x, 78, 96, 24);
+      this.text(a.name, x + 48, 90, 11, a.hp > 0 ? '#dfe7ee' : '#8a94a0', 'center');
+      g.fillStyle = 'rgba(255,255,255,0.2)';
+      g.fillRect(x + 6, 94, 84, 4);
+      g.fillStyle = color;
+      g.fillRect(x + 6, 94, 84 * k, 4);
+    });
+    const raid = w.planes.filter((p) => p.alive && w.isBomber(p) && !w.bossOf(p) && !w.pilots.get(p)!.bombed);
+    if (w.divers.length && w.time % 0.5 < 0.32) this.text('DIVE BOMBER GOING DOWN', mid, this.h * 0.26, 20, FOE, 'center', true);
+    if (w.boss?.plane.alive) this.boss(w, w.boss);
+    if (raid.length) {
+      const near = Math.min(...raid.map((p) => Math.min(...w.assets.filter((a) => a.hp > 0).map((a) => Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) / p.speed))));
+      this.text(`${raid.length} bomber${raid.length > 1 ? 's' : ''} · ${Math.max(0, Math.round(near))} s to target`, mid, 122, 14, near < 20 && w.time % 0.6 < 0.3 ? '#fff' : FOE, 'center', true);
+    }
+  }
+
+  /** A boss: what still keeps it in the air, and its gunners. */
+  private boss(w: ArcadeWorld, b: Boss): void {
+    const g = this.g, mid = this.w / 2, n = b.vital.length, wide = Math.min(520, this.w * 0.5), y = 116;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(mid - wide / 2 - 12, y - 4, wide + 24, 44, 8);
+    g.fill();
+    this.text(b.plane.spec.name, mid - wide / 2, y + 12, 13, FOE, 'left', true);
+    this.text(`${b.working} ${b.vital[0].kind === 'cell' ? 'gas cells' : 'engines'}   ·   ${b.gunners} gunners`, mid + wide / 2, y + 12, 12, '#dfe7ee', 'right');
+    b.vital.forEach((p, i) => {
+      const x = mid - wide / 2 + (i * (wide + 5)) / n, bw = (wide + 5) / n - 5;
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillRect(x, y + 20, bw, 12);
+      g.fillStyle = p.hp / p.max < 0.35 && w.time % 0.4 < 0.2 ? GOLD : FOE;
+      g.fillRect(x, y + 20, (bw * p.hp) / p.max, 12);
+    });
+  }
+
+  /** State of each part, missiles and warnings. */
+  private condition(w: ArcadeWorld, me: Plane): void {
+    const d = w.damages.get(me);
+    if (!d) return;
+    const g = this.g, x = 262, y = this.h - 96;
+    // From green through yellow to red, changing from the first hit.
+    const color = (k: number) => (k <= 0 ? '#3a3f45' : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(x - 50, y - 78, 100, 150, 8);
+    g.fill();
+    // The aircraft from above, nose up.
+    const shape = (k: number, pts: [number, number][]) => {
+      g.fillStyle = color(k);
+      g.beginPath();
+      for (const [a, b] of pts) g.lineTo(x + a, y - 14 + b);
+      g.fill();
+    };
+    for (const [k, tip, s] of [[d.wingL, 'tipL', -1], [d.wingR, 'tipR', 1]] as const) {
+      shape(k, [[5 * s, -14], [29.5 * s, -9.1], [29.5 * s, 0.6], [5 * s, 2]]);
+      shape(d.lost.has(tip) ? 0 : k, [[29.5 * s, -9.1], [40 * s, -7], [40 * s, 0], [29.5 * s, 0.6]]);
+    }
+    shape(d.tail, [[-3, 28], [-15, 34], [-15, 39], [0, 37], [15, 39], [15, 34], [3, 28]]);
+    shape(d.tank, [[-4, -9], [4, -9], [4, 5], [-4, 5]]);
+    shape(d.cockpit, [[-4, 6], [4, 6], [3, 27], [-3, 27]]);
+    d.engines.forEach((k, i) => {
+      const ex = d.engines.length > 1 ? -(d.enginesAt[i].y / me.spec.span) * 80 : 0, ey = d.engines.length > 1 ? -14 : -21;
+      shape(k, [[ex - 4, ey - 10], [ex + 4, ey - 10], [ex + 4, ey + 10], [ex - 4, ey + 10]]);
+    });
+    // Bullet holes, where they went in.
+    const { span, length } = me.spec;
+    g.fillStyle = '#10161c';
+    for (const m of d.marks) {
+      g.beginPath();
+      g.arc(x - THREE.MathUtils.clamp(m.y / span, -0.49, 0.49) * 80, y - 14 + THREE.MathUtils.clamp(-3 - (m.x / length) * 66, -30, 37), 1.7, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Missiles.
+    for (let i = 0; i < w.magazine; i++) {
+      const mx = x - 33 + (i * 66) / (w.magazine - 1), have = i < w.missiles, part = i === w.missiles ? w.reloading : 0;
+      g.fillStyle = have ? GOLD : 'rgba(255,255,255,0.18)';
+      g.fillRect(mx - 3, y + 40, 6, 16);
+      if (part) {
+        g.fillStyle = GOLD;
+        g.fillRect(mx - 3, y + 40 + 16 * (1 - part), 6, 16 * part);
+      }
+    }
+    this.text('F · missiles', x, y + 68, 10, '#c9d4df', 'center');
+    if (d.fire && w.time % 0.7 < 0.45) this.text('FIRE · boost to blow it out', this.w / 2, this.h * 0.8 + 28, 20, '#ff9f43', 'center', true);
+    else if (d.dead) this.text('ENGINE DEAD · you are gliding', this.w / 2, this.h * 0.8 + 28, 18, FOE, 'center', true);
+    else if (d.power < 0.35) this.text('ENGINE FAILING', this.w / 2, this.h * 0.8 + 28, 16, FOE, 'center', true);
+  }
+
+  private objective(world: World): void {
+    const { goal, attacker } = world.battle, g = this.g;
+    const mm = Math.floor(world.timeLeft / 60), ss = String(Math.floor(world.timeLeft % 60)).padStart(2, '0');
+    const line = `${goal.what}: ${world.progress} / ${goal.need}`;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(this.w / 2 - 170, 10, 340, 46, 8);
+    g.fill();
+    this.text(line[0].toUpperCase() + line.slice(1), this.w / 2, 29, 14, attacker === world.side ? FRIEND : FOE, 'center', true);
+    const alive = (s: Side) => world.planes.filter((p) => p.side === s && p.alive).length;
+    this.text(`${mm}:${ss}   ·   friends ${alive(world.side)}   ·   enemies ${alive(enemyOf(world.side))}   ·   your kills ${world.playerKills}`, this.w / 2, 47, 12, '#dfe7ee', 'center');
+  }
+
+  private minimap(world: World): void {
+    const g = this.g, r = 92, cx = this.w - r - 18, cy = this.h - r - 18;
+    const me = world.player, at = me?.pos ?? world.goalPoint;
+    const reach = world instanceof ArcadeWorld ? world.rules.radius * 0.95 : 5000; // m from the centre to the edge
+    const k = r / reach;
+    const up = me ? Math.atan2(me.fwd.x, me.fwd.y) : 0; // heading: the map turns with the aircraft
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(40,46,40,0.75)';
+    g.fill();
+    g.clip();
+    g.translate(cx, cy);
+    g.rotate(-up);
+    if (this.map) {
+      const size = MAP_SIZE * k; // centred on the battle, which is the world's origin
+      g.globalAlpha = 0.75;
+      g.drawImage(this.map, -at.x * k - size / 2, at.y * k - size / 2, size, size);
+      g.globalAlpha = 1;
+    }
+    const spot = (p: THREE.Vector3): [number, number] => [(p.x - at.x) * k, -(p.y - at.y) * k];
+    if (world instanceof ArcadeWorld) {
+      const [x, y] = [-at.x * k, at.y * k];
+      g.strokeStyle = FOE;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(x, y, world.rules.radius * k, 0, Math.PI * 2);
+      g.stroke();
+      for (const a of world.assets) {
+        const [ax, ay] = spot(a.pos);
+        g.fillStyle = a.hp > 0 ? '#7ee787' : '#555';
+        g.fillRect(ax - 3, ay - 3, 6, 6);
+      }
+    }
+    for (const t of world.targets) {
+      if (t.hp <= 0) continue;
+      const [x, y] = spot(t.pos);
+      g.fillStyle = t.side === world.side ? FRIEND : FOE;
+      g.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
+    for (const p of world.planes) {
+      if (!p.alive || p === me) continue;
+      let [x, y] = spot(p.pos);
+      const d = Math.hypot(x, y);
+      if (d > r - 5) {
+        if (p.side === world.side) continue;
+        x *= (r - 5) / d;
+        y *= (r - 5) / d;
+      }
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.atan2(p.fwd.x, p.fwd.y));
+      g.fillStyle = p.side === world.side ? FRIEND : FOE;
+      const q = p.spec.guns.length ? 4.5 : 6.5;
+      g.strokeStyle = 'rgba(0,0,0,0.7)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(0, -q);
+      g.lineTo(q * 0.7, q * 0.8);
+      g.lineTo(-q * 0.7, q * 0.8);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+    g.rotate(up);
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(0, -7);
+    g.lineTo(5, 6);
+    g.lineTo(0, 3);
+    g.lineTo(-5, 6);
+    g.fill();
+    g.restore();
+    this.text('N', cx + Math.sin(-up) * (r - 9), cy - Math.cos(-up) * (r - 9) + 4, 11, GOLD, 'center', true);
+    g.strokeStyle = 'rgba(255,255,255,0.35)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  private messages(s: HudState): void {
+    const now = performance.now();
+    this.feed = this.feed.filter((f) => now - f.at < 9000);
+    this.feed.forEach((f, i) => {
+      this.g.globalAlpha = Math.min(1, (9000 - (now - f.at)) / 1500);
+      this.text(f.text, this.w - 18, FpsHistory.height + 38 + i * 19, 13, f.color, 'right');
+    });
+    this.g.globalAlpha = 1;
+    s.fps.draw(this.g, this.w - FpsHistory.width - 14, 10);
+    const banner = s.message ?? (this.banner && now < this.banner.until ? this.banner.text : null);
+    if (banner) banner.split('\n').forEach((l, i) => this.text(l, this.w / 2, this.h * 0.24 + i * 26, i ? 15 : 22, i ? '#fff' : GOLD, 'center', !i));
+  }
+}

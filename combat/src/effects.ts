@@ -1,0 +1,156 @@
+// Smoke, fire, explosions and dust: soft round particles in one draw call.
+import * as THREE from 'three';
+import { ATMOSPHERE_GLSL } from './sky';
+
+const MAX = 6000;
+
+export interface Puff {
+  size: number; // m
+  grow?: number; // m/s
+  life: number; // s
+  color: [number, number, number]; // linear, 0..1: brighter is cut off and turns yellow
+  /** Colour at the end of its life. */
+  to?: [number, number, number];
+  alpha?: number;
+  drag?: number;
+  rise?: number; // m/s²
+}
+
+export class Effects extends THREE.Points {
+  private n = 0;
+  private pos = new Float32Array(MAX * 3);
+  private vel = new Float32Array(MAX * 3);
+  private look = new Float32Array(MAX * 4); // r, g, b, alpha
+  private size = new Float32Array(MAX);
+  private data: { age: number; p: Puff }[] = Array.from({ length: MAX }, () => ({ age: 1, p: { size: 1, life: 1, color: [0, 0, 0] } }));
+
+  constructor(private pixelHeight: () => number) {
+    const g = new THREE.BufferGeometry();
+    super(
+      g,
+      new THREE.ShaderMaterial({
+        uniforms: { uScale: { value: 1 } },
+        vertexShader: /* glsl */ `
+          #include <common>
+          #include <logdepthbuf_pars_vertex>
+          ${ATMOSPHERE_GLSL}
+          attribute vec4 look; attribute float size;
+          uniform float uScale;
+          varying vec4 vLook; varying vec3 vAir, vGlow;
+          void main() {
+            vLook = look;
+            atmAir(cameraPosition, position, vAir, vGlow); // the same all over a puff
+            vec4 mvPosition = viewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            float px = size * uScale / max(-mvPosition.z, 0.1);
+            gl_PointSize = clamp(px, 1.5, 700.0);
+            vLook.a *= min(1.0, px / 1.5);
+            #include <logdepthbuf_vertex>
+          }`,
+        fragmentShader: /* glsl */ `
+          #include <common>
+          #include <logdepthbuf_pars_fragment>
+          varying vec4 vLook; varying vec3 vAir, vGlow;
+          void main() {
+            #include <logdepthbuf_fragment>
+            vec2 q = gl_PointCoord * 2.0 - 1.0;
+            float r = dot(q, q);
+            if (r > 1.0) discard;
+            float a = vLook.a * (1.0 - r) * (1.0 - r * 0.5);
+            vec3 c = vLook.rgb * (1.0 - 0.18 * q.y); // lit from above
+            gl_FragColor = vec4(c * vAir + vGlow, a);
+            #include <colorspace_fragment>
+          }`,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    for (const [name, arr, n] of [['position', this.pos, 3], ['look', this.look, 4], ['size', this.size, 1]] as const) {
+      g.setAttribute(name, new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage));
+    }
+    this.frustumCulled = false;
+    this.renderOrder = 5;
+  }
+
+  puff(at: THREE.Vector3, vel: THREE.Vector3 | null, p: Puff, spread = 0, speed = 0): void {
+    const i = this.n < MAX ? this.n++ : Math.floor(Math.random() * MAX);
+    const r = () => (Math.random() - 0.5) * 2;
+    this.pos.set([at.x + r() * spread, at.y + r() * spread, at.z + r() * spread], i * 3);
+    this.vel.set([(vel?.x ?? 0) + r() * speed, (vel?.y ?? 0) + r() * speed, (vel?.z ?? 0) + r() * speed], i * 3);
+    this.data[i] = { age: 0, p };
+  }
+
+  /** Fireball, smoke and debris; `size` in metres. */
+  explosion(at: THREE.Vector3, size: number, ground: boolean): void {
+    for (let i = 0; i < 14; i++) this.puff(at, null, { size: size * 0.7, grow: size * 1.2, life: 0.35 + Math.random() * 0.35, color: [1, 0.62, 0.2], to: [0.75, 0.13, 0.02], alpha: 0.9, drag: 3 }, size * 0.25, size * 1.2);
+    for (let i = 0; i < 18; i++) this.puff(at, null, { size: size * 0.8, grow: size * 0.45, life: 2.5 + Math.random() * 3.5, color: [0.09, 0.08, 0.07], to: [0.25, 0.24, 0.23], alpha: 0.65, drag: 1.4, rise: 1.5 }, size * 0.3, size * 0.8);
+    if (ground) for (let i = 0; i < 16; i++) this.puff(at, new THREE.Vector3(0, 0, size * 1.6), { size: size * 0.5, grow: size * 0.4, life: 1.5 + Math.random() * 1.8, color: [0.3, 0.24, 0.16], alpha: 0.75, drag: 1.2, rise: -6 }, size * 0.2, size * 0.9);
+  }
+
+  /** Smoke and fire behind a damaged aircraft; `amount` 0..1. Call every step. */
+  trail(at: THREE.Vector3, vel: THREE.Vector3, amount: number, burning: boolean, scale: number, dt: number): void {
+    // Spread over the distance flown since the last step, or fast aircraft leave beads.
+    const back = () => at.clone().addScaledVector(vel, -Math.random() * dt);
+    if (Math.random() < dt * (25 + 35 * amount)) {
+      const g = burning ? 0.035 : 0.3 - 0.2 * amount;
+      this.puff(back(), vel.clone().multiplyScalar(0.12), { size: scale * (0.8 + amount * 0.8), grow: scale * 1.7, life: 1.6 + 2.6 * amount, color: [g, g, g], to: [g + 0.12, g + 0.12, g + 0.12], alpha: 0.2 + 0.32 * amount, drag: 1 }, scale * 0.15, 1);
+    }
+    if (burning && Math.random() < dt * 60) this.puff(back(), vel.clone().multiplyScalar(0.75), { size: scale * 0.9, grow: -scale, life: 0.4, color: [1, 0.5, 0.1], to: [0.8, 0.12, 0.01], alpha: 0.8 }, scale * 0.25, 2);
+  }
+
+  flak(at: THREE.Vector3): void {
+    this.puff(at, null, { size: 5, grow: 30, life: 0.12, color: [1, 0.8, 0.45], alpha: 0.9 });
+    for (let i = 0; i < 6; i++) this.puff(at, null, { size: 7, grow: 2.5, life: 5 + Math.random() * 4, color: [0.1, 0.1, 0.1], to: [0.4, 0.4, 0.42], alpha: 0.55, drag: 2 }, 2.5, 5);
+  }
+
+  dust(at: THREE.Vector3): void {
+    this.puff(at, new THREE.Vector3(0, 0, 4), { size: 1.2, grow: 3, life: 0.9, color: [0.42, 0.34, 0.24], alpha: 0.6, drag: 2 }, 0.3, 1.5);
+  }
+
+  spark(at: THREE.Vector3, vel: THREE.Vector3): void {
+    this.puff(at, vel, { size: 0.9, grow: 2, life: 0.14, color: [6, 4, 1.6], alpha: 1 });
+    this.puff(at, vel.clone().multiplyScalar(0.5), { size: 0.7, grow: 3, life: 0.5, color: [0.25, 0.25, 0.25], alpha: 0.4 }, 0.3, 2);
+  }
+
+  update(dt: number, camera: THREE.PerspectiveCamera): void {
+    const { pos, vel, look, size, data } = this;
+    for (let i = 0; i < this.n; i++) {
+      const d = data[i], p = d.p;
+      d.age += dt;
+      if (d.age >= p.life) {
+        // Swap with the last one.
+        const j = --this.n;
+        if (i !== j) {
+          pos.copyWithin(i * 3, j * 3, j * 3 + 3);
+          vel.copyWithin(i * 3, j * 3, j * 3 + 3);
+          data[i] = data[j];
+          data[j] = d;
+        }
+        i--;
+        continue;
+      }
+      const k = Math.exp(-dt * (p.drag ?? 0.6)), t = d.age / p.life;
+      vel[i * 3] *= k;
+      vel[i * 3 + 1] *= k;
+      vel[i * 3 + 2] = vel[i * 3 + 2] * k + (p.rise ?? 0) * dt;
+      for (let a = 0; a < 3; a++) {
+        pos[i * 3 + a] += vel[i * 3 + a] * dt;
+        look[i * 4 + a] = p.to ? p.color[a] + (p.to[a] - p.color[a]) * t : p.color[a];
+      }
+      look[i * 4 + 3] = (p.alpha ?? 1) * (1 - t) * Math.min(1, 0.4 + d.age * 12);
+      size[i] = Math.max(0.05, p.size + (p.grow ?? 0) * d.age);
+    }
+    (this.material as THREE.ShaderMaterial).uniforms.uScale.value = this.pixelHeight() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    this.geometry.setDrawRange(0, this.n);
+    for (const [name, n] of [['position', 3], ['look', 4], ['size', 1]] as const) {
+      const a = this.geometry.getAttribute(name) as THREE.BufferAttribute;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.n * n);
+      a.needsUpdate = true;
+    }
+  }
+
+  reset(): void {
+    this.n = 0;
+  }
+}

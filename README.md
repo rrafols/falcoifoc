@@ -9,38 +9,44 @@ Catalonia. Each app is a separate npm project with its own README.
 | [`viewer2/`](viewer2/README.md) | 5175 | Copy of the viewer for a single tile (393563, Vilanova i la Geltrú, 16.1 M points). |
 | [`viewer3/`](viewer3/README.md) | 5176 | Copy of the viewer for 64 older ICGC "lidarcat v01" 2 km tiles (2015, no RGB). |
 | [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
+| [`combat/`](combat/README.md) | 5177 | Arcade air combat between two fictional squadrons over 1956–57 aerial photos and the 3D city of Barcelona: missions, endless waves, and quick fights with up to 150 aircraft. |
 
 ## Live demo
 
-The flight sim is published with GitHub Pages from the `docs/` folder:
-**https://rrafols.github.io/cat_flight_sim/** (once Pages is enabled; see below).
-The web build has the 3D cities and the Pedraforca LiDAR elevation model, but no LiDAR point clouds
+The flight sim and the air combat are published with GitHub Pages from the `docs/` folder (once Pages is
+enabled; see below):
+
+- **https://rrafols.github.io/cat_flight_sim/flightsim/**
+- **https://rrafols.github.io/cat_flight_sim/combat/**
+
+The web build of the flight sim has the 3D cities and the Pedraforca LiDAR elevation model, but no LiDAR point clouds
 (too large for GitHub Pages).
 
 ## Quick start
 
 ```sh
-cd flightsim          # or viewer, viewer2, viewer3
+cd flightsim          # or combat, viewer, viewer2, viewer3
 npm install
 npm run dev
 ```
 
-The flight sim works straight after cloning: elevation, imagery and 3D cities stream from public
-servers. Its LiDAR detail regions and the viewers need local data (see below).
+The flight sim and the combat work straight after cloning: elevation, imagery and 3D cities stream from public
+servers. The sim's LiDAR detail regions and the viewers need local data (see below).
 
 Requirements: Node 20+ and a WebGL2 browser. Building data also needs PDAL and GDAL
 (`brew install pdal gdal`).
 
 ### GitHub Pages
 
-`docs/` is a build of `flightsim/`, committed so GitHub Pages can serve it. Rebuild it after
-changing the sim:
+`docs/` has a build of each app in its own folder and a start page (`docs/index.html`, written by hand),
+committed so GitHub Pages can serve them. Rebuild an app after changing it:
 
 ```sh
-cd flightsim && npm run build:pages    # → ../docs
+cd flightsim && npm run build:pages    # → ../docs/flightsim
+cd combat && npm run build:pages       # → ../docs/combat
 ```
 
-The build uses relative paths, copies the 3D city index, and keeps only LiDAR elevation models
+The builds use relative paths. The flight sim's copies the 3D city index, and keeps only LiDAR elevation models
 under 50 MB (point clouds are left out). To publish: repository **Settings → Pages → Build and
 deployment → Deploy from a branch → `main` / `/docs`**.
 
@@ -65,17 +71,19 @@ Coordinates throughout are ETRS89 / UTM zone 31N (EPSG:25831), the CRS of the IC
 ```
 .
 ├── README.md, LICENSE, NOTICE, .gitignore
-├── docs/                 GitHub Pages build of flightsim (npm run build:pages)
+├── docs/                 GitHub Pages: flightsim/ and combat/ (npm run build:pages in each)
 ├── *.laz                 ICGC LiDAR tiles, Pedraforca (ignored)
 ├── vilanova/             ICGC LiDAR tiles, Vilanova i la Geltrú (ignored)
 ├── viewer/  viewer2/  viewer3/
 │   ├── src/              COPC reader, decoder worker, LOD, shaders, UI
 │   ├── scripts/          build-copc.sh (PDAL)
 │   └── public/data/      cloud.copc.laz (ignored)
-└── flightsim/
-    ├── src/              terrain, LiDAR regions, 3D cities, aircraft, routes, minimap
-    ├── scripts/          build-region.sh (LiDAR regions), build-cities.mjs (3D city index)
-    └── public/           regions/ (ignored data + regions.json), cities/ (baked index)
+├── flightsim/
+│   ├── src/              terrain, LiDAR regions, 3D cities, aircraft, routes, minimap
+│   ├── scripts/          build-region.sh (LiDAR regions), build-cities.mjs (3D city index)
+│   └── public/           regions/ (ignored data + regions.json), cities/ (baked index)
+└── combat/               arcade air combat (see its README)
+    └── src/              terrain, aircraft models, flight, computer pilots, battles
 ```
 
 ## Data sources, licences and attribution
@@ -95,9 +103,10 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |
 | Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain |
 | Orthophotos of France | IGN France, [Géoplateforme](https://geoservices.ign.fr/), Licence Ouverte 2.0 | flightsim terrain in France |
-| Elevation outside Catalonia | [Mapterhorn](https://mapterhorn.com/attribution): IGN Spain MDT (CC BY 4.0 scne.es), IGN France RGE ALTI and LiDAR HD (Licence Ouverte 2.0), Copernicus GLO-30 | flightsim terrain |
+| Elevation outside Catalonia, and in the combat sim | [Mapterhorn](https://mapterhorn.com/attribution): IGN Spain MDT (CC BY 4.0 scne.es), IGN France RGE ALTI and LiDAR HD (Licence Ouverte 2.0), Copernicus GLO-30 | flightsim, combat |
+| Aerial photos of 1956–57 and PNOA orthophotos | IGN Spain, CC BY 4.0 scne.es, [WMS](https://www.ign.es/wms/pnoa-historico) and WMTS | combat |
 | Simplified borders | [Natural Earth](https://www.naturalearthdata.com/), public domain | flightsim (`src/terrain/borders.ts`) |
-| Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim terrain (fallback) |
+| Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim and combat terrain (fallback) |
 
 Credit lines, following the format on ICGC's page:
 

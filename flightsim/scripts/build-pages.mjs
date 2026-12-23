@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the flight sim for GitHub Pages into ../docs (served from the main branch's /docs folder).
+// Builds the flight sim for GitHub Pages into ../docs/flightsim (docs/ is served from the main branch's /docs folder).
 //
 // GitHub Pages limits sites to 1 GB and files to 100 MB, so the LiDAR point clouds (GBs) are left
 // out: regions keep only their elevation models, and only those small enough to commit.
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const out = path.resolve(root, '..', 'docs');
+const out = path.resolve(root, '..', 'docs', 'flightsim');
 const MAX_FILE = 50 * 1024 * 1024; // GitHub warns above 50 MB and rejects above 100 MB
 
 await build({
@@ -47,6 +47,4 @@ for (const r of regions) {
 await fs.mkdir(path.join(out, 'regions'), { recursive: true });
 await fs.writeFile(path.join(out, 'regions', 'regions.json'), JSON.stringify(kept, null, 2));
 
-// Serve files as they are (no Jekyll processing).
-await fs.writeFile(path.join(out, '.nojekyll'), '');
 console.log(`GitHub Pages build → ${out}`);
