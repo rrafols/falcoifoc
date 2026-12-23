@@ -1,1 +1,86 @@
-[{"id": "barcelona-1", "name": "Barcelona \u00b7 1", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc1/Scene/root.json", "tileset": "cities/barcelona-1.json", "sphere": [4786969.068345474, 175411.82409586696, 4197702.363317907, 4836.978972299467]}, {"id": "barcelona-2", "name": "Barcelona \u00b7 2", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc2/Scene/root.json", "tileset": "cities/barcelona-2.json", "sphere": [4785801.902581535, 179953.59622742995, 4198660.646110947, 2973.909933001818]}, {"id": "barcelona-3", "name": "Barcelona \u00b7 3", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc3/Scene/root.json", "tileset": "cities/barcelona-3.json", "sphere": [4784757.614554382, 182616.13746344202, 4199518.887000585, 3581.2081001998117]}, {"id": "barcelona-4", "name": "Barcelona \u00b7 4", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc4/Scene/root.json", "tileset": "cities/barcelona-4.json", "sphere": [4789029.709480949, 178335.72169979516, 4194855.497311472, 3986.12739453694]}, {"id": "barcelona-5", "name": "Barcelona \u00b7 5", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc5/Scene/root.json", "tileset": "cities/barcelona-5.json", "sphere": [4788068.795426406, 181641.26221571275, 4195796.700970907, 3992.1501897866456]}, {"id": "barcelona-6", "name": "Barcelona \u00b7 6", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc6/Scene/root.json", "tileset": "cities/barcelona-6.json", "sphere": [4787046.857625885, 184159.26831158914, 4196751.830230624, 3733.1908749572212]}, {"id": "barcelona-7", "name": "Barcelona \u00b7 7", "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc7/Scene/root.json", "tileset": "cities/barcelona-7.json", "sphere": [4791478.339311113, 179976.08574413788, 4191797.233858471, 5812.184447978203]}]
+[
+ {
+  "id": "barcelona-1",
+  "name": "Barcelona · 1",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc1/Scene/root.json",
+  "tileset": "cities/barcelona-1.json",
+  "sphere": [
+   4786969.068345474,
+   175411.82409586696,
+   4197702.363317907,
+   4836.978972299467
+  ]
+ },
+ {
+  "id": "barcelona-2",
+  "name": "Barcelona · 2",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc2/Scene/root.json",
+  "tileset": "cities/barcelona-2.json",
+  "sphere": [
+   4785801.902581535,
+   179953.59622742995,
+   4198660.646110947,
+   2973.909933001818
+  ]
+ },
+ {
+  "id": "barcelona-3",
+  "name": "Barcelona · 3",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc3/Scene/root.json",
+  "tileset": "cities/barcelona-3.json",
+  "sphere": [
+   4784757.614554382,
+   182616.13746344202,
+   4199518.887000585,
+   3581.2081001998117
+  ]
+ },
+ {
+  "id": "barcelona-4",
+  "name": "Barcelona · 4",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc4/Scene/root.json",
+  "tileset": "cities/barcelona-4.json",
+  "sphere": [
+   4789029.709480949,
+   178335.72169979516,
+   4194855.497311472,
+   3986.12739453694
+  ]
+ },
+ {
+  "id": "barcelona-5",
+  "name": "Barcelona · 5",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc5/Scene/root.json",
+  "tileset": "cities/barcelona-5.json",
+  "sphere": [
+   4788068.795426406,
+   181641.26221571275,
+   4195796.700970907,
+   3992.1501897866456
+  ]
+ },
+ {
+  "id": "barcelona-6",
+  "name": "Barcelona · 6",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc6/Scene/root.json",
+  "tileset": "cities/barcelona-6.json",
+  "sphere": [
+   4787046.857625885,
+   184159.26831158914,
+   4196751.830230624,
+   3733.1908749572212
+  ]
+ },
+ {
+  "id": "barcelona-7",
+  "name": "Barcelona · 7",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-28/Bloc7/Scene/root.json",
+  "tileset": "cities/barcelona-7.json",
+  "sphere": [
+   4791478.339311113,
+   179976.08574413788,
+   4191797.233858471,
+   5812.184447978203
+  ]
+ }
+]
