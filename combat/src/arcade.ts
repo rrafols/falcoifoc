@@ -191,6 +191,8 @@ export function waveTypes({ mode, waves = MISSION }: ArcadeRules, n: number): Pl
 
 const SQUADRON = 5; // friends flying with the player
 const FLIGHT = 6; // fighters per group in massive fights
+/** Computer pilots stay in the outer fifth of the area no longer than this (s). */
+const LINGER = 5;
 /** Quick fights: aircraft in the air at once; the rest arrive in flights as others fall, every so many seconds. */
 const AIRBORNE = lite ? 40 : 100, ARRIVALS = 2.5;
 const RELIEF = 18; // s until a lost friend is replaced
@@ -472,26 +474,36 @@ export class ArcadeWorld extends World {
     if (h > 0) dir.z = Math.min(dir.z, 0.8 - 1.05 * h);
     return dir.normalize();
   }
-  /** Quick fights: who is on the way back from the edge, and until when. */
-  private back = new Map<Plane, number>();
+  /** Who is on the way back from the edge. */
+  private back = new Set<Plane>();
+  /** Who is in the outer part of the area, and since when. */
+  private outer = new Map<Plane, number>();
   override keepIn(p: Plane): void {
     this.dodge(p);
     if (this.bossOf(p)) {
+      if (this.nearEdge(p) >= 0.35) this.pilots.get(p)!.comeBack();
       this.confine(p, p.arcade!.aim!);
       return;
     }
     if (this.isBomber(p) || this.pilots.get(p)?.orders.leaving) return;
-    if (this.quick) {
-      // Back to the middle for a while: only turning away from the edge, they would follow it for ever.
-      if (this.nearEdge(p) >= 0.35) this.back.set(p, this.time + 3);
-      if (!((this.back.get(p) ?? 0) > this.time)) return;
-      tmp.set(-p.pos.x, -p.pos.y, (this.rules.level - p.pos.z) * 1.5).normalize();
-      steer(p, this.confine(p, tmp).clone(), 1, 3);
-      p.controls.fire = false;
-      return;
-    }
-    if (this.nearEdge(p) < 0.35) return;
-    steer(p, this.confine(p, tmp.copy(p.fwd)).clone(), 1, 3);
+    // Well back inside before anything else: only turning away from the edge, whoever flees or chases there
+    // would follow it for ever.
+    const { radius, ceiling, level } = this.rules, r = Math.hypot(p.pos.x, p.pos.y) / radius;
+    if (r < 0.8) this.outer.delete(p);
+    else if (!this.outer.has(p)) this.outer.set(p, this.time);
+    // The turn takes seconds: from where they are going to be.
+    const soon = Math.hypot(p.pos.x + p.vel.x * 2.5, p.pos.y + p.vel.y * 2.5) / radius;
+    if (soon > 0.93 || this.nearEdge(p) >= 0.2 || this.time - (this.outer.get(p) ?? this.time) > LINGER) this.back.add(p);
+    else if (r < 0.7 && soon < 0.75 && p.pos.z < ceiling - 220) this.back.delete(p);
+    if (!this.back.has(p)) return;
+    // Towards the player, where the fight is, unless that is by the edge too.
+    const me = this.player;
+    if (me?.alive && !this.quick) tmp.copy(me.pos).setZ(0).clampLength(0, radius * 0.5);
+    else tmp.set(0, 0, 0);
+    // At a gentle slope, or they would crawl uphill; steeper only over the ground ahead.
+    tmp.sub(p.pos).setZ(0).normalize().setZ(Math.max(THREE.MathUtils.clamp((level - p.pos.z) / 700, -0.35, 0.3), this.pilots.get(p)!.slope));
+    tmp.normalize();
+    steer(p, this.confine(p, tmp).clone(), 1, 3);
     p.controls.fire = false;
   }
 
@@ -885,7 +897,7 @@ export class ArcadeWorld extends World {
       this.planes.splice(i, 1);
       this.remove(p.holder);
       this.pilots.delete(p);
-      for (const m of [this.aces, this.lastBounce, this.passed, this.shooters, this.damages, this.aims, this.fuel, this.back, this.lastBump, this.gliding]) m.delete(p);
+      for (const m of [this.aces, this.lastBounce, this.passed, this.shooters, this.damages, this.aims, this.fuel, this.back, this.outer, this.lastBump, this.gliding]) m.delete(p);
       this.bosses.delete(p);
       this.brood.delete(p);
     }
@@ -1576,6 +1588,8 @@ export class ArcadeWorld extends World {
     const d = p.pos.distanceTo(e.pos);
     // No more than a few on the same one, or the larger team would sweep the other away; the rest wait nearby.
     if (this.quick && !this.freeForAll && e !== me && others >= EVEN.teams.gang) return Infinity;
+    // Nobody is chased along the edge, except the player.
+    if (e !== me) others += 4 * this.nearEdge(e);
     // Those who would have to wait for a turn at the player go for someone else.
     // Whoever is in front rather than on the tail: pilots being chased still get to shoot, often at someone
     // who is after a friend.

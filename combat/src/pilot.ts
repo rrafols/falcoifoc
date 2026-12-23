@@ -94,6 +94,15 @@ export class Pilot {
 
   constructor(readonly plane: Plane, readonly orders: Orders) {}
 
+  /** Arcade: least slope (rise over run) that clears the ground ahead. */
+  get slope(): number {
+    return Math.tan(THREE.MathUtils.clamp(this.climb + 0.1, -1, 1.1));
+  }
+  /** Bosses flying away after an attack: far enough, the next one. */
+  comeBack(): void {
+    this.awayUntil = 0;
+  }
+
   update(world: World, dt: number): void {
     const p = this.plane;
     p.controls.fire = false;
