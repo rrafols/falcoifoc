@@ -28,6 +28,7 @@ export function freeAfterUpload<T extends THREE.Texture>(t: T): T {
     const image = t.image as unknown;
     t.onUpdate = null;
     if (image instanceof ImageBitmap) image.close();
+    else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) t.mipmaps = [];
     else if (image instanceof HTMLCanvasElement) image.width = image.height = 0;
     else (image as { data: unknown }).data = null;
   };

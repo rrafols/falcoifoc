@@ -21,9 +21,11 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 | Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
 | Endless · Barcelona, Endless · Pedraforca | `barcelona-endless`, `pedraforca-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
+| Daily challenge | `daily` | Five waves, the last with a super boss. Place, weather, aircraft, enemies and upgrades come from the date (UTC), so they are the same for everyone without a server. The best score of the day is kept |
+
 The menu has two steps: the battle (mode, place, weather, enemy pilots and, in quick fights, teams and bosses) and
-the aircraft, which flies over the chosen place; drag to turn it. There are fourteen: I-15, CR.32, I-16, Bf 109 B and G, Spitfire, Fw 190, Zero, Yak-3, Mustang,
-Lightning, Mosquito, Do 335 and Me 262. Bombers (Ju 52, SM.79, He 111, B-17, Ju 87) and the Me 163 are only enemies.
+the aircraft, which flies over the chosen place; drag to turn it. There are sixteen: I-15, CR.32, I-16, Bf 109 B and G, Spitfire, Fw 190, Zero, Yak-3, Mustang,
+Lightning, Mosquito, Corsair, Do 335, Me 262 and the Horten flying wing. Bombers (Ju 52, SM.79, He 111, B-17, Ju 87) and the Me 163 are only enemies.
 
 You have three aircraft. A battle is lost when they are gone or everything you protect is destroyed. Each
 battle has an edge and a ceiling: a red grid appears in the air and the aircraft turns back by itself.
@@ -35,6 +37,17 @@ instruments shows the state of each part and where the bullets went in. Aircraft
 a hard knock tears off the wing or tail that was hit. What is left breaks up on the ground.
 A wing loses its tip first: the aircraft still flies, but pulls to that side. With all engines dead it glides, and touching
 the ground is a crash. Without a wing it spins, without a tail it tumbles, otherwise it dives.
+
+**Career** (`src/progress.ts`): every game's score adds up. Six aircraft are open from the start and the rest open one by one;
+fourteen medals, six of which bring a paint scheme for your squadron. It is kept in the browser. Whoever had played before
+keeps all the aircraft there were. `?unlock=all` opens everything for that visit.
+
+**Targets on the ground** (`src/ground.ts`): red lorries and anti-aircraft guns in the mountains, gunboats off Barcelona, in some
+waves and, if you ask for them, in quick fights. Extra points, nothing else depends on them. Missiles lock onto them when no
+aircraft is in front; the Corsair's rockets do twice the damage.
+
+**Large quick fights** have up to 100 aircraft in the air; the rest arrive in flights as others fall. The losing team takes a
+bit less damage, so that even fights stay close.
 
 **Upgrades**: after each wave of a mission or endless battle you choose one of three (`src/upgrades.ts`), by
 mouse, keys 1 to 3 or gamepad, while the battle waits. They last until the game ends, also with your next aircraft.
@@ -77,6 +90,7 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 Point the mouse where you want to fly. Left button or Space fires, F or the middle button launches a missile
 at the enemy in the diamond, right button or Z zooms, Shift or W boosts, S brakes, arrows are the stick (for
 loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes view, Esc pauses.
+A gamepad flies and works in every menu: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
 Settings has other keys, inverted aim, volumes, colours for colour blindness, full screen and the language.
 
 ## How it works
@@ -92,6 +106,9 @@ Settings has other keys, inverted aim, volumes, colours for colour blindness, fu
 | `src/pilot.ts` | Computer pilots; `steer()` flies them (the player's mouse flight in arcade is `flyTo()` in `plane.ts`) |
 | `src/world.ts` | The battle: guns, bombs, hits, anti-aircraft fire, result |
 | `src/arcade.ts` | Arcade mode: arenas, area limits, waves, bombers, score, handling of each aircraft |
+| `src/daily.ts`, `src/progress.ts` | The daily challenge; points, medals and what they open |
+| `src/ground.ts` | Targets on the ground and at sea |
+| `src/padmenu.ts` | The menus with a gamepad |
 | `src/upgrades.ts` | The upgrades and what each one changes |
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
 | `src/showcase.ts` | The chosen aircraft on show in the menu |
@@ -104,6 +121,8 @@ Settings has other keys, inverted aim, volumes, colours for colour blindness, fu
 | `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships and the camp to protect |
 | `src/fleet.ts` | Which aircraft models are in memory: those of this wave and the next |
 | `src/planes/paint.ts`, `paint.worker.ts` | Textures of the coded aircraft, painted in a worker; blue and red share all but the colour |
+| `src/planes/compress.ts` | Compresses those textures in the worker (BC7, BC5, BC1): a quarter of the memory or less |
+| `src/planes/far.ts` | Simpler versions of every part for aircraft in the distance |
 | `src/planes/batch.ts` | Draws the same part of all aircraft of a type in one go |
 | `src/planes/skin.ts`, `src/near.ts` | Fast searches: where a bullet meets the skin, and which aircraft it is near |
 | `src/fps.ts` | Frame rate panel with its history |

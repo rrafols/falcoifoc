@@ -61,6 +61,8 @@ export class Plane {
   crashed = false;
   /** Computer pilots who have it as their target. */
   chasers = 0;
+  /** Has bullet holes, which are drawn one by one. */
+  marked = false;
   kills = 0;
   /** Who last damaged it, for crediting a crash. */
   lastHitBy: Plane | null = null;

@@ -288,6 +288,7 @@ export function bulletHole(p: Plane, damage: Damage, at: THREE.Vector3, vel: THR
       hole.add(burnt);
     }
   }
+  p.marked = true;
   hit.object.add(hole);
   damage.holes.push(hole);
   if (damage.holes.length > MAX_HOLES) damage.holes.shift()!.removeFromParent();

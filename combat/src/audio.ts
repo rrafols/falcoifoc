@@ -15,6 +15,7 @@ export class Audio {
   private howl!: { osc: OscillatorNode[]; gain: GainNode };
   private gunTimer = 0;
   private hitAgo = 0;
+  private booms: number[] = [];
   private _volume = 0.6;
   private _musicVolume = 0.5;
 
@@ -155,6 +156,13 @@ export class Audio {
   play(kind: Sound, at: THREE.Vector3, camera: THREE.Camera): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const v = at.clone().sub(camera.position), d = v.length();
+    if (kind === 'boom' || kind === 'flak') {
+      // In huge fights only the closest explosions: dozens at once are just noise, and work.
+      const now = this.ctx.currentTime;
+      this.booms = this.booms.filter((b) => now - b < 0.6);
+      if (d > 3500 || (this.booms.length >= 5 && d > 350) || this.booms.length >= 12) return;
+      this.booms.push(now);
+    }
     const pan = Math.max(-0.8, Math.min(0.8, (v.applyQuaternion(camera.quaternion.clone().invert()).x / Math.max(d, 1)) * 0.9));
     const near = 1 / (1 + d / 160), delay = Math.min(2.5, d / 340);
     if (kind === 'boom') this.burst(900 * near + 120, 0.6, 1.6, 1.5 * near + 0.03, 'lowpass', pan, delay);

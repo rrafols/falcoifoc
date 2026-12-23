@@ -328,7 +328,7 @@ export class Cities extends THREE.Group {
   private cover = new THREE.WebGLRenderTarget(COVER_SIZE, COVER_SIZE, {
     minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false,
   });
-  /** 1 only where every sample of the mask inside the texel is covered. */
+  /** Red: 1 only where every sample of the mask inside the texel is covered. Green: 1 where any is. */
   private coverQuad = new FullScreenQuad(
     new THREE.ShaderMaterial({
       uniforms: { tMask: { value: this.mask.texture } },
@@ -336,10 +336,14 @@ export class Cities extends THREE.Group {
       fragmentShader: `uniform sampler2D tMask;
         void main() {
           ivec2 b = ivec2(gl_FragCoord.xy) * ${MASK_SIZE / COVER_SIZE};
-          float m = 1.0;
+          float m = 1.0, any = 0.0;
           for (int y = 0; y < ${MASK_SIZE / COVER_SIZE}; y++)
-            for (int x = 0; x < ${MASK_SIZE / COVER_SIZE}; x++) m = min(m, texelFetch(tMask, b + ivec2(x, y), 0).r);
-          gl_FragColor = vec4(m);
+            for (int x = 0; x < ${MASK_SIZE / COVER_SIZE}; x++) {
+              float k = texelFetch(tMask, b + ivec2(x, y), 0).r;
+              m = min(m, k);
+              any = max(any, k);
+            }
+          gl_FragColor = vec4(m, any, 0.0, 1.0);
         }`,
       depthTest: false, depthWrite: false,
     }),
@@ -475,6 +479,20 @@ export class Cities extends THREE.Group {
     this.maskDirty = true;
   }
 
+  /** For good: another place takes over. */
+  dispose(): void {
+    for (const c of this.list) this.deactivate(c);
+    this.list = [];
+    for (const target of [this.mask, this.cover, this.roofTarget]) target.dispose();
+    this.coverQuad.material.dispose();
+    this.coverQuad.dispose();
+    this.roofMaterial.dispose();
+    this.maskScene.overrideMaterial?.dispose();
+    this.uniforms.uCityCount.value = 0;
+    this.uniforms.uCityMask.value = null;
+    this.uniforms.uMaskRect.value.z = 0;
+  }
+
   /** Loaded and drawn towns. */
   get active(): City[] {
     return this.list.filter((c) => c.tiles);
@@ -603,6 +621,17 @@ export class Cities extends THREE.Group {
     r.readRenderTargetPixelsAsync(this.cover, 0, 0, COVER_SIZE, COVER_SIZE, this.coverPixels)
       .then(() => (this.coverCentre = centre), () => (this.coverCentre = null))
       .finally(() => (this.coverBusy = false));
+  }
+
+  /** Whether a loaded mesh stands in a world-frame rectangle or right beside it; true if in doubt. */
+  touches(box: THREE.Box3): boolean {
+    const c = this.coverCentre, n = COVER_SIZE, texel = (2 * MASK_HALF) / n;
+    if (!c) return true;
+    const x0 = Math.floor((box.min.x - c.x + MASK_HALF) / texel) - 1, x1 = Math.floor((box.max.x - c.x + MASK_HALF) / texel) + 1;
+    const y0 = Math.floor((box.min.y - c.y + MASK_HALF) / texel) - 1, y1 = Math.floor((box.max.y - c.y + MASK_HALF) / texel) + 1;
+    if (x0 < 0 || y0 < 0 || x1 >= n || y1 >= n) return true;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.coverPixels[(y * n + x) * 4 + 1]) return true;
+    return false;
   }
 
   /** Whether loaded meshes hide the ground everywhere in a world-frame rectangle. */

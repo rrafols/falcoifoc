@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 
 const MAX = 6000;
+/** Beyond this many layers of smoke over the whole view, trails get thinner. */
+const BUDGET = 2.2;
 
 export interface Puff {
   size: number; // m
@@ -20,6 +22,9 @@ export class Effects extends THREE.Points {
   /** Blows the smoke along, m/s. */
   readonly wind = new THREE.Vector3();
   private n = 0;
+  /** How many times over smoke covers the view, and how much of it may be made (it takes the time of the GPU). */
+  private cover = 0;
+  private share = 1;
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
   private look = new Float32Array(MAX * 4); // r, g, b, alpha
@@ -92,6 +97,7 @@ export class Effects extends THREE.Points {
   /** Smoke and fire behind a damaged aircraft; `amount` 0..1. Call every step. */
   trail(at: THREE.Vector3, vel: THREE.Vector3, amount: number, burning: boolean, scale: number, dt: number): void {
     // Spread over the distance flown since the last step, or fast aircraft leave beads.
+    dt *= this.share;
     const back = () => at.clone().addScaledVector(vel, -Math.random() * dt);
     if (Math.random() < dt * (25 + 35 * amount)) {
       const g = burning ? 0.035 : 0.3 - 0.2 * amount;
@@ -116,7 +122,9 @@ export class Effects extends THREE.Points {
 
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     const { pos, vel, look, size, data } = this;
-    const blow = this.wind.toArray();
+    const blow = this.wind.toArray(), eye = camera.position.toArray(), e = camera.matrixWorld.elements;
+    const wide = 1 / (4 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) ** 2 * camera.aspect);
+    let cover = 0;
     for (let i = 0; i < this.n; i++) {
       const d = data[i], p = d.p;
       d.age += dt;
@@ -142,7 +150,11 @@ export class Effects extends THREE.Points {
       }
       look[i * 4 + 3] = (p.alpha ?? 1) * (1 - t) * Math.min(1, 0.4 + d.age * 12);
       size[i] = Math.max(0.05, p.size + (p.grow ?? 0) * d.age);
+      const ahead = (eye[0] - pos[i * 3]) * e[8] + (eye[1] - pos[i * 3 + 1]) * e[9] + (eye[2] - pos[i * 3 + 2]) * e[10];
+      if (ahead > 1) cover += Math.min(0.5, (size[i] / ahead) ** 2 * wide);
     }
+    this.cover += (cover - this.cover) * Math.min(1, dt * 4);
+    this.share = THREE.MathUtils.clamp(BUDGET / Math.max(this.cover, 0.01), 0.25, 1);
     (this.material as THREE.ShaderMaterial).uniforms.uScale.value = this.pixelHeight() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     this.geometry.setDrawRange(0, this.n);
     for (const [name, n] of [['position', 3], ['look', 4], ['size', 1]] as const) {

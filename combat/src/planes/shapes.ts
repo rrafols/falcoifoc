@@ -57,7 +57,7 @@ export interface PlaneShape {
   wings: WingShape[];
   /** None on tailless aircraft. */
   tailplane?: WingShape;
-  fin: { x: number; z: number; height: number; chord: number; tipChord: number; sweep: number; /** Two fins, this far from the centre. */ y?: number; /** Height of the part below. */ below?: number };
+  fin: { x: number; z: number; height: number; chord: number; tipChord: number; sweep: number; /** Two fins, this far from the centre. */ y?: number; /** Height of the part below. */ below?: number; /** Flying wings have none: it is buried in the body. */ hidden?: boolean };
   engines: EngineShape[];
   bodies?: BodyShape[];
   /** Streamlined struts: from, to, thickness; mirrored to both sides. */
@@ -281,6 +281,39 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     struts: [],
     cockpit: { open: false, x: 1.75, z: 0.66, length: 2.2, width: 0.52, height: 0.6 },
   },
+  f4u: {
+    id: 'f4u', side: 'rep', paint: 'blue', boxiness: 2,
+    fuselage: [
+      [-6.5, 0.03, 0.1, 0.08, 0.2], [-5.5, 0.16, 0.26, 0.24, 0.17], [-4.0, 0.33, 0.45, 0.46, 0.1], [-2.4, 0.48, 0.6, 0.6, 0.04],
+      [-0.9, 0.58, 0.64, 0.68, 0], [0.5, 0.63, 0.63, 0.69, 0], [1.7, 0.66, 0.66, 0.68, 0], [2.2, 0.66, 0.66, 0.66, 0],
+    ],
+    // The gull wing: down to the wheels, then up, for the largest propeller of its time.
+    wings: [{ z: -0.28, x: 1.35, chord: 2.75, semispan: 6.25, thickness: 0.14, ailerons: [0.58, 0.94],
+      stations: [[0, 0, 1, 0], [0.1, 0, 1, -0.04], [0.2, 0, 0.99, -0.33], [0.29, 0.01, 0.97, -0.62], [0.36, 0.04, 0.94, -0.6], [0.6, 0.18, 0.8, -0.32], [0.88, 0.42, 0.6, 0.0], [0.95, 0.6, 0.46, 0.08], [0.985, 0.78, 0.3, 0.12], [1, 0.95, 0.14, 0.14]] }],
+    tailplane: { z: 0.42, x: -4.75, chord: 1.35, semispan: 2.5, thickness: 0.08, plain: true, stations: ROUND },
+    fin: { x: -4.0, z: 0.3, height: 1.6, chord: 1.75, tipChord: 0.75, sweep: 0.7 },
+    engines: [{ at: [3.35, 0, 0], prop: 2.0, blades: 4, radius: 0.7, length: 1.2, radial: true }],
+    struts: [],
+    cockpit: { open: false, bubble: true, x: -1.55, z: 0.52, length: 2.0, width: 0.37, height: 0.56 },
+  },
+
+  ho229: {
+    id: 'ho229', side: 'nat', paint: 'red', boxiness: 2,
+    fuselage: [
+      [-3.3, 0.04, 0.04, 0.04, 0.02], [-2.6, 0.5, 0.17, 0.15, 0.02], [-1.6, 1.0, 0.36, 0.3, 0.02], [-0.4, 1.2, 0.5, 0.42, 0.01],
+      [0.8, 1.15, 0.52, 0.45, 0], [1.8, 0.88, 0.42, 0.4, 0], [2.6, 0.5, 0.27, 0.28, -0.02], [3.1, 0.06, 0.07, 0.07, -0.04],
+    ],
+    wings: [{ z: 0, x: 2.2, chord: 4.6, semispan: 8.4, thickness: 0.13, ailerons: [0.48, 0.94],
+      stations: [[0, 0, 1, 0], [0.12, 0.55, 0.86, 0.02], [0.93, 4.35, 0.24, 0.26], [0.98, 4.65, 0.17, 0.28], [1, 4.9, 0.09, 0.285]] }],
+    fin: { x: -1.2, z: -0.06, height: 0.12, chord: 0.4, tipChord: 0.3, sweep: 0.05, hidden: true },
+    engines: [
+      { at: [1.95, 0.68, 0.16], prop: 0, blades: 0, radius: 0.43, length: 3.6, radial: false, jet: true },
+      { at: [1.95, -0.68, 0.16], prop: 0, blades: 0, radius: 0.43, length: 3.6, radial: false, jet: true },
+    ],
+    struts: [], noseWheel: true,
+    cockpit: { open: false, bubble: true, x: 1.35, z: 0.42, length: 1.9, width: 0.35, height: 0.5 },
+  },
+
   me163: {
     id: 'me163', side: 'nat', paint: 'red', boxiness: 2.1,
     fuselage: [

@@ -11,6 +11,17 @@ const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', Arr
 /** What is written on a key. */
 export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 
+/** What a gamepad asks for in the menus: just pressed, or held and repeating (directions). */
+export interface MenuPad {
+  x: number;
+  y: number;
+  ok: boolean;
+  back: boolean;
+  start: boolean;
+  /** Shoulder buttons: -1, 1. */
+  page: number;
+}
+
 export interface PlayerInput {
   /** Direct stick, -1..1 (keys or gamepad); overrides the mouse while in use. */
   pitch: number;
@@ -115,9 +126,10 @@ export class Input {
     this.aimAt(nose.clone().applyAxisAngle(axis.normalize(), angle));
   }
 
-  /** Buttons just pressed on a gamepad, outside the flight: left, right and A. */
-  menuPad(): { move: number; ok: boolean } {
-    const out = { move: 0, ok: false };
+  private tilt = { x: 0, y: 0, again: 0 };
+  /** The gamepad outside the flight. */
+  menuPad(): MenuPad {
+    const out: MenuPad = { x: 0, y: 0, ok: false, back: false, start: false, page: 0 }, side = { x: 0, y: 0 };
     for (const gp of navigator.getGamepads?.() ?? []) {
       if (!gp) continue;
       const now = (i: number) => {
@@ -125,10 +137,24 @@ export class Input {
         this.pad[i] = down;
         return fresh;
       };
-      if (now(14)) out.move--;
-      if (now(15)) out.move++;
-      if (now(0)) out.ok = true;
+      const held = (i: number) => (gp.buttons[i]?.pressed ? 1 : 0), stick = (v = 0) => (Math.abs(v) > 0.55 ? Math.sign(v) : 0);
+      side.x ||= held(15) - held(14) || stick(gp.axes[0]);
+      side.y ||= held(13) - held(12) || stick(gp.axes[1]);
+      out.ok = now(0) || out.ok;
+      out.back = now(1) || out.back;
+      out.start = now(9) || out.start;
+      out.page += (now(5) ? 1 : 0) - (now(4) ? 1 : 0);
+      now(2);
     }
+    // Once, and again and again after a while.
+    const t = this.tilt, time = performance.now(), fresh = side.x !== t.x || side.y !== t.y;
+    if ((side.x || side.y) && (fresh || time > t.again)) {
+      out.x = side.x;
+      out.y = side.y;
+      t.again = time + (fresh ? 380 : 130);
+    }
+    t.x = side.x;
+    t.y = side.y;
     return out;
   }
 

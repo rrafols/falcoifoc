@@ -3,13 +3,22 @@ import * as THREE from 'three';
 import type { Effects } from './effects';
 import type { Plane } from './plane';
 
+/** What a missile can chase: aircraft, and things on the ground. */
+export interface Prey {
+  readonly alive: boolean;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  quat: THREE.Quaternion;
+  spec: { length: number };
+}
+
 interface Missile {
   pos: THREE.Vector3;
   dir: THREE.Vector3;
   speed: number;
   life: number;
   by: Plane;
-  target: Plane | null;
+  target: Prey | null;
   /** A particular part of the target (body frame) and its radius. */
   part: { at: THREE.Vector3; radius: number } | null;
   mesh: THREE.Object3D;
@@ -33,11 +42,11 @@ function model(): THREE.Object3D {
 
 export class Missiles extends THREE.Group {
   readonly list: Missile[] = [];
-  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Plane, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1) {
+  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Prey, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1) {
     super();
   }
 
-  fire(by: Plane, target: Plane | null, part: Missile['part'] = null): void {
+  fire(by: Plane, target: Prey | null, part: Missile['part'] = null): void {
     const mesh = model(), side = this.list.length % 2 ? 1 : -1;
     const pos = by.pos.clone().addScaledVector(by.left, side * by.spec.span * 0.22).addScaledVector(by.up, -0.7).addScaledVector(by.fwd, 1);
     this.list.push({ pos, dir: by.fwd.clone(), speed: by.speed + 40, life: 6, by, target, part, mesh });

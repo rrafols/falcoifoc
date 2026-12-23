@@ -304,7 +304,7 @@ export class World extends THREE.Group {
     for (const t of this.targets) {
       if (t.hp > 0 || t.kind === 'bridge') continue;
       t.burnt += dt;
-      if (t.burnt < 150) this.effects.trail(tmp.copy(t.pos).setZ(t.pos.z + 1.5), new THREE.Vector3(3, 1.5, 9), 1, t.burnt < 60, t.kind === 'parked' ? 4 : 2.8, dt * 0.6);
+      if (t.burnt < 150) this.effects.trail(tmp.copy(t.pos).setZ(t.pos.z + 1.5), new THREE.Vector3(3, 1.5, 9), 1, t.burnt < 60, t.kind === 'parked' || t.kind === 'boat' ? 4 : 2.8, dt * 0.6);
     }
     this.judge();
   }
@@ -485,7 +485,7 @@ export class World extends THREE.Group {
     }
   }
 
-  private damageTarget(t: GroundTarget, damage: number, by: Plane): void {
+  protected damageTarget(t: GroundTarget, damage: number, by: Plane): void {
     if (t.hp <= 0) return;
     t.hp -= damage;
     if (t.hp > 0) return;
@@ -496,6 +496,9 @@ export class World extends THREE.Group {
       this.effects.explosion(tmp.copy(t.pos).setZ(t.pos.z + 1.5).clone(), t.kind === 'parked' ? 11 : 8, true);
       this.events.sound('boom', t.pos);
     }
+    this.targetLost(t, by);
+  }
+  protected targetLost(t: GroundTarget, by: Plane): void {
     this.events.news(`${by === this.player ? 'You' : by.pilot} destroyed a ${t.name}`, t.side);
   }
 

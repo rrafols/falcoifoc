@@ -2,7 +2,7 @@
 // Figures are rounded from published ones, which differ between sources and versions.
 
 export type Side = 'rep' | 'nat';
-export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'me323' | 'zeppelin' | 'titan' | 'hydra';
+export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229';
 
 export interface Gun {
   /** Muzzle in the body frame (m): x forward, y left, z up. */
@@ -190,6 +190,19 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     span: 13.8, length: 13.85, mass: 9600, area: 38.5, power: 2_650_000, vmax: 178, vne: 235, clMax: 1.35, gMax: 7, rollRate: 2.6, hp: 75,
     guns: [{ at: [6.3, 0, 0], rate: 8, damage: 9, speed: 720 }, ...[0.2, -0.2].map((y) => ({ at: [4.0, y, 0.66] as [number, number, number], ...mg151 }))],
     ammo: 350, turrets: [],
+  },
+  f4u: {
+    id: 'f4u', name: 'Vought F4U Corsair', nick: 'Corsair', side: 'rep', about: '',
+    span: 12.5, length: 10.2, mass: 5600, area: 29.2, power: 1_490_000, vmax: 162, vne: 220, clMax: 1.35, gMax: 7.5, rollRate: 3.5, hp: 62,
+    guns: [2.75, 3.0, 3.25, -2.75, -3.0, -3.25].map((y) => ({ at: [0.95, y, -0.62] as [number, number, number], ...m2 })),
+    ammo: 600, turrets: [],
+  },
+  // A flying wing: no fuselage to speak of, and no tail.
+  ho229: {
+    id: 'ho229', name: 'Horten Ho 229', nick: 'Horten', side: 'nat', about: '',
+    span: 16.8, length: 7.5, mass: 7500, area: 52.8, power: 3_100_000, vmax: 188, vne: 255, clMax: 1.35, gMax: 7.5, rollRate: 2.8, hp: 56,
+    guns: [[1.75, 1.35, -0.06], [1.75, -1.35, -0.06]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
+    ammo: 300, turrets: [],
   },
   sm79: {
     id: 'sm79', name: 'Savoia-Marchetti SM.79 Sparviero', nick: 'SM.79', side: 'nat', about: '',

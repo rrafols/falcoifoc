@@ -2,20 +2,28 @@
 // share the panel lines and rivets (normals) and the bare metal (surface).
 import * as THREE from 'three';
 import { forgetUpload, freeAfterUpload, uploadSoon } from '../uploads';
-import { H, Livery, W, type Painted } from './livery';
+import type { Mip } from './compress';
+import { H, Livery, squadron, W, type Packed, type Painted } from './livery';
 import PaintWorker from './paint.worker?worker';
 import type { PlaneShape } from './shapes';
 
+type Sheets = { painted: Painted } | { packed: Packed };
 let worker: Worker | null = null;
 let nextId = 1;
-const pending = new Map<number, (p: Painted | null) => void>();
+const pending = new Map<number, (p: Sheets | null) => void>();
+let pack = false;
+/** Compressed textures, where the graphics card has all three formats (computers do; phones don't). */
+export function useCompression(renderer: THREE.WebGLRenderer): void {
+  pack = ['EXT_texture_compression_bptc', 'EXT_texture_compression_rgtc', 'WEBGL_compressed_texture_s3tc'].every((name) => renderer.extensions.has(name));
+}
 
-async function paint(shape: PlaneShape, relief: boolean): Promise<Painted> {
+async function paint(shape: PlaneShape, relief: boolean): Promise<Sheets> {
   if (!worker) {
     worker = new PaintWorker();
-    worker.onmessage = (ev: MessageEvent<{ id: number; painted?: Painted }>) => {
-      pending.get(ev.data.id)?.(ev.data.painted ?? null);
-      pending.delete(ev.data.id);
+    worker.onmessage = (ev: MessageEvent<{ id: number; painted?: Painted; packed?: Packed }>) => {
+      const { id, painted, packed } = ev.data;
+      pending.get(id)?.(painted ? { painted } : packed ? { packed } : null);
+      pending.delete(id);
     };
     worker.onerror = () => {
       for (const done of pending.values()) done(null);
@@ -23,11 +31,11 @@ async function paint(shape: PlaneShape, relief: boolean): Promise<Painted> {
     };
   }
   const id = nextId++;
-  const painted = await new Promise<Painted | null>((done) => {
+  const sheets = await new Promise<Sheets | null>((done) => {
     pending.set(id, done);
-    worker!.postMessage({ id, shape, relief });
+    worker!.postMessage({ id, shape, relief, pack });
   });
-  return painted ?? new Livery(shape).paint(relief); // no worker: here, then
+  return sheets ?? { painted: new Livery(shape).paint(relief) }; // no worker: here, then
 }
 
 const ready = <T extends THREE.Texture>(t: T): T => {
@@ -37,6 +45,12 @@ const ready = <T extends THREE.Texture>(t: T): T => {
   uploadSoon(t);
   return freeAfterUpload(t);
 };
+function compressed(mips: Mip[], format: THREE.CompressedPixelFormat): THREE.CompressedTexture {
+  const t = new THREE.CompressedTexture(mips, W, H, format, THREE.UnsignedByteType);
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  return t;
+}
 const drop = (t: THREE.Texture) => {
   forgetUpload(t);
   t.dispose();
@@ -54,11 +68,16 @@ export interface PaintTextures extends Relief {
 }
 
 export async function paintTextures(shape: PlaneShape): Promise<PaintTextures> {
-  const key = `${shape.id}/${shape.paint === 'red' ? 'blue' : shape.paint}`;
+  const key = `${shape.id}/${squadron(shape.paint) ? 'blue' : shape.paint}`;
   const known = reliefs.get(key), painting = paint(shape, !known);
   const shared = known ?? {
     users: 0,
-    made: painting.then(({ relief }) => {
+    made: painting.then((sheets) => {
+      if ('packed' in sheets) {
+        const { normals, surface } = sheets.packed.relief!;
+        return { normals: ready(compressed(normals, THREE.RED_GREEN_RGTC2_Format)), surface: ready(compressed(surface, THREE.RGB_S3TC_DXT1_Format)) };
+      }
+      const { relief } = sheets.painted;
       const normals = new THREE.DataTexture(relief!.normals, W, H);
       normals.minFilter = THREE.LinearMipmapLinearFilter;
       normals.magFilter = THREE.LinearFilter;
@@ -68,7 +87,7 @@ export async function paintTextures(shape: PlaneShape): Promise<PaintTextures> {
   };
   shared.users++;
   reliefs.set(key, shared);
-  const map = new THREE.Texture((await painting).colour);
+  const sheets = await painting, map = 'packed' in sheets ? compressed(sheets.packed.colour, THREE.RGBA_BPTC_Format) : new THREE.Texture(sheets.painted.colour);
   map.colorSpace = THREE.SRGBColorSpace;
   const relief = await shared.made;
   return {

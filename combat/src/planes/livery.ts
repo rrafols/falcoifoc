@@ -2,12 +2,24 @@
 //
 // Republican: red bands around the fuselage and wing tips, rudder in the red-yellow-purple flag.
 // Nationalist: black discs, white wing tips with a black saltire, white rudder with a black saltire.
+import { compress, type Mip } from './compress';
 import type { PlaneShape } from './shapes';
 import { SPECS } from './specs';
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
-export type Paint = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'blue' | 'red';
+export type Paint = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'blue' | 'red' | Scheme;
+/** Schemes the player can earn (progress.ts), with the colour of the bands. */
+export const SCHEMES = { silver: '#1f5fae', desert: '#f2f1ea', forest: '#ffd166', night: '#8ecbff', sea: '#f2f1ea', gold: '#14202b' };
+export type Scheme = keyof typeof SCHEMES;
+const BANDS: Partial<Record<Paint, string>> = { blue: '#f2f1ea', red: '#f2f1ea', ...SCHEMES };
+/** CSS background with the colours of a scheme. */
+export const swatch = (p: Paint): string => {
+  const { top, blotches } = COLOURS[p], b = blotches[0] ?? top;
+  return `linear-gradient(115deg, ${top} 38%, ${BANDS[p] ?? top} 38% 54%, ${b} 54%)`;
+};
+/** Paints of the fictional squadrons: all alike but for the colours. */
+export const squadron = (p: Paint): boolean => p in BANDS;
 
 export const W = 2048, H = 3200; // top view | bottom view, then the side view, then plain patches
 const VIEW_H = 2048, SIDE_H = 1024;
@@ -22,11 +34,21 @@ const COLOURS: Record<Paint, { top: string; blotches: string[]; bottom: string; 
   // The fictional squadrons of the arcade mode.
   blue: { top: '#1f5fae', blotches: [], bottom: '#a9c8e6' },
   red: { top: '#b3241d', blotches: [], bottom: '#e0a49c' },
+  silver: { top: '#b4bbc0', blotches: [], bottom: '#c6ccd0' },
+  desert: { top: '#c6a56b', blotches: ['#8a6a3f', '#a98650'], bottom: '#9cc0d6' },
+  forest: { top: '#4d6138', blotches: ['#37482a', '#6b6a3d'], bottom: '#a7b7b0' },
+  night: { top: '#20262e', blotches: ['#2a323c'], bottom: '#171b21' },
+  sea: { top: '#2f5b78', blotches: ['#4d7f98', '#244559'], bottom: '#c3d3da' },
+  gold: { top: '#c79a2e', blotches: [], bottom: '#dcbf73' },
 };
 
 type Sheet = OffscreenCanvasRenderingContext2D;
 
-/** The finished sheets, W × H each. */
+/** The finished sheets, W × H each; or compressed ones, ready for the graphics card. */
+export interface Packed {
+  colour: Mip[];
+  relief?: { normals: Mip[]; surface: Mip[] };
+}
 export interface Painted {
   colour: ImageBitmap;
   /** Panel lines, rivets and ribs as normals (RGBA); roughness (green) and metalness (blue). */
@@ -49,11 +71,27 @@ export class Livery {
     this.length = Math.max(...xs) + 0.1 - this.x0;
     this.half = spec.span / 2 + 0.05;
     this.z0 = -Math.max(...hulls.map((s) => s[3] - s[4]), (shape.fin.below ?? 0) - shape.fin.z) - 0.1;
-    this.height = shape.fin.z + shape.fin.height + 0.2 - this.z0;
+    this.height = Math.max(shape.fin.z + shape.fin.height, ...hulls.map((s) => s[2] + s[4])) + 0.2 - this.z0;
   }
 
   /** Paints the aircraft. `withRelief`: also the sheets that don't depend on the colours. */
   paint(withRelief: boolean): Painted {
+    const { g, relief, surf } = this.draw();
+    return {
+      colour: g.canvas.transferToImageBitmap(),
+      relief: withRelief ? { normals: reliefNormals(relief), surface: surf.canvas.transferToImageBitmap() } : undefined,
+    };
+  }
+  /** The same, compressed. */
+  pack(withRelief: boolean): Packed {
+    const { g, relief, surf } = this.draw(), pixels = (s: Sheet) => new Uint8Array(s.getImageData(0, 0, W, H).data.buffer);
+    return {
+      colour: compress(pixels(g), W, H, 'colour'),
+      relief: withRelief ? { normals: compress(reliefNormals(relief), W, H, 'normals'), surface: compress(pixels(surf), W, H, 'surface') } : undefined,
+    };
+  }
+
+  private draw(): { g: Sheet; relief: Sheet; surf: Sheet } {
     const { shape } = this, spec = SPECS[shape.id];
     const c = new OffscreenCanvas(W, H);
     const g = c.getContext('2d')!;
@@ -77,15 +115,12 @@ export class Livery {
       g.fillStyle = grad;
       g.fillRect(this.x0, this.z0, this.length, -this.z0);
     });
-    if (shape.paint === 'blue' || shape.paint === 'red') this.squadron(g, shape, spec.span);
+    if (squadron(shape.paint)) this.squadron(g, shape, spec.span);
     else if (shape.side === 'rep') this.republican(g, shape, spec.span);
     else this.nationalist(g, shape, spec.span);
     const relief = this.sheet('#808080'), surf = this.sheet('#007a00');
     this.detail(g, relief, surf, shape, rnd);
-    return {
-      colour: c.transferToImageBitmap(),
-      relief: withRelief ? { normals: reliefNormals(relief), surface: surf.canvas.transferToImageBitmap() } : undefined,
-    };
+    return { g, relief, surf };
   }
 
   private sheet(fill: string): Sheet {
@@ -239,9 +274,9 @@ export class Livery {
     }
   }
 
-  /** White bands on the wings, fuselage and rudder. */
+  /** Bands on the wings, fuselage and rudder. */
   private squadron(g: Sheet, s: PlaneShape, span: number): void {
-    g.fillStyle = '#f2f1ea';
+    g.fillStyle = BANDS[s.paint]!;
     for (const v of ['top', 'bottom'] as const) {
       this.view(g, v, () => {
         for (const sgn of [-1, 1]) g.fillRect(this.x0, sgn * span * 0.36 - span * 0.035, this.length, span * 0.07);
@@ -250,6 +285,7 @@ export class Livery {
     }
     this.view(g, 'side', () => {
       g.fillRect(-2.15, -1, 0.45, 2.2);
+      if (s.fin.hidden) return;
       const [x, w, z, h] = rudder(s);
       g.fillRect(x, z, w, h);
     });
@@ -358,9 +394,9 @@ function reliefNormals(g: Sheet): Uint8Array<ArrayBuffer> {
     for (let x = 0; x < W; x++) {
       const i = (row + x) * 4;
       const dx = px[(row + (x ? x - 1 : x)) * 4] - px[(row + (x < W - 1 ? x + 1 : x)) * 4], dy = px[(up + x) * 4] - px[(dn + x) * 4];
-      out[i] = 128 + dx * 0.32;
-      out[i + 1] = 128 + dy * 0.32;
-      out[i + 2] = 235;
+      out[i] = 128 + dx * 0.38;
+      out[i + 1] = 128 + dy * 0.38;
+      out[i + 2] = 255;
       out[i + 3] = 255;
     }
   }

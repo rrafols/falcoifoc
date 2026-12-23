@@ -6,6 +6,7 @@ import { bulletHole, type Damage } from './damage';
 import type { Plane } from './plane';
 import { setReflections } from './planes/coded';
 import { loadModel } from './planes/models';
+import { useCompression } from './planes/paint';
 import type { Paint } from './planes/livery';
 import { skyReflections } from './sky';
 import { SPECS, type PlaneId } from './planes/specs';
@@ -18,6 +19,7 @@ document.getElementById('label')!.innerHTML =
   ['<a href="?">All</a>', ...ids.map((id) => `<a href="?plane=${id}">${SPECS[id].name}</a>`)].join('') + '<a href="./">← Back to the battles</a>';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+if (!params.has('plain')) useCompression(renderer);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -32,7 +34,7 @@ const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 1500);
 camera.up.set(0, 0, 1);
 const view = params.get('view') ?? 'front';
 const from: Record<string, [number, number, number]> = { front: [1.1, 0.85, 0.55], top: [0.01, 0, 1.6], side: [0, 1.6, 0.05], rear: [-1.1, 0.8, 0.5], below: [0.7, 0.5, -1.2] };
-const places: Record<PlaneId, [number, number]> = { i15: [14, 12], i16: [14, 0], cr32: [14, -12], bf109: [4, 9], ju52: [-14, 14], he111: [-14, -15], spitfire: [4, -4], fw190: [4, -18], me262: [4, 22], b17: [-38, 0], ju87: [14, 24], mosquito: [4, -32], me163: [14, -24], p51: [24, -10], p38: [24, 8], bf109g: [24, -22], yak3: [34, 14], zero: [34, 0], do335: [34, -16], sm79: [-14, 45], me323: [-75, 0], zeppelin: [-140, 110], hydra: [-140, 170], titan: [-75, -60] };
+const places: Record<PlaneId, [number, number]> = { i15: [14, 12], i16: [14, 0], cr32: [14, -12], bf109: [4, 9], ju52: [-14, 14], he111: [-14, -15], spitfire: [4, -4], fw190: [4, -18], me262: [4, 22], b17: [-38, 0], ju87: [14, 24], mosquito: [4, -32], me163: [14, -24], p51: [24, -10], p38: [24, 8], bf109g: [24, -22], yak3: [34, 14], zero: [34, 0], do335: [34, -16], sm79: [-14, 45], me323: [-75, 0], zeppelin: [-140, 110], hydra: [-140, 170], titan: [-75, -60], f4u: [24, 26], ho229: [34, 32] };
 const models = await Promise.all(shown.map(async (id) => {
   const m = (await loadModel(id, paint))();
   const holder = new THREE.Group();

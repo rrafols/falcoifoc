@@ -41,9 +41,9 @@ const canvas = new OffscreenCanvas(256, 256);
 const ctx = canvas.getContext('2d')!;
 
 let modern = false;
-/** Today's colour photos instead of the 1956-57 ones. */
-export function useModernPhotos(): void {
-  modern = true;
+/** Today's colour photos, or the 1956-57 ones. */
+export function useModernPhotos(on: boolean): void {
+  modern = on;
 }
 
 export async function loadPhoto(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {

@@ -67,6 +67,8 @@ export const UPGRADES: Upgrade[] = [
 
 /** What the player has chosen in this game. */
 export class Loadout {
+  constructor(private random: () => number = Math.random) {}
+
   readonly levels = new Map<string, number>();
   mods: Mods = { ...NONE };
 
@@ -88,7 +90,7 @@ export class Loadout {
     while (out.length < n && left.length) {
       const fresh = left.filter((u) => !out.some((o) => o.kind === u.kind)), from = fresh.length ? fresh : left;
       const weight = (u: Upgrade) => (u.rare ? 0.4 : 1);
-      let r = Math.random() * from.reduce((s, u) => s + weight(u), 0);
+      let r = this.random() * from.reduce((s, u) => s + weight(u), 0);
       const u = from.find((x) => (r -= weight(x)) <= 0) ?? from[from.length - 1];
       out.push(u);
       left.splice(left.indexOf(u), 1);

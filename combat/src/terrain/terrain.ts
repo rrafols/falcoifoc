@@ -290,7 +290,10 @@ export class Terrain extends THREE.Group {
   concurrency = 20;
   /** Whether something hides the ground everywhere in a box (the 3D city; set by main.ts). */
   isCovered: (box: THREE.Box3) => boolean = () => false;
+  /** Whether some of the 3D city stands inside a box (set by main.ts). */
+  hasCity: (box: THREE.Box3) => boolean = () => true;
   private cityKey = '';
+  private closed = false;
   maxTiles = 1300;
   private roots: Tile[] = [];
   private tiles = new Map<string, Tile>();
@@ -486,7 +489,7 @@ export class Terrain extends THREE.Group {
 
     for (const t of this.rendered) if (t.mesh) t.mesh.visible = false;
     for (const t of render) {
-      t.mesh!.visible = true;
+      t.mesh!.visible = !(t.fade >= 1 && this.isCovered(t.box)); // nobody sees the ground under the city
       const f = THREE.MathUtils.clamp(t.fade, 0, 1);
       t.uniforms!.uMorph.value = t.uniforms!.uParentMap.value ? f * f * (3 - 2 * f) : 1;
     }
@@ -505,7 +508,7 @@ export class Terrain extends THREE.Group {
   private updateVariants(): void {
     const cities = terrainUniforms.uCities.value.slice(0, terrainUniforms.uCityCount.value);
     const key = cities.map((c) => `${c.x | 0},${c.y | 0}`).join(';');
-    if (key === this.cityKey) return;
+    if (key === this.cityKey && this.frame % 40) return; // the city also grows as it loads
     this.cityKey = key;
     for (const t of this.tiles.values()) if (t.mesh) this.setVariant(t);
   }
@@ -518,6 +521,7 @@ export class Terrain extends THREE.Group {
       const dx = Math.max(t.box.min.x - c.x, 0, c.x - t.box.max.x), dy = Math.max(t.box.min.y - c.y, 0, c.y - t.box.max.y);
       city = Math.hypot(dx, dy) < c.z + c.w;
     }
+    city &&= this.hasCity(t.box); // its shader writes depth, which costs a lot
     const defs = (mat.defines ??= {});
     if ('TERRAIN_CITY' in defs === city) return;
     if (city) defs.TERRAIN_CITY = 1;
@@ -547,6 +551,10 @@ export class Terrain extends THREE.Group {
         // The photos end at the parent's zoom: keep showing it.
         t.parent.finest = true;
         t.state = 'idle';
+        return;
+      }
+      if (this.closed) {
+        bitmap?.close();
         return;
       }
       await new Promise<void>((done) => this.arrivals.push({ t, built, bitmap, done }));
@@ -651,6 +659,22 @@ export class Terrain extends THREE.Group {
       const msg: TerrainWorkerMsg = { type: 'build', id, z: t.z, x: t.x, y: t.y, seg, nres, origin: this.origin };
       w.postMessage(msg);
     });
+  }
+
+  /** For good: another place takes over. */
+  dispose(): void {
+    this.closed = true;
+    for (const t of this.inFlight) t.abort?.abort();
+    for (const a of this.arrivals.splice(0)) {
+      a.bitmap?.close();
+      a.done();
+    }
+    for (const w of this.workers) w.terminate();
+    for (const t of [...this.tiles.values()]) if (t.mesh) this.disposeTile(t);
+    this.tiles.clear();
+    this.roots.length = this.rendered.length = 0;
+    this.fallbackTexture.dispose();
+    this.flatNormals.dispose();
   }
 
   private evict(): void {

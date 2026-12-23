@@ -27,7 +27,8 @@ export class Showcase extends THREE.Group {
   private arrive = 0; // 1 = just chosen, flies into place
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(private level: number, private ground: (x: number, y: number) => number | null) {
+  /** `level`: height of the flight, m. */
+  constructor(public level: number, private ground: (x: number, y: number) => number | null) {
     super();
     this.position.z = level;
   }

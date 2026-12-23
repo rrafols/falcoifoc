@@ -20,6 +20,8 @@ export interface GroundTarget {
   /** Height of the object's origin above the ground. */
   lift: number;
   burnt: number; // s since it was destroyed
+  /** Boats move. */
+  vel?: THREE.Vector3;
   /** Bridges: distance along the deck of each gap. */
   gaps: number[];
 }
@@ -43,6 +45,8 @@ function group(parts: { m: THREE.Material; g: THREE.BufferGeometry }[]): THREE.G
   }
   return o;
 }
+
+export const lorry = (): THREE.Group => group(truckParts);
 
 /** Zigzag trench with a parapet. */
 function trench(): THREE.Group {

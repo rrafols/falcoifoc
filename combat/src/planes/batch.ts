@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Plane } from '../plane';
 import { SUN_DIR } from '../sky';
+import { farGeometry, LEVELS } from './far';
 
 /** Layer of the meshes drawn here: raycasts for them must enable it. */
 export const BATCHED = 1;
@@ -38,6 +39,8 @@ export class PlaneBatch extends THREE.Group {
   enabled = true;
   private parts = new Map<string, Part>();
   private batched = new WeakSet<Plane>();
+  /** Those whose own meshes three.js can skip while it draws. */
+  private hidden: THREE.Object3D[] = [];
 
   constructor() {
     super();
@@ -53,6 +56,7 @@ export class PlaneBatch extends THREE.Group {
     this.matrix.makeTranslation(x, y, z);
     this.matrixWorld.copy(this.matrix);
     for (const p of this.parts.values()) p.mesh.count = 0;
+    const zoom = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2)) / 0.6 : 1;
     for (const p of planes) {
       if (p.state === 'gone') continue; // its wreck may still be on show (damage.ts)
       const alone = !this.enabled || (player !== null && this.shades(p, player));
@@ -64,10 +68,17 @@ export class PlaneBatch extends THREE.Group {
       if (alone || !p.holder.visible) continue;
       ball.center.setFromMatrixPosition(p.holder.matrixWorld);
       ball.radius = Math.max(p.spec.span, p.spec.length, (p.spec.hull?.half ?? 0) * 2.2);
+      if (!p.marked) {
+        p.holder.visible = false; // until `restore`
+        this.hidden.push(p.holder);
+      }
       if (!frustum.intersectsSphere(ball)) continue;
+      const far = (ball.center.distanceTo(eye) - ball.radius) * zoom, level = p.spec.hull ? -1 : far > LEVELS[1].from ? 1 : far > LEVELS[0].from ? 0 : -1;
       p.model.root.traverseVisible((o) => {
         if (o.layers.mask !== 1 << BATCHED) return;
-        const m = o as THREE.Mesh, { mesh } = this.partFor(m), i = mesh.count;
+        const m = o as THREE.Mesh, geometry = level < 0 ? m.geometry : farGeometry(m.geometry, level);
+        if (!geometry) return;
+        const { mesh } = this.partFor(m, geometry), i = mesh.count;
         if (i === mesh.instanceMatrix.count) this.grow(mesh);
         const to = mesh.instanceMatrix.array as Float32Array, at = i * 16;
         to.set(m.matrixWorld.elements, at);
@@ -87,6 +98,12 @@ export class PlaneBatch extends THREE.Group {
     }
   }
 
+  /** Call once the scene is drawn. */
+  restore(): void {
+    for (const o of this.hidden) o.visible = true;
+    this.hidden.length = 0;
+  }
+
   /** Aircraft whose shadow could fall near the player, and the player's, are drawn by themselves. */
   private shades(p: Plane, player: Plane): boolean {
     if (p === player) return true;
@@ -94,16 +111,15 @@ export class PlaneBatch extends THREE.Group {
     return off.addScaledVector(SUN_DIR, -off.dot(SUN_DIR)).length() < SHADOWS + p.spec.span;
   }
 
-  private partFor(m: THREE.Mesh): Part {
-    const key = `${m.geometry.id}/${(m.material as THREE.Material).id}`;
+  private partFor(m: THREE.Mesh, geometry: THREE.BufferGeometry): Part {
+    const key = `${geometry.id}/${(m.material as THREE.Material).id}`;
     let part = this.parts.get(key);
     if (part) return part;
-    const mesh = new THREE.InstancedMesh(m.geometry, m.material, 16);
+    const mesh = new THREE.InstancedMesh(geometry, m.material, 16);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = mesh.matrixAutoUpdate = false;
     mesh.count = 0;
     mesh.renderOrder = m.renderOrder;
-    const { geometry } = m;
     // The model has left the memory (fleet.ts).
     const forget = () => {
       geometry.removeEventListener('dispose', forget);

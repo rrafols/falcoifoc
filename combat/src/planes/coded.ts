@@ -345,8 +345,8 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
   }
   const ck = shape.cockpit, finTop = new THREE.Vector3(f.x - f.sweep - 0.05, f.y ?? 0, f.z + f.height - 0.04);
   const mast = new THREE.Vector3(ck.x - ck.length * 0.75, 0, ck.z + ck.height + 0.42);
-  body.add('metal', between(new THREE.Vector3(mast.x + 0.04, 0, ck.z - 0.1), mast, 0.05, 0.6));
-  tail.add('dark', between(mast, finTop, 0.012, 1));
+  if (!f.hidden) body.add('metal', between(new THREE.Vector3(mast.x + 0.04, 0, ck.z - 0.1), mast, 0.05, 0.6));
+  if (!f.hidden) tail.add('dark', between(mast, finTop, 0.012, 1));
   for (const side of [1, -1]) {
     const w = shape.wings[0], tipAt = at(w, side, 0.97);
     tips[side].add('steel', new THREE.SphereGeometry(0.05, 10, 8).scale(1.6, 1, 1).translate(tipAt.le - 0.02, tipAt.s, tipAt.off));

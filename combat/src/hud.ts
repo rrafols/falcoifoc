@@ -42,6 +42,7 @@ export class Hud {
   private struck = 0;
   private hit = 0;
   private map: HTMLImageElement | null = null;
+  private wanted: HTMLImageElement | null = null;
   private w = 0;
   private h = 0;
 
@@ -56,7 +57,9 @@ export class Hud {
     const x = THREE.MathUtils.degToRad(lon) * R, y = R * Math.asinh(Math.tan(THREE.MathUtils.degToRad(lat)));
     const half = MAP_SIZE / 2 / Math.cos(THREE.MathUtils.degToRad(lat));
     const img = new Image();
-    img.onload = () => (this.map = img);
+    this.map = null;
+    img.onload = () => (this.wanted === img ? (this.map = img) : null);
+    this.wanted = img;
     img.src = `${modern ? MODERN_MAP : MAP}&BBOX=${x - half},${y - half},${x + half},${y + half}`;
   }
 
@@ -131,8 +134,9 @@ export class Hud {
     const from = me?.pos ?? s.camera.position, sight = world instanceof ArcadeWorld ? world.sight : Infinity;
     // With many aircraft about, only the closest enemies get a name and an aiming mark.
     const crowd = world instanceof ArcadeWorld ? world.planes.filter((p) => p.alive && p.side !== world.side).sort((a, b) => from.distanceToSquared(a.pos) - from.distanceToSquared(b.pos)).slice(0, 3) : null;
+    const together = this.groups(world, s, from, sight, crowd);
     for (const p of world.planes) {
-      if (p === me || !p.alive) continue;
+      if (p === me || !p.alive || together.has(p)) continue;
       const named = !crowd || crowd.includes(p) || p === s.locked || (world instanceof ArcadeWorld && (p === world.lock || world.isBomber(p)));
       const foe = p.side !== world.side, d = from.distanceTo(p.pos);
       // Bad weather hides them; bombers are reported from the ground.
@@ -199,7 +203,7 @@ export class Hud {
         if (part.kind === 'gunner') g.fill();
         else g.stroke();
       }
-      if (world instanceof ArcadeWorld && p === world.lock && world.missiles > 0) {
+      if (world instanceof ArcadeWorld && p === world.lock && !world.groundLock && world.missiles > 0) {
         // Missile lock: a diamond.
         const boss = world.bossOf(p), at = this.project(world.aimPoint(p), s.camera), q = boss ? 22 : Math.max(16, size * 1.35);
         g.strokeStyle = GOLD;
@@ -252,6 +256,14 @@ export class Hud {
       g.lineTo(at.x + 5, at.y - 14);
       g.fill();
       g.globalAlpha = 1;
+      if (world instanceof ArcadeWorld && q === world.groundLock && world.missiles > 0) {
+        g.strokeStyle = GOLD;
+        g.lineWidth = 2;
+        g.beginPath();
+        for (const [dx, dy] of [[0, -18], [18, 0], [0, 18], [-18, 0]]) g.lineTo(at.x + dx, at.y + dy);
+        g.closePath();
+        g.stroke();
+      }
       if (q.kind === 'bridge') this.text(`${q.name} ${(d / 1000).toFixed(1)} km`, at.x, at.y - 20, 11, g.fillStyle as string, 'center');
     }
     // Where a bomb dropped now would land.
@@ -274,6 +286,41 @@ export class Hud {
         }
       }
     }
+  }
+
+  /** Huge fights: one mark with a number for enemies far away and close together in the view, and none for distant friends. */
+  private groups(world: World, s: HudState, from: THREE.Vector3, sight: number, crowd: Plane[] | null): Set<Plane> {
+    const out = new Set<Plane>();
+    if (!(world instanceof ArcadeWorld) || world.planes.length < 45) return out;
+    const spots: { x: number; y: number; all: Plane[] }[] = [];
+    for (const p of world.planes) {
+      if (!p.alive || p === world.player || p === s.locked || p === world.lock || world.isBomber(p) || crowd?.includes(p)) continue;
+      const d = from.distanceTo(p.pos);
+      if (p.side === world.side) {
+        if (d > 1200) out.add(p);
+        continue;
+      }
+      if (d < 800 || d > sight) continue;
+      const at = this.project(p.pos, s.camera);
+      if (at.behind || at.x < 20 || at.x > this.w - 20 || at.y < 20 || at.y > this.h - 20) continue;
+      const spot = spots.find((q) => Math.abs(q.x - at.x) < 46 && Math.abs(q.y - at.y) < 30);
+      if (spot) spot.all.push(p);
+      else spots.push({ x: at.x, y: at.y, all: [p] });
+    }
+    const g = this.g;
+    for (const { x, y, all } of spots) {
+      if (all.length < 3) continue;
+      for (const p of all) out.add(p);
+      g.strokeStyle = FOE;
+      g.lineWidth = 1.3;
+      g.globalAlpha = 0.95;
+      g.beginPath();
+      g.roundRect(x - 24, y - 15, 48, 30, 8);
+      g.stroke();
+      this.text(String(all.length), x, y - 20, 12, FOE, 'center', true);
+      g.globalAlpha = 1;
+    }
+    return out;
   }
 
   private sights(me: Plane, s: HudState): void {

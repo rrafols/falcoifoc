@@ -18,7 +18,16 @@ export interface Group {
   news?: string;
 }
 
-export type TargetKind = 'truck' | 'parked' | 'bridge' | 'positions';
+export type TargetKind = 'truck' | 'parked' | 'bridge' | 'positions' | 'gun' | 'boat';
+
+/** One wave of the arcade mode. */
+export interface Wave {
+  fighters: [PlaneId, count: number, aces?: boolean][];
+  bombers?: [PlaneId, count: number];
+  boss?: PlaneId;
+  /** Red forces on the ground or at sea (ground.ts). */
+  ground?: number;
+}
 
 export interface TargetGroup {
   kind: TargetKind;
@@ -46,6 +55,9 @@ export interface ArcadeRules {
   bombersAt: number;
   /** Altitude of the fights where the ground isn't higher. */
   level: number;
+  /** Missions: these waves instead of the usual ones, and upgrades that are the same for this seed (daily.ts). */
+  waves?: Wave[];
+  seed?: string;
   /** Show the 3D model of the city. */
   city?: boolean;
 }

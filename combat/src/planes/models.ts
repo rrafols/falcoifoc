@@ -68,6 +68,8 @@ export const MODELS: Record<PlaneId, ModelSource> = {
   zero: coded('zero'),
   do335: coded('do335'),
   sm79: coded('sm79'),
+  f4u: coded('f4u'),
+  ho229: coded('ho229'),
   me323: coded('me323'),
   zeppelin: { load: async (paint) => (await import('./zeppelin')).zeppelin(paint === 'blue' ? '#1f5fae' : '#a5251e') },
   hydra: { load: async () => (await import('./zeppelin')).zeppelin('#3b3034') },

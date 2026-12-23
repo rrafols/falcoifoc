@@ -47,7 +47,7 @@
       .credits { margin: 0; padding: 5px var(--pad); font-size: 11px; color: #c0ccd8; background: rgba(10,16,22,0.72); cursor: default; }
       #step-battle, #step-plane { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); } #step-battle .panel { overflow: auto; padding: 16px var(--pad); box-sizing: border-box; width: min(100%, 860px); scrollbar-color: #4a5c6d transparent; }
       #menu .foot { margin: 0; padding: 12px var(--pad); gap: 14px; } #step-battle .foot { justify-content: space-between; background: linear-gradient(0deg, rgba(10,16,22,0.8), rgba(10,16,22,0.4)); } #menu .go { font-size: 19px; padding: 13px 34px; }
-      #modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } #modes button { padding: 10px 14px; background: rgba(28,40,52,0.88); } #modes b { font-size: 17px; display: block; } #modes small { color: #c0ccd8; } #menu button[aria-pressed=true], #menu button[aria-checked=true] { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166; background-color: #3a3524; }
+      #modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } #modes button { padding: 10px 14px; background: rgba(28,40,52,0.88); } #modes b { font-size: 17px; display: block; } #modes small { color: #c0ccd8; } #menu button[aria-pressed=true], #menu button[aria-checked=true] { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166; background-color: #3a3524; }
       #places { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
       #places button { position: relative; padding: 0; height: 168px; overflow: hidden; border: 2px solid rgba(255,255,255,0.25); border-radius: 9px; background: #22303d center / cover; } #places button::before { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8,13,18,0.85), transparent 55%); }
       #places span { position: absolute; left: 13px; bottom: 9px; right: 13px; font-size: 20px; font-weight: 650; line-height: 1.2; } #places small { display: block; font-size: 12.5px; font-weight: 400; color: #dbe4ec; } #places button:hover { border-color: #fff; } #places .four button, #places button.small-one { height: 128px; }
@@ -61,17 +61,25 @@
       #info { cursor: default; align-self: start; width: 300px; max-height: calc(100% - 32px); overflow: auto; scrollbar-width: thin; scrollbar-color: #4a5c6d transparent; box-sizing: border-box; margin: 16px var(--pad); padding: 16px 18px; background: rgba(12,19,26,0.78); border-radius: 10px; }
       #info h2 { font-size: 25px; line-height: 1.15; } #info p { margin: 6px 0 14px; } #p-stats { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; align-items: center; } #p-stats i { height: 9px; border-radius: 5px; background: rgba(255,255,255,0.16); overflow: hidden; } #p-stats i::before { content: ''; display: block; height: 100%; width: var(--v); background: #ffd166; border-radius: 5px; transition: width 0.35s; } #p-stats b { font-variant-numeric: tabular-nums; }
       #help { padding: 0 var(--pad) 10px; } summary { cursor: pointer; color: #ffd166; font-weight: 600; } #help .keys { margin-top: 4px; line-height: 1.8; }
-      #strip { cursor: default; background: rgba(10,16,22,0.72); padding-top: 12px; } #planes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; padding: 0 var(--pad); }
+      #strip { cursor: default; background: rgba(10,16,22,0.72); padding-top: 12px; } #planes { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; padding: 0 var(--pad); }
       #planes button { padding: 2px 6px 6px; text-align: center; background: rgba(52,72,91,0.7); line-height: 1.25; font-size: 13px; } #planes button:hover { background: #4a6479; } #planes img { display: block; width: 100%; height: clamp(48px, 9vh, 88px); object-fit: contain; }
       #step-plane .foot { justify-content: space-between; } #summary { flex: 1; text-align: center; color: #dbe4ec; }
+      #planes button { position: relative; } #planes .shut img { filter: grayscale(1) brightness(0.55); } #planes i { position: absolute; right: 6px; top: 4px; font-style: normal; font-size: 13px; }
+      #p-need { color: #ffd166; font-weight: 600; } #menu #p-need { display: block; margin: 0 0 12px; } #paint { display: flex; gap: 7px; flex-wrap: wrap; } #paint button { width: 32px; height: 28px; padding: 0; text-align: center; font-size: 12px; } #info h3 { margin-top: 14px; }
+      #b-daily { font-size: 16px; } #medals .sheet { max-width: 860px; background: #121920; } #m-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; } progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: #ffd166; }
+      .medal { display: flex; gap: 12px; padding: 10px 12px; border: 1px solid #3a4a5a; border-radius: 9px; background: #18222c; } .medal i { font-style: normal; font-size: 28px; line-height: 1.2; filter: grayscale(1); opacity: 0.45; } .medal small { display: block; color: #a9bac9; line-height: 1.35; } .medal b { color: #c0ccd8; } .medal em { display: inline-block; width: 22px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+      .medal.got { border-color: #ffd166; background: #2d2a1e; } .medal.got i { filter: none; opacity: 1; } .medal.got b { color: #fff; } #p-gains, #m-news { color: #ffe3a1; margin: 0 0 14px; }
+      #veil { position: fixed; inset: 0; background: #16202a; opacity: 0; pointer-events: none; transition: opacity 0.5s; } #veil.on { opacity: 1; transition: none; }
       @media (min-width: 1250px) { .panel.wide { width: 100% !important; display: grid; grid-template-columns: minmax(0, 804px) minmax(0, 420px); gap: 0 36px; align-content: start; } .wide > * { grid-column: 1; } .wide > .more { grid-column: 2; grid-row: 1 / span 4; } .wide .more h3:first-of-type { margin-top: 0; } .wide #skies { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @media (max-width: 1180px) { .bar .langs span { display: none; } }
       @media (max-width: 760px) { #planes { display: flex; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: #4a5c6d transparent; } #planes button { flex: 0 0 118px; } #info { width: auto; padding: 10px 14px; margin-top: 8px; } #info p { display: none; } #help .keys { max-height: 22vh; overflow: auto; } #p-stats { font-size: 12px; gap: 3px 10px; margin-top: 6px; } .sliders label { grid-template-columns: 1fr 1fr; } .sliders output { grid-column: 1 / -1; } .bar h1 { display: none; } #summary { order: 3; flex-basis: 100%; } #modes button { padding: 8px; } #modes small { display: none; } .langs span { display: none; } }
-      @media (max-height: 620px) and (min-width: 761px) { #planes { grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; } #planes button { font-size: 11px; padding: 2px; } }
+      @media (max-height: 620px) and (min-width: 761px) { #planes { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; } #planes button { font-size: 11px; padding: 2px; } }
       @media (prefers-reduced-motion: reduce) { #p-stats i::before { transition: none; } }
     </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="veil"></div>
     <div id="menu" class="screen" data-step="battle">
       <header class="bar">
         <h1 data-t>Air combat over Catalonia</h1>
@@ -80,6 +88,7 @@
           <button data-go="plane"><b>2</b><span data-t>Aircraft</span></button>
         </nav>
         <div class="langs"></div>
+        <button id="open-medals" data-t>Medals</button>
         <button id="open-settings" data-t>Settings</button>
       </header>
       <main id="step-battle">
@@ -89,6 +98,7 @@
           <div id="b-text">
             <h2 id="b-name"></h2>
             <div id="b-date" class="dim"></div>
+            <p id="b-daily" hidden></p>
             <p id="b-history"></p>
             <p id="b-simple" class="dim small"></p>
             <p id="b-sources" class="small"></p>
@@ -100,6 +110,8 @@
               <label><span data-t>Aircraft in the fight</span><input id="number" type="range" min="10" max="150" step="10" /><output id="number-text"></output></label>
               <label id="teams"><span data-t>Your team’s share</span><input id="share" type="range" min="10" max="90" step="5" /><output id="share-text"></output></label>
             </div>
+            <h3 data-t>Targets on the ground</h3>
+            <div id="grounds" class="row tight"></div>
             <h3 data-t>Super bosses</h3>
             <div id="bosses"></div>
           </div>
@@ -111,8 +123,10 @@
             <div id="skies"></div>
             <p id="sky-text" class="dim"></p>
           </div>
-          <h3 data-t>Enemy pilots</h3>
-          <div id="skills" class="row tight"></div>
+          <div id="enemy">
+            <h3 data-t>Enemy pilots</h3>
+            <div id="skills" class="row tight"></div>
+          </div>
           </div>
         </div>
         <footer class="foot">
@@ -124,7 +138,9 @@
         <div id="info">
           <h2 id="p-name"></h2>
           <p id="p-about"></p>
+          <p id="p-need" hidden></p>
           <div id="p-stats"></div>
+          <div id="paints"><h3 data-t>Paint</h3><div id="paint"></div></div>
         </div>
         <div id="strip">
           <details id="help"><summary data-t>Controls</summary><div id="controls" class="keys"></div></details>
@@ -144,6 +160,7 @@
         <p id="p-text" class="dim"></p>
         <table id="stats"></table>
         <p id="p-upgrades" class="dim small"></p>
+        <p id="p-gains"></p>
         <div class="row"><button id="resume" class="go" data-t>Continue</button><button id="again" data-t>Fly it again</button><button id="p-settings" data-t>Settings</button><button id="quit" data-t>Choose a battle</button></div>
       </div>
     </div>
@@ -152,6 +169,15 @@
       <p data-t>Choose an upgrade</p>
       <div id="cards"></div>
       <p class="dim" data-t>Mouse and click, or keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></p>
+    </div>
+    <div id="medals" class="screen" role="dialog" aria-labelledby="m-title" hidden>
+      <div class="sheet">
+        <h1 id="m-title" data-t>Medals</h1>
+        <p id="m-news"></p>
+        <div id="m-points"></div>
+        <div id="m-list"></div>
+        <div class="foot"><button id="m-close" class="go" data-t>Done</button></div>
+      </div>
     </div>
     <div id="settings" class="screen" role="dialog" aria-labelledby="s-title" hidden>
       <div class="sheet">
