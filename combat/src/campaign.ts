@@ -57,7 +57,7 @@ export class Campaign {
   }
   private save(): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ stock: this.stock, score: this.score, results: this.results }));
+      localStorage.setItem(KEY, JSON.stringify(/* @saved */ { stock: this.stock, score: this.score, results: this.results }));
     } catch {
       /* private window */
     }

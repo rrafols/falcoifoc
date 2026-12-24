@@ -18,6 +18,7 @@ interface Flight {
   day: string | null;
   planes: number;
 }
+/* @saved */
 interface Saved {
   points: number;
   kills: number;

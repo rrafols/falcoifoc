@@ -46,6 +46,11 @@ cd flightsim && npm run build:pages    # → ../docs/flightsim
 cd combat && npm run build:pages       # → ../docs/combat
 ```
 
+Production builds go through `scripts/obfuscate.mjs`: our property names are replaced and texts and shaders
+scrambled (not the libraries, and at no cost per frame). `npm run dev` is not affected. Anything kept in
+localStorage must be marked `/* @saved */` where its keys are written, or players lose it with the next build.
+To read an error report, look the names up in `<app>/node_modules/.obfuscate/names.json` from that build.
+
 The builds use relative paths. The flight sim's copies the 3D city index, and keeps only LiDAR elevation models
 under 50 MB (point clouds are left out). To publish: repository **Settings → Pages → Build and
 deployment → Deploy from a branch → `main` / `/docs`**.
