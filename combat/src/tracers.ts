@@ -1,6 +1,7 @@
 // Bullets: straight flight with drop and drag, drawn as tracers (every third round): a hot core in an amber
 // or red glow that fades as it burns out.
 import * as THREE from 'three';
+import { VEIL_GLSL, veilUniforms } from './clouds';
 import { G, type Plane } from './plane';
 
 export interface Bullet {
@@ -35,14 +36,17 @@ export class Tracers extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shad
 
   constructor() {
     super(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      uniforms: veilUniforms,
       vertexShader: /* glsl */ `
         #include <common>
+        ${VEIL_GLSL}
         #include <logdepthbuf_pars_vertex>
         attribute vec3 aCore, aGlow; attribute vec2 aLook;
         varying vec3 vCore, vGlow; varying vec2 vLook, vAt;
         void main() {
           vCore = aCore; vGlow = aGlow; vLook = aLook; vAt = uv * 2.0 - 1.0;
           gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vLook.x *= cloudVeil(gl_Position, gl_Position.w);
           #include <logdepthbuf_vertex>
         }`,
       fragmentShader: /* glsl */ `

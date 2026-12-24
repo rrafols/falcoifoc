@@ -91,6 +91,13 @@ Add `&wave=10` to the address to start at that wave, for example `?battle=barcel
 airship, with a random upgrade for each wave skipped. `&planes=90` makes massive fights: that many aircraft in each wave, a third of them on your side
 (up to 200). Those games don't count for the best score.
 
+**Clouds** are real volumes, more of them the worse the weather, from halfway between the usual height of the fight and the ceiling. You can fly in
+and hide: enemies hold their fire if a cloud is in between, and you lose sight of them too (bombers are always reported). They throw shade on the
+ground and show in the water. The slowest phones go without.
+
+**The sea** has swell and white crests that grow with the wind, wakes behind the boats, and columns of water where bombs, bullets or aircraft
+fall in. Below 15 m aircraft raise spray.
+
 **Time of day**, also in the menu: day, dusk or night (some missions have their own; the daily challenge is always by day).
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
 Cars drive along the main roads, and off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
@@ -141,6 +148,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
 | `src/showcase.ts` | The chosen aircraft on show in the menu |
 | `src/killcam.ts` | The kill camera |
+| `src/clouds.ts` | Clouds with a volume: the map of where they are, their noise, how they are drawn, and who is hidden by them |
+| `src/sea.ts` | The sea: waves, crests, wakes, rings, splashes and spray |
 | `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
 | `src/traffic.ts` | At night: cars on the main roads, boats and the two lighthouses of Barcelona |

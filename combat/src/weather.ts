@@ -39,6 +39,8 @@ interface Look extends WeatherRules {
   fog: number; // 1/m
   sun: number;
   cover: number;
+  /** Clouds to fly into, 0..1 (clouds.ts). */
+  heaps: number;
   /** Light of the sun and of the sky, relative to a sunny day. */
   light: number;
   ambient: number;
@@ -51,13 +53,13 @@ interface Look extends WeatherRules {
   wind: number; // m/s
 }
 
-const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
+const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, heaps: 0.4, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
 const LOOKS: Record<WeatherId, Look> = {
   sunny: SUNNY,
-  cloudy: { ...SUNNY, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 1.1e-4, sun: 0.35, cover: 0.8, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, sight: 6000, gust: 0.15 },
-  rain: { ...SUNNY, horizon: '#98a3ad', zenith: '#6b757f', cloud: '#79828b', fog: 4.6e-4, sun: 0.05, cover: 1, light: 0.16, ambient: 0.78, wet: 0.8, waves: 1.35, fall: 0.7, wind: 9, sight: 2700, gust: 0.4, seek: 0.8, cool: 1.45 },
-  storm: { ...SUNNY, horizon: '#707b86', zenith: '#3b444d', cloud: '#454d56', fog: 6.2e-4, sun: 0, cover: 1, light: 0.07, ambient: 0.56, wet: 1, waves: 1.7, fall: 1, wind: 16, sight: 2100, gust: 1, seek: 0.65, cool: 1.6, lightning: 1 },
-  snow: { ...SUNNY, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 9e-4, sun: 0.05, cover: 1, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, sight: 1700, gust: 0.35, seek: 0.7, cool: 1.8, ice: 1 },
+  cloudy: { ...SUNNY, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 1.1e-4, sun: 0.35, cover: 0.8, heaps: 0.66, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, sight: 6000, gust: 0.15 },
+  rain: { ...SUNNY, horizon: '#98a3ad', zenith: '#6b757f', cloud: '#79828b', fog: 4.6e-4, sun: 0.05, cover: 1, heaps: 0.84, light: 0.16, ambient: 0.78, wet: 0.8, waves: 1.35, fall: 0.7, wind: 9, sight: 2700, gust: 0.4, seek: 0.8, cool: 1.45 },
+  storm: { ...SUNNY, horizon: '#707b86', zenith: '#3b444d', cloud: '#454d56', fog: 6.2e-4, sun: 0, cover: 1, heaps: 0.92, light: 0.07, ambient: 0.56, wet: 1, waves: 1.7, fall: 1, wind: 16, sight: 2100, gust: 1, seek: 0.65, cool: 1.6, lightning: 1 },
+  snow: { ...SUNNY, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 9e-4, sun: 0.05, cover: 1, heaps: 0.78, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, sight: 1700, gust: 0.35, seek: 0.7, cool: 1.8, ice: 1 },
 };
 const COLOURS = ['horizon', 'zenith', 'cloud', 'glow', 'beam'] as const;
 type Mixed = Omit<Look, (typeof COLOURS)[number]> & Record<(typeof COLOURS)[number], THREE.Color>;

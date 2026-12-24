@@ -1,7 +1,9 @@
-// What moves on the ground at night: cars on the main roads (public/lamps/<place>-roads.bin, from OpenStreetMap by
+// What moves without taking part: at night, cars on the main roads (public/lamps/<place>-roads.bin, from OpenStreetMap by
 // scripts/build-lamps.mjs), boats off the port of Barcelona, and the beams of its two lighthouses.
 import * as THREE from 'three';
+import { VEIL_GLSL, veilUniforms } from './clouds';
 import { lite } from './device';
+import type { Sea } from './sea';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 import { toUTM } from './geo';
 
@@ -46,11 +48,12 @@ class Lamps extends THREE.Points {
   constructor(count: number, size: number, floor: number) {
     const geometry = new THREE.BufferGeometry();
     super(geometry, new THREE.ShaderMaterial({
-      uniforms: { uAtm, uScale: { value: 1 }, uReach: { value: 1e6 } },
+      uniforms: { ...veilUniforms, uAtm, uScale: { value: 1 }, uReach: { value: 1e6 } },
       vertexShader: /* glsl */ `
         #include <common>
         #include <logdepthbuf_pars_vertex>
         ${ATMOSPHERE_GLSL}
+        ${VEIL_GLSL}
         attribute vec2 heading; attribute vec3 paint; uniform float uScale, uReach;
         varying mediump vec3 vColor;
         void main() {
@@ -65,7 +68,7 @@ class Lamps extends THREE.Points {
           gl_Position = projectionMatrix * mvPosition;
           float px = ${size.toFixed(1)} * uScale / max(-mvPosition.z, 0.1);
           gl_PointSize = clamp(px, 2.0, 30.0);
-          vColor = c * air * smoothstep(0.7, 0.4, DAYLIGHT) * max(${floor.toFixed(2)}, pow(min(1.0, px / 2.0), 0.8)) * smoothstep(uReach, uReach * 0.75, far);
+          vColor = c * air * smoothstep(0.7, 0.4, DAYLIGHT) * max(${floor.toFixed(2)}, pow(min(1.0, px / 2.0), 0.8)) * smoothstep(uReach, uReach * 0.75, far) * cloudVeil(gl_Position, far);
           #include <logdepthbuf_vertex>
         }`,
       fragmentShader: /* glsl */ `
@@ -160,7 +163,7 @@ class Coast extends THREE.Group {
   private towers: { at: THREE.Vector3; spec: (typeof LIGHTHOUSES)[number]; beams: THREE.Mesh[] }[];
   private time = 0;
 
-  constructor(origin: [number, number]) {
+  constructor(origin: [number, number], private sea: Sea) {
     super();
     const here = ([lat, lon]: LatLon) => {
       const [e, n] = toUTM(lat, lon);
@@ -198,7 +201,7 @@ class Coast extends THREE.Group {
       this.lamps.at.setXYZ(n, x, y, z);
       this.lamps.paint.setXYZ(n++, r, g, b);
     };
-    for (const b of this.boats) {
+    this.boats.forEach((b, i0) => {
       const long = b.at[b.at.length - 1], gone = (this.time * b.speed + b.phase) % (2 * long), back = gone > long, d = back ? 2 * long - gone : gone;
       let i = 1;
       while (i < b.at.length - 1 && b.at[i] < d) i++;
@@ -212,7 +215,8 @@ class Coast extends THREE.Group {
       on(0.05, -0.11, 0.14, [0.05, 0.8, 0.25]); // starboard
       on(-0.5, 0, 0.12, [0.8, 0.75, 0.65]); // stern
       for (const a of [-0.35, -0.2, -0.05]) on(a, 0, 0.13, s > 30 ? [1, 0.75, 0.42] : [0.25, 0.19, 0.1]); // on deck
-    }
+      this.sea.wake(i0, x, y, fx, fy, s, b.speed);
+    });
     this.towers.forEach(({ at, spec, beams }, tower) => {
       let flash = 0;
       beams.forEach((m, i) => {
@@ -261,7 +265,7 @@ export class Traffic extends THREE.Group {
   private place: string | null = null;
   private coast: Coast | null = null;
 
-  constructor(private pixelHeight: () => number) {
+  constructor(private pixelHeight: () => number, private sea: Sea) {
     super();
     (this.lamps.material as THREE.ShaderMaterial).uniforms.uReach.value = REACH;
     this.add(this.lamps);
@@ -281,7 +285,7 @@ export class Traffic extends THREE.Group {
     this.coast?.dispose();
     this.coast = null;
     if (!place) return;
-    if (place === 'barcelona') this.add((this.coast = new Coast(origin)));
+    if (place === 'barcelona') this.add((this.coast = new Coast(origin, this.sea)));
     void this.load(place, origin).catch((err) => console.warn('traffic unavailable', err));
   }
 
@@ -367,13 +371,15 @@ export class Traffic extends THREE.Group {
     c.aside = road.oneway ? (Math.random() - 0.5) * 2 * k.wide : 2 + Math.random() * k.wide;
   }
 
-  /** Night only. `heightAt` gives the ground. */
+  /** `heightAt` gives the ground. */
   update(dt: number, camera: THREE.PerspectiveCamera, heightAt: (x: number, y: number) => number | null): void {
-    this.visible = uAtm.value[16] < 0.7 && this.place !== null;
+    this.visible = this.place !== null;
     if (!this.visible) return;
-    const scale = this.pixelHeight() / (2 * Math.tan((30 * Math.PI) / 180)), { lamps } = this;
+    const night = uAtm.value[16] < 0.7, scale = this.pixelHeight() / (2 * Math.tan((30 * Math.PI) / 180)), { lamps } = this;
     (lamps.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
-    this.coast?.update(dt, camera, scale);
+    this.coast?.update(dt, camera, scale); // by day, too
+    lamps.visible = night;
+    if (!night) return;
     const eye = camera.position;
     this.survey(eye.x, eye.y);
     const total = Math.round(this.wanted * this.share), at = lamps.at.array as Float32Array, heading = lamps.heading.array as Float32Array, paint = lamps.paint.array as Float32Array;

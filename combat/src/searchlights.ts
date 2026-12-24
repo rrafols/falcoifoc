@@ -1,6 +1,7 @@
 // Searchlights: beams that sweep the night sky until they find a red aircraft, and then hold it. Whoever is
 // in a beam can be seen from any distance (ArcadeWorld.seen).
 import * as THREE from 'three';
+import { VEIL_GLSL, veilUniforms } from './clouds';
 import { lite } from './device';
 import type { Plane } from './plane';
 
@@ -40,23 +41,26 @@ export class Searchlights extends THREE.Group {
   private time = Math.random() * 50;
   private cone = new THREE.CylinderGeometry(REACH * Math.tan(HALF), 0.6, REACH, 28, 24, true).translate(0, REACH / 2, 0);
   private glass = new THREE.ShaderMaterial({
+    uniforms: veilUniforms,
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 vN, vV; varying float vAlong;
+      ${VEIL_GLSL}
+      varying vec3 vN, vV; varying float vAlong, vVeil;
       void main() {
         vAlong = position.y / ${REACH.toFixed(1)};
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vN = normalMatrix * vec3(normalize(position.xz + vec2(1e-5)), 0.0).xzy; vV = -mv.xyz;
         gl_Position = projectionMatrix * mv;
+        vVeil = cloudVeil(gl_Position, -mv.z);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `#include <common>
       #include <logdepthbuf_pars_fragment>
-      varying vec3 vN, vV; varying float vAlong;
+      varying vec3 vN, vV; varying float vAlong, vVeil;
       void main() {
         #include <logdepthbuf_fragment>
         float middle = abs(dot(normalize(vN), normalize(vV)));
-        float a = 0.2 * middle * middle * (1.0 - smoothstep(0.25, 1.0, vAlong)) * smoothstep(20.0, 160.0, length(vV));
+        float a = 0.2 * vVeil * middle * middle * (1.0 - smoothstep(0.25, 1.0, vAlong)) * smoothstep(20.0, 160.0, length(vV));
         gl_FragColor = vec4(0.78, 0.88, 1.0, a);
         #include <colorspace_fragment>
       }`,

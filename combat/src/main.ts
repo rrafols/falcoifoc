@@ -13,6 +13,8 @@ import { DEFAULT_KEYS, Input, keyName, type Action, type Keys, type MenuPad } fr
 import { dailyFor, today } from './daily';
 import { KillCam } from './killcam';
 import { Marks } from './marks';
+import { Clouds } from './clouds';
+import { Sea } from './sea';
 import { AutoQuality, SceneOutput, type Quality } from './output';
 import { Recorder, Replay } from './replay';
 import { savePicture, Studio } from './studio';
@@ -211,8 +213,11 @@ function openBattle(b: Battle): void {
   arcade = !!b.arcade;
   quick = b.arcade?.mode === 'quick';
   input.steepest = arcade ? 1.15 : 1.45;
+  const a = b.arcade;
+  clouds.base = a ? a.level + 0.5 * (a.ceiling - a.level) : 1900;
   if (ground !== groundOf(b)) {
     ground = groundOf(b);
+    sea.reset();
     openGround();
   }
   showcase.level = b.arcade?.level ?? 1200;
@@ -228,7 +233,10 @@ scene.add(effects);
 /** What the battle leaves on the city. */
 const marks = new Marks(effects, () => cities);
 scene.add(marks);
-const traffic = new Traffic(() => output.height);
+const clouds = new Clouds(), sea = new Sea(surfaceAt, effects);
+effects.sea = sea;
+scene.add(clouds, sea);
+const traffic = new Traffic(() => output.height, sea);
 scene.add(traffic);
 const batch = new PlaneBatch();
 scene.add(batch);
@@ -239,6 +247,7 @@ const auto = new AutoQuality(({ scale, detail, extras, smooth }) => {
   output.smooth = smooth;
   share = detail;
   effects.limit = traffic.share = extras;
+  clouds.quality = extras < 0.3 ? 0 : extras; // the slowest phones go without
   setDetail();
 });
 
@@ -378,7 +387,7 @@ async function startBattle(): Promise<void> {
     },
   };
   world = arcade
-    ? new ArcadeWorld(battle, { plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, stock: inCampaign() ? campaign.stock : undefined, weather: weather.now }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
+    ? new ArcadeWorld(battle, { plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, stock: inCampaign() ? campaign.stock : undefined, weather: weather.now, clouds }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
     : new World(battle, settings.side, myPlane(), { enemy: Number(settings.skill), friend: 0.5 }, terrain, origin, models, effects, events);
   if (world instanceof ArcadeWorld) {
     world.wave = Math.min(firstWave, world.waves) - 1;
@@ -1440,7 +1449,12 @@ function tick(now: number): void {
   runUploads(renderer);
   updateSun();
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
-  const { now: sky } = weather, busy = !!running || mode === 'menu';
+  const { now: sky } = weather;
+  clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, sky.heaps, sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
+  sun.intensity *= 1 - 0.6 * clouds.shadeAt(world?.player ? world.player.pos : camera.position) * Math.min(1, sky.sun * 2);
+  sea.update(mode === 'paused' ? 0 : dt * slow, camera.position);
+  if (running) for (const p of world!.planes) if (p.alive && p.pos.z < 15 && p.pos.distanceToSquared(camera.position) < 7e5) sea.skim(p, dt * slow);
+  const busy = !!running || mode === 'menu';
   audio.weather(busy ? sky.fall * (1 - sky.flakes) : 0, busy ? sky.wind / 16 : 0);
   if (running && !killcam.active) radio.update(dt, world instanceof ArcadeWorld ? world : null);
   updateMusic();
@@ -1476,7 +1490,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, recorder, studio, openStudio, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, clouds, sea, recorder, studio, openStudio, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

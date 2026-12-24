@@ -2,6 +2,7 @@
 // (scripts/build-lamps.mjs takes them from OpenStreetMap), the light they throw on the ground and the walls next
 // to them, and windows. The last two are drawn by the shaders of the ground and of the 3D city.
 import * as THREE from 'three';
+import { VEIL_GLSL, veilUniforms } from './clouds';
 import { FLOODLIT } from './floodlit';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 
@@ -38,11 +39,12 @@ export class CityLights extends THREE.Points {
     super(
       new THREE.BufferGeometry(),
       new THREE.ShaderMaterial({
-        uniforms: { uAtm, uScale: { value: 1 } },
+        uniforms: { ...veilUniforms, uAtm, uScale: { value: 1 } },
         vertexShader: /* glsl */ `
           #include <common>
           #include <logdepthbuf_pars_vertex>
           ${ATMOSPHERE_GLSL}
+          ${VEIL_GLSL}
           attribute float kind; attribute float size; uniform float uScale;
           varying mediump vec3 vColor; varying mediump float vSoft;
           void main() {
@@ -58,6 +60,7 @@ export class CityLights extends THREE.Points {
             // Too small to fill its pixels: dimmer, though less than it should be, as the eye sees them.
             vColor = c * air * smoothstep(0.7, 0.4, DAYLIGHT) * pow(min(1.0, px / 2.0), kind > 3.5 ? 0.35 : 0.9);
             if (vSoft > 0.0) vColor *= 0.2 * smoothstep(900.0, 300.0, px); // not from inside it
+            vColor *= cloudVeil(gl_Position, -mvPosition.z);
             #include <logdepthbuf_vertex>
           }`,
         fragmentShader: /* glsl */ `

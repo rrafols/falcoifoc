@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { floodUniforms, LAMP_LIGHT_GLSL, nearLamps } from '../citylights';
 import { lite } from '../device';
 import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo';
+import { SEA_GLSL, seaUniforms } from '../sea';
 import { ATMOSPHERE_GLSL, skyTime } from '../sky';
 import { freeAfterUpload } from '../uploads';
 import { ELEV_MAX_Z, heightsOnParent, tileIndices, tileUVs, vertexCount } from './mesh';
@@ -45,7 +46,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
   Object.assign(shader.uniforms, terrainUniforms, tile);
   shader.uniforms.uTime = skyTime;
   shader.uniforms.uLamps = nearLamps;
-  Object.assign(shader.uniforms, floodUniforms);
+  Object.assign(shader.uniforms, floodUniforms, seaUniforms);
   shader.uniforms.uGridVerts = { value: (seg + 1) * (seg + 1) };
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float parentHeight;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
@@ -85,66 +86,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         return (texture2D(grid, (uv * (n - 1.0) + 0.5) / n).rg * 255.0 - 128.0) / 127.0;
       }
 
-      float hash(vec2 p) {
-        vec3 q = fract(vec3(p.xyx) * 0.1031);
-        q += dot(q, q.yzx + 33.33);
-        return fract((q.x + q.y) * q.z);
-      }
-      /** Gradient of smooth value noise. */
-      vec2 noiseSlope(vec2 p) {
-        vec2 i = floor(p), f = p - i;
-        vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-        float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1));
-        return du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx);
-      }
-      /**
-       * Slope of the waves at p: noise layers running with the wind at the speed of real waves of
-       * their length. Adds the variance of those too small to see to \`rough\`.
-       */
-      vec2 waves(vec2 p, float footprint, inout float rough) {
-        vec2 slope = vec2(0.0);
-        float len = 26.0, dir = 0.5;
-        for (int i = 0; i < 6; i++) {
-          float seen = 1.0 - smoothstep(0.08, 0.35, footprint / len);
-          if (seen > 0.0) {
-            vec2 d = vec2(cos(dir), sin(dir)), s = vec2(-d.y, d.x);
-            // Crests are longer across the wind than along it.
-            vec2 q = vec2(dot(p, d) - sqrt(1.56 * len) * uTime, dot(p, s) * 0.45) / len;
-            vec2 g = noiseSlope(q + float(i) * 17.3) * 0.075 * seen;
-            slope += g.x * d + g.y * 0.45 * s;
-          }
-          rough += 0.0011 * (1.0 - seen * seen);
-          len *= 0.5; dir += i % 2 == 0 ? 0.7 : -1.1;
-        }
-        return slope;
-      }
-
-      vec3 waterColor(vec3 view, float dist) {
-        // Size of a pixel on a level sea. Not from vWorldPos: skirts showing through the hairline gaps
-        // between tiles are vertical, and would come out as specks.
-        float footprint = dist * length(fwidth(view)) / max(view.z, 0.003);
-        float rough = 0.004;
-        vec2 s = waves(vWorldPos.xy, footprint, rough);
-        // Slow, broad patches of wind.
-        float gust = 0.75 + 0.25 * sin(vWorldPos.x / 610.0 + 2.0 * sin(vWorldPos.y / 940.0)) * sin(vWorldPos.y / 730.0 + uTime * 0.02);
-        gust *= uAtm[3].w;
-        s *= gust;
-        rough *= gust * gust;
-        vec3 n = normalize(vec3(-s, 1.0));
-        float nv = max(dot(n, view), 0.02);
-        // Waves tilt towards the viewer at grazing angles, so distant water never becomes a mirror.
-        float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) * mix(1.0, 0.55, smoothstep(0.0, 0.03, rough));
-        vec3 r = reflect(-view, n);
-        r.z = abs(r.z) + sqrt(rough) * 0.6;
-        vec3 c = mix(vec3(0.006, 0.035, 0.062) * DAYLIGHT, atmSky(normalize(r)), F);
-        // Sun: the share of wave facets tilted exactly right (Cox-Munk).
-        vec3 h = normalize(view + SUN_DIR);
-        vec2 t = h.xy / max(h.z, 0.05) + s;
-        float facets = exp(-dot(t, t) / (2.0 * rough)) / (6.2831853 * rough);
-        float FS = 0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0);
-        c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.93, 0.8), DAYLIGHT) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
-        return c;
-      }`,
+      ${SEA_GLSL}`,
     )
     .replace(
       '#include <map_fragment>',
@@ -177,11 +119,15 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
     )
     .replace(
       '#include <opaque_fragment>',
-      `if (cityNight() > 0.0) outgoingLight += cityNight() * (lampLight(vWorldPos) * (0.35 + 1.6 * diffuseColor.rgb) + floodLight(vWorldPos, diffuseColor.rgb));
+      `if (water < 1.0) outgoingLight *= 1.0 - 0.58 * cloudShade(vWorldPos);
+      if (cityNight() > 0.0) outgoingLight += cityNight() * (lampLight(vWorldPos) * (0.35 + 1.6 * diffuseColor.rgb) + floodLight(vWorldPos, diffuseColor.rgb));
       if (water > 0.0) {
         vec3 toEye = cameraPosition - vWorldPos;
         float eyeDist = length(toEye);
-        outgoingLight = mix(outgoingLight, waterColor(toEye / eyeDist, eyeDist), water);
+        // Size of a pixel on a level sea. Not from vWorldPos: skirts showing through the hairline gaps
+        // between tiles are vertical, and would come out as specks.
+        vec3 view = toEye / eyeDist;
+        outgoingLight = mix(outgoingLight, waterColor(vWorldPos.xy, view, eyeDist * length(fwidth(view)) / max(view.z, 0.003)), water);
       }
       #include <opaque_fragment>`,
     )

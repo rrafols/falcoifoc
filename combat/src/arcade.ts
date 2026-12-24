@@ -12,6 +12,7 @@ import { Boss, type Part } from './boss';
 import { Near } from './near';
 import { barsApart } from './segment';
 import { bulletHole, Damage, Debris, type Loose } from './damage';
+import type { Clouds } from './clouds';
 import { lite } from './device';
 import type { Marks } from './marks';
 import type { Bullet } from './tracers';
@@ -415,6 +416,8 @@ export interface ArcadeSettings {
   stock?: number;
   /** Read all the time: it may change during the battle. */
   weather: WeatherRules;
+  /** To hide in. */
+  clouds: Clouds;
 }
 
 const tmp = new THREE.Vector3(), normal = new THREE.Vector3(), lead = new THREE.Vector3(), out = new THREE.Vector3(), place = new THREE.Vector3();
@@ -1765,7 +1768,10 @@ export class ArcadeWorld extends World {
   }
   /** The player knows where it is. Bombers are reported from the ground; at night they have to be close or in a searchlight. */
   seen(p: Plane, d: number): boolean {
-    if (d < this.sight || p.side === BLUE || this.lights?.lit.has(p)) return true;
+    if (p.side === BLUE || this.lights?.lit.has(p)) return true;
+    // Behind or inside a cloud, unless it is very close.
+    const veiled = d > 160 && this.player !== null && this.choice.clouds.between(this.player.pos, p.pos);
+    if (d < this.sight && !veiled) return true;
     return this.isBomber(p) && (!this.dark || d < this.sight * 1.7);
   }
   /** Flying where lightning strikes. */
@@ -2030,6 +2036,8 @@ export class ArcadeWorld extends World {
 
   /** Only a few enemies shoot at the player at a time, more in later waves. */
   override mayFire(p: Plane): boolean {
+    const prey = this.targetOf(p);
+    if (prey && prey.pos.distanceToSquared(p.pos) > 110 ** 2 && this.choice.clouds.between(p.pos, prey.pos)) return false;
     if (p.side !== RED || this.targetOf(p) !== this.player) return true;
     for (const [q, until] of this.shooters) if (until < this.time || !q.alive) this.shooters.delete(q);
     if (!this.shooters.has(p) && this.shooters.size >= this.attackers) return false;

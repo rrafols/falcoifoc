@@ -11,6 +11,7 @@ import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
 import { BURN_GLSL, Burns } from './burns';
 import { packTexture } from './citypack';
+import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { lite } from './device';
 import { forgetUpload, freeAfterUpload, uploadSoon } from './uploads';
 
@@ -183,7 +184,7 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
     shader.uniforms.uSelf = { value: self };
-    Object.assign(shader.uniforms, floodUniforms);
+    Object.assign(shader.uniforms, floodUniforms, cloudUniforms);
     shader.uniforms.uLamps = nearLamps;
     shader.uniforms.uBurns = burns.uniform;
     shader.uniforms.uBurnRow = burns.rowOf(material);
@@ -222,10 +223,12 @@ varying vec3 vCity;
 ${BURN_GLSL}`)
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
 ${CITY_LIGHTS_GLSL}
+${CLOUD_MAP_GLSL}
 vec3 cityFace;`)
       .replace('#include <opaque_fragment>', `{
         vec2 dx = dFdx(vCity.xy), dy = dFdy(vCity.xy);
         float dz = fwidth(vCity.z), night = cityNight();
+        outgoingLight *= 1.0 - 0.58 * cloudShade(vCity);
         if (night > 0.0) outgoingLight += night * cityGlow(vCity, cityFace, diffuseColor.rgb, dx, dy, dz);
       }
       #include <opaque_fragment>`)

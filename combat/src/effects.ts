@@ -1,5 +1,7 @@
 // Smoke, fire, explosions and dust: soft round particles in one draw call.
 import * as THREE from 'three';
+import type { Sea } from './sea';
+import { VEIL_GLSL, veilUniforms } from './clouds';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 
 const MAX = 6000;
@@ -41,6 +43,8 @@ export class Effects extends THREE.Points {
   /** If there is a list, every puff is written down, with the time on `clock`. */
   log: PuffLog[] | null = null;
   clock = 0;
+  /** What falls into the sea throws up water. */
+  sea: Sea | null = null;
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
   private look = new Float32Array(MAX * 4); // r, g, b, alpha
@@ -52,11 +56,12 @@ export class Effects extends THREE.Points {
     super(
       g,
       new THREE.ShaderMaterial({
-        uniforms: { uScale: { value: 1 }, uAtm },
+        uniforms: { ...veilUniforms, uScale: { value: 1 }, uAtm },
         vertexShader: /* glsl */ `
           #include <common>
           #include <logdepthbuf_pars_vertex>
           ${ATMOSPHERE_GLSL}
+          ${VEIL_GLSL}
           attribute vec4 look; attribute float size;
           uniform float uScale;
           // The scene's target holds sRGB (output.ts).
@@ -74,7 +79,7 @@ export class Effects extends THREE.Points {
             gl_Position = projectionMatrix * mvPosition;
             float px = size * uScale / max(-mvPosition.z, 0.1);
             gl_PointSize = clamp(px, 1.5, 700.0);
-            vAlpha = look.a * min(1.0, px / 1.5);
+            vAlpha = look.a * min(1.0, px / 1.5) * cloudVeil(gl_Position, -mvPosition.z);
             if (look.a <= 0.0) gl_Position = vec4(0.0, 0.0, 9.0, 1.0); // left out
             #include <logdepthbuf_vertex>
           }`,
@@ -115,8 +120,14 @@ export class Effects extends THREE.Points {
 
   /** Fireball, smoke and debris; `size` in metres. */
   explosion(at: THREE.Vector3, size: number, ground: boolean): void {
-    for (let i = 0; i < 14; i++) this.puff(at, null, { size: size * 0.7, grow: size * 1.2, life: 0.35 + Math.random() * 0.35, color: [1, 0.62, 0.2], to: [0.75, 0.13, 0.02], alpha: 0.9, drag: 3 }, size * 0.25, size * 1.2);
-    for (let i = 0; i < 18; i++) this.puff(at, null, { size: size * 0.8, grow: size * 0.45, life: 2.5 + Math.random() * 3.5, color: [0.09, 0.08, 0.07], to: [0.25, 0.24, 0.23], alpha: 0.65, drag: 1.4, rise: 1.5 }, size * 0.3, size * 0.8);
+    let fire = 14, smoke = 18;
+    if (at.z < 4 && this.sea?.isSea(at.x, at.y)) {
+      this.sea.splash(at, size);
+      ground = false;
+      fire = smoke = 5;
+    }
+    for (let i = 0; i < fire; i++) this.puff(at, null, { size: size * 0.7, grow: size * 1.2, life: 0.35 + Math.random() * 0.35, color: [1, 0.62, 0.2], to: [0.75, 0.13, 0.02], alpha: 0.9, drag: 3 }, size * 0.25, size * 1.2);
+    for (let i = 0; i < smoke; i++) this.puff(at, null, { size: size * 0.8, grow: size * 0.45, life: 2.5 + Math.random() * 3.5, color: [0.09, 0.08, 0.07], to: [0.25, 0.24, 0.23], alpha: 0.65, drag: 1.4, rise: 1.5 }, size * 0.3, size * 0.8);
     if (ground) for (let i = 0; i < 16; i++) this.puff(at, new THREE.Vector3(0, 0, size * 1.6), { size: size * 0.5, grow: size * 0.4, life: 1.5 + Math.random() * 1.8, color: [0.3, 0.24, 0.16], alpha: 0.75, drag: 1.2, rise: -6 }, size * 0.2, size * 0.9);
   }
 
@@ -138,6 +149,7 @@ export class Effects extends THREE.Points {
   }
 
   dust(at: THREE.Vector3): void {
+    if (at.z < 4 && this.sea?.isSea(at.x, at.y)) return this.sea.drip(at);
     this.puff(at, new THREE.Vector3(0, 0, 4), { size: 1.2, grow: 3, life: 0.9, color: [0.42, 0.34, 0.24], alpha: 0.6, drag: 2 }, 0.3, 1.5);
   }
 
