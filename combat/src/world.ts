@@ -177,6 +177,10 @@ export class World extends THREE.Group {
 
   // ---- What the arcade mode changes ----
 
+  /** A computer pilot flies the player's aircraft too. */
+  protected get flown(): boolean {
+    return false;
+  }
   protected specFor(g: Group): PlaneSpec {
     return SPECS[g.plane];
   }
@@ -290,7 +294,7 @@ export class World extends THREE.Group {
     this.countChasers();
     for (const p of this.planes) {
       if (p.state === 'gone') continue;
-      if (p.alive && p !== this.player) this.pilots.get(p)!.update(this, dt);
+      if (p.alive && (p !== this.player || this.flown)) this.pilots.get(p)!.update(this, dt);
       p.step(dt);
       this.guns(p, dt);
       this.wear(p, dt);
@@ -316,7 +320,7 @@ export class World extends THREE.Group {
     p.holder.visible = false;
   }
 
-  private shoot(p: Plane, at: THREE.Vector3, dir: THREE.Vector3, speed: number, damage: number, spread: number): void {
+  protected shoot(p: Plane, at: THREE.Vector3, dir: THREE.Vector3, speed: number, damage: number, spread: number): void {
     const vel = dir.clone();
     const r = () => (Math.random() + Math.random() - 1) * spread;
     vel.x += r();
@@ -528,7 +532,7 @@ export class World extends THREE.Group {
     p.bombs--;
     this.release(p, size, 0);
   }
-  private release(p: Plane, size: number, scatter: number): void {
+  protected release(p: Plane, size: number, scatter: number): void {
     const mesh = new THREE.Mesh(this.bombGeometry, this.bombMaterial);
     const r = () => (Math.random() + Math.random() - 1) * scatter;
     this.bombs.push({ pos: p.pos.clone().addScaledVector(p.up, -1.2), vel: p.vel.clone().add(new THREE.Vector3(r(), r(), 0)), size, by: p, mesh });

@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), at = args.indexOf('--url'), url = at >= 0 ? args.splice(at, 2)[1] : 'http://localhost:5177', PORT = 9398;
 const out = fileURLToPath(new URL('../public/menu/', import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
+const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229', 'sb2'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
 /** Where the camera is: degrees round the centre, distance and height in metres. */
-const PLACES = { barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520] };
+const PLACES = { barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520], segre: [-120, 2400, 620], senia: [-60, 1900, 620], nit: [-62, 1500, 420] };
 /** Places that only a historical mission has. */
-const HISTORIC = ['penedes', 'ebro', 'vilajuiga'];
+const HISTORIC = ['penedes', 'ebro', 'vilajuiga', 'segre', 'senia', 'nit'];
 const wanted = (names) => names.filter((n) => !args.length || args.includes(n));
 
 mkdirSync(out, { recursive: true });

@@ -24,6 +24,7 @@ import type { ModelFactory } from './planes/model';
 import { SPECS, type PlaneId, type PlaneSpec, type Side } from './planes/specs';
 import type { Terrain } from './terrain/terrain';
 import { Loadout, type Upgrade } from './upgrades';
+import { Searchlights } from './searchlights';
 import type { WeatherRules } from './weather';
 import { World, type WorldEvents } from './world';
 
@@ -33,6 +34,7 @@ const RED: Side = 'nat';
 export const ARCADE_PLANES: PlaneId[] = ['i15', 'cr32', 'i16', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229'];
 export const ARCADE_ABOUT: Partial<Record<PlaneId, string>> = {
   i15: 'Biplane. Tightest turns, slowest.',
+  sb2: 'Bomber. The pilot flies: you are the gunner, and look after its tail.',
   cr32: 'Biplane. Turns well, two heavy guns.',
   i16: 'Quick roll, very fast-firing guns.',
   bf109: 'Fast and steady.',
@@ -50,7 +52,7 @@ export const ARCADE_ABOUT: Partial<Record<PlaneId, string>> = {
   ho229: 'Flying wing with two jets. Almost as fast as the Me 262, and turns better.',
 };
 
-const BARCELONA: ArcadeRules = { mode: 'mission', radius: 3600, ceiling: 1500, assets: 'ships', at: [900, -900], from: [-75, 10], bombersAt: 620, level: 450, city: true };
+const BARCELONA: ArcadeRules = { lights: [[-1900, -500], [-1200, 600], [-500, 1200], [300, 1700], [900, 2400], [-900, 1900]], mode: 'mission', radius: 3600, ceiling: 1500, assets: 'ships', at: [900, -900], from: [-75, 10], bombersAt: 620, level: 450, city: true };
 const PEDRAFORCA: ArcadeRules = { mode: 'mission', radius: 2900, ceiling: 3300, assets: 'camp', at: [1100, -1500], from: [-140, -30], bombersAt: 2250, level: 2250 };
 const MONTSERRAT: ArcadeRules = {
   mode: 'mission', radius: 3200, ceiling: 2300, assets: 'airfield', at: [-1160, -2010], sites: [[-1520, -1750, 0.6], [-1160, -2060, -0.5], [-800, -2180, 0.2]], from: [-165, -75], bombersAt: 1150, level: 1300,
@@ -145,20 +147,38 @@ export const HISTORIC: Battle[] = [
     },
   },
   {
-    ...common, id: 'hist-penedes', name: 'Penedès, November 1938', date: '5 November 1938 · 5 waves', centre: [41.322, 1.665],
-    history: 'Four Republican airfields around Vilafranca, Els Monjos, Santa Oliva, Sabanell and Pacs, were so close together that they were known as the Vesper de la Gloriosa, the wasps’ nest of the Republican air force. Their fighters defended the coast and flew to the Ebro. On 5 November 1938, with the battle of the Ebro nearly lost, a large raid came for the nest itself.',
-    simplified: 'One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft came in each wave is invented.',
-    sources: [['femturisme: El Vesper de la Gloriosa', 'https://femturisme.cat/ca/rutes/el-vesper-de-la-gloriosa'], ['Diari de Tarragona: Santa Oliva', 'https://www.diaridetarragona.com/costa/160110/82-anos-del-ataque-al-campo-de-aviacion-de-santa-oliva-20201105-0021-fidt202011050021.html']],
-    orders: { rep: 'Defend the wasps’ nest.', nat: '' },
-    flak: [{ side: BLUE, at: [-0.7, 0.5] }],
+    ...common, id: 'hist-segre', name: 'Balaguer, May 1938', date: '22–29 May 1938 · 4 waves', centre: [41.7687, 0.7858],
+    history: 'In April 1938 Franco’s troops crossed the Segre and held on to a bridgehead at Balaguer, on the way to Barcelona. On 22 May the Republican army attacked to throw them back, with tanks and some eighty aircraft. It failed after a week, but the road that fed the bridgehead was worth fighting for.',
+    simplified: 'You carry four small bombs, and new ones are ready every few seconds. We found no record of this attack on a column: the offensive is real, the lorries are invented. The road is the one seen in the photos of 1956.',
+    sources: [['Wikipedia: Balaguer Offensive', 'https://en.wikipedia.org/wiki/Balaguer_Offensive']],
+    orders: { rep: 'Destroy the lorries before they reach Balaguer.', nat: '' },
+    flak: [{ side: RED, at: [1.3, 1.6] }],
     arcade: {
-      mode: 'mission', radius: 3300, ceiling: 2000, assets: 'airfield', at: [-1030, 180], sites: [[-1100, 480, 0.5], [-950, 180, 0.3], [-1050, -130, -0.3]], parked: [-800, 60, 1.4], from: [170, 235], bombersAt: 720, level: 780, planes: REPUBLIC, gunsOnly: true, old: true,
+      mode: 'mission', radius: 3300, ceiling: 1900, assets: 'none', at: [300, 100], from: [150, 220], bombersAt: 650, level: 620, planes: REPUBLIC, gunsOnly: true, old: true, bombs: 4, leak: 12,
+      road: [[-1640, -1990], [-1270, -1340], [-838, -845], [-282, -474], [274, 20], [460, 175], [830, 453], [1140, 670], [1290, 978], [1450, 1500], [1480, 2000]],
       waves: [
-        { fighters: [['cr32', 7]] },
-        { fighters: [['cr32', 4], ['bf109', 3]], bombers: ['sm79', 4] },
-        { fighters: [['bf109', 7], ['bf109', 1, true]] },
-        { fighters: [['cr32', 6], ['bf109', 3]], bombers: ['he111', 5] },
-        { fighters: [['bf109', 7], ['bf109', 2, true]], bombers: ['sm79', 6] },
+        { fighters: [['cr32', 4]], column: 6 },
+        { fighters: [['cr32', 6]], column: 8, ground: 3 },
+        { fighters: [['cr32', 4], ['bf109', 4]], column: 9 },
+        { fighters: [['bf109', 7], ['bf109', 1, true]], column: 12, ground: 3 },
+      ],
+    },
+  },
+  {
+    ...common, id: 'hist-senia', name: 'La Sénia, summer 1938', date: 'Summer of 1938 · 5 waves', centre: [40.6255, 0.3083],
+    history: 'Franco’s troops took the airfield of La Sénia in April 1938 and it became a main base of the Condor Legion, with its Bf 109s, He 111s and the first Stukas. The Republic’s fast bombers were the Tupolev SB-2s, known as Katiuskas. By 1938 the Bf 109s could catch them, and they needed an escort.',
+    simplified: 'We found no record of a raid like this one, only that a Katiuska was shot down over La Sénia. The field is in its real place, still to be seen in the photos of 1956; the buildings are not.',
+    sources: [['Diari de Tarragona: el Túpolev SB-2 a la Sénia', 'https://www.diaridetarragona.com/ebre/57401/el-tupolev-sb-2-cobra-forma-a-la-senia-20181206-0010-drdt201812060010.html'], ['Wikipedia: Tupolev SB', 'https://en.wikipedia.org/wiki/Tupolev_SB']],
+    orders: { rep: 'Help the Katiuskas destroy the airfield: escort them, or be a gunner in one.', nat: '' },
+    flak: [{ side: RED, at: [0.6, 0.6] }, { side: RED, at: [-0.5, -0.4] }],
+    arcade: {
+      mode: 'mission', radius: 3300, ceiling: 2100, assets: 'airfield', at: [0, 0], sites: [[-280, -150, 0.8], [100, 300, 0.8], [200, -300, 0.8]], from: [15, 75], bombersAt: 860, level: 880, planes: [...REPUBLIC, 'sb2'], gunsOnly: true, old: true, strike: 4,
+      waves: [
+        { fighters: [['cr32', 5]] },
+        { fighters: [['bf109', 6]] },
+        { fighters: [['bf109', 5], ['cr32', 4]] },
+        { fighters: [['bf109', 8], ['bf109', 1, true]] },
+        { fighters: [['bf109', 9], ['bf109', 2, true]] },
       ],
     },
   },
@@ -181,6 +201,41 @@ export const HISTORIC: Battle[] = [
     },
   },
   {
+    ...common, id: 'hist-penedes', name: 'Penedès, November 1938', date: '5 November 1938 · 5 waves', centre: [41.322, 1.665],
+    history: 'Four Republican airfields around Vilafranca, Els Monjos, Santa Oliva, Sabanell and Pacs, were so close together that they were known as the Vesper de la Gloriosa, the wasps’ nest of the Republican air force. Their fighters defended the coast and flew to the Ebro. On 5 November 1938, with the battle of the Ebro nearly lost, a large raid came for the nest itself.',
+    simplified: 'One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft came in each wave is invented.',
+    sources: [['femturisme: El Vesper de la Gloriosa', 'https://femturisme.cat/ca/rutes/el-vesper-de-la-gloriosa'], ['Diari de Tarragona: Santa Oliva', 'https://www.diaridetarragona.com/costa/160110/82-anos-del-ataque-al-campo-de-aviacion-de-santa-oliva-20201105-0021-fidt202011050021.html']],
+    orders: { rep: 'Defend the wasps’ nest.', nat: '' },
+    flak: [{ side: BLUE, at: [-0.7, 0.5] }],
+    arcade: {
+      mode: 'mission', radius: 3300, ceiling: 2000, assets: 'airfield', at: [-1030, 180], sites: [[-1100, 480, 0.5], [-950, 180, 0.3], [-1050, -130, -0.3]], parked: [-800, 60, 1.4], from: [170, 235], bombersAt: 720, level: 780, planes: REPUBLIC, gunsOnly: true, old: true,
+      waves: [
+        { fighters: [['cr32', 7]] },
+        { fighters: [['cr32', 4], ['bf109', 3]], bombers: ['sm79', 4] },
+        { fighters: [['bf109', 7], ['bf109', 1, true]] },
+        { fighters: [['cr32', 6], ['bf109', 3]], bombers: ['he111', 5] },
+        { fighters: [['bf109', 7], ['bf109', 2, true]], bombers: ['sm79', 6] },
+      ],
+    },
+  },
+  {
+    ...common, id: 'hist-nit', name: 'Barcelona by night, winter 1938', date: 'December 1938 · 4 waves', centre: [41.376, 2.194],
+    history: 'Many raids on Barcelona came at night, when there was little to stop them: the city went dark, searchlights looked for the bombers and a few I-15s went up to find them. From November 1938 the night fighters were led by José Falcó, after Walter Katz, their leader until then, was shot down.',
+    simplified: 'Not a recorded night. The night fighters flew alone or in pairs, and here you have three friends; the bombers had no escort. As in March, you defend ships, and the city is today’s, with its lights on; then it was blacked out.',
+    sources: [['Wikipedia: José Falcó Sanmartín', 'https://en.wikipedia.org/wiki/Jos%C3%A9_Falc%C3%B3_Sanmart%C3%ADn'], ['Wikipedia: Bombing of Barcelona', 'https://en.wikipedia.org/wiki/Bombing_of_Barcelona']],
+    orders: { rep: 'Follow the searchlights and stop the bombers.', nat: '' },
+    flak: [{ side: BLUE, at: [-1.4, 0.2] }, { side: BLUE, at: [-0.6, 1.1] }, { side: BLUE, at: [0.5, 1.6] }],
+    arcade: {
+      ...BARCELONA, planes: ['i15'], gunsOnly: true, friends: 3, time: 'night',
+      waves: [
+        { fighters: [['cr32', 2]], bombers: ['sm81', 3] },
+        { fighters: [['cr32', 3]], bombers: ['sm81', 4] },
+        { fighters: [['cr32', 4]], bombers: ['sm79', 4] },
+        { fighters: [['cr32', 4], ['cr32', 1, true]], bombers: ['sm81', 6] },
+      ],
+    },
+  },
+  {
     ...common, id: 'hist-vilajuiga', name: 'Vilajuïga, February 1939', date: '6 February 1939 · 4 waves', centre: [42.333, 3.078],
     history: 'Barcelona has fallen and the last Republican aircraft in Catalonia, some thirty of them, are at Vilajuïga, ready to leave for France. At dawn on 6 February 1939 Bf 109s surprise them on the ground. Only four get into the air. One of the pilots, José Falcó, is credited with two of the attackers. It was one of the last air combats of the war in Catalonia.',
     simplified: 'You take off with three friends, as few as there were. The bombers of the third wave are invented, and the airfield’s exact place is approximate.',
@@ -188,7 +243,7 @@ export const HISTORIC: Battle[] = [
     orders: { rep: 'Four against the Condor Legion: hold the airfield.', nat: '' },
     flak: [],
     arcade: {
-      mode: 'mission', radius: 3300, ceiling: 1900, assets: 'airfield', at: [-740, -870], sites: [[-600, -620, 0.4], [-930, -900, 0.2], [-600, -1090, -0.2]], parked: [-560, -900, 1.5], from: [215, 285], bombersAt: 560, level: 640, planes: REPUBLIC, gunsOnly: true, friends: 3, old: true,
+      mode: 'mission', radius: 3300, ceiling: 1900, assets: 'airfield', at: [-740, -870], sites: [[-600, -620, 0.4], [-930, -900, 0.2], [-600, -1090, -0.2]], parked: [-560, -900, 1.5], from: [215, 285], bombersAt: 560, level: 640, planes: REPUBLIC, gunsOnly: true, friends: 3, old: true, time: 'dawn',
       waves: [
         { fighters: [['bf109', 4]] },
         { fighters: [['bf109', 5], ['bf109', 1, true]] },
@@ -198,6 +253,9 @@ export const HISTORIC: Battle[] = [
     },
   },
 ];
+
+/** The same missions one after another, with the losses of each carried over to the next (campaign.ts). */
+export const CAMPAIGN: Battle[] = HISTORIC.map((b) => ({ ...b, id: b.id.replace('hist-', 'camp-') }));
 
 /** Quick fights: only the place is fixed; the menu asks for the rest. */
 const quickAt = (id: string, name: string, centre: [number, number], area: Pick<ArcadeRules, 'radius' | 'ceiling' | 'level' | 'city'>): Battle => ({
@@ -273,6 +331,11 @@ const FLIGHT = 6; // fighters per group in massive fights
 const LINGER = 5;
 /** Quick fights: aircraft in the air at once; the rest arrive in flights as others fall, every so many seconds. */
 const AIRBORNE = lite ? 40 : 100, ARRIVALS = 2.5;
+/** The dorsal gun of the SB-2, when the player fires it. */
+const TURRET = { rate: 20, damage: 2.1, speed: 850 };
+const miss = new THREE.Vector3();
+const NOT_GUNNER = ['speed', 'turn', 'boost', 'daring', 'proof'];
+const LORRY = 19; // m/s
 const RELIEF = 18; // s until a lost friend is replaced
 const BREAK = 5; // s between waves
 const CHOICES = 3; // upgrades to choose from
@@ -332,7 +395,7 @@ export function handling(id: PlaneId): { kmh: number; speed: number; turn: numbe
   };
 }
 
-type Cast = 'player' | 'wingman' | 'grunt' | 'ace' | 'bomber' | 'boss';
+type Cast = 'player' | 'striker' | 'wingman' | 'grunt' | 'ace' | 'bomber' | 'boss';
 
 export interface ArcadeSettings {
   plane: PlaneId;
@@ -348,6 +411,8 @@ export interface ArcadeSettings {
   bosses?: PlaneId[];
   /** Quick fights: targets on the ground or at sea. */
   ground?: number;
+  /** Campaign: aircraft the squadron has left, those in the air included. Whatever is lost is lost. */
+  stock?: number;
   /** Read all the time: it may change during the battle. */
   weather: WeatherRules;
 }
@@ -428,6 +493,17 @@ export class ArcadeWorld extends World {
   private relief = 0;
   private fuel = new Map<Plane, number>();
   private cast: Cast = 'player';
+  /** The player is the gunner of a bomber, and its pilot flies. */
+  readonly gunner: boolean;
+  private trigger = false;
+  private turretTimer = 0;
+  private turretAim = new THREE.Vector3(-1, 0, 0);
+  /** Campaign: see ArcadeSettings. */
+  stock: number | null;
+  /** Lorries on the road: how far along it each one is (m), and how many have got through. */
+  private convoy = new Map<GroundTarget, number>();
+  leaked = 0;
+  private lights: Searchlights | null = null;
 
   constructor(
     battle: Battle, private choice: ArcadeSettings, terrain: Terrain, origin: [number, number],
@@ -440,6 +516,9 @@ export class ArcadeWorld extends World {
     this.rules = battle.arcade!;
     this.loadout = new Loadout(this.rules.seed ? dice(`${this.rules.seed} upgrades`) : undefined);
     this.quick = this.rules.mode === 'quick';
+    this.gunner = choice.plane === 'sb2';
+    this.stock = choice.stock ?? null;
+    if (this.stock !== null) this.lives = Math.min(this.lives, this.stock);
     this.freeForAll = this.quick && !!choice.freeForAll;
     this.waves = this.quick ? 1 : this.rules.mode === 'endless' ? Infinity : (this.rules.waves ?? MISSION).length;
     if (this.quick) this.pause = 0.4;
@@ -449,12 +528,18 @@ export class ArcadeWorld extends World {
     this.flying = new Missiles(effects, (x, y) => this.ground(x, y), (p, by, dir, at) => this.struckByMissile(p, by, dir, at), () => this.loadout.mods.seeker, (at, dir) => this.marks?.blast(at, dir, 9, 8));
     this.fence = makeFence(this.rules);
     this.add(this.flying, this.debris, this.fence);
+    if (this.dark && !this.rules.strike && !this.freeForAll) {
+      const [x, y] = this.rules.at;
+      this.lights = new Searchlights(this.rules.lights ?? Array.from({ length: 5 }, (_, i): [number, number] => [x + Math.cos(i * 1.257) * 800, y + Math.sin(i * 1.257) * 800]), (e, n) => this.ground(e, n));
+      this.add(this.lights);
+    }
     if (this.rules.parked) this.park(this.rules.parked, teams[BLUE].get(choice.plane)!, SPECS[choice.plane].span);
     this.takeOver(this.newPlayer());
   }
 
   override dispose(): void {
     super.dispose();
+    this.lights?.dispose();
     this.debris.dispose();
     this.fence.geometry.dispose();
     (this.fence.material as THREE.Material).dispose();
@@ -502,7 +587,12 @@ export class ArcadeWorld extends World {
   }
   /** Missiles the player's aircraft carries. */
   get magazine(): number {
-    return this.rules.gunsOnly ? 0 : this.ownRack + this.loadout.mods.rack;
+    if (this.gunner) return 0;
+    return this.rules.bombs ?? (this.rules.gunsOnly ? 0 : this.ownRack + this.loadout.mods.rack);
+  }
+  /** It carries missiles, not bombs. */
+  get guided(): boolean {
+    return this.magazine > 0 && !this.rules.bombs;
   }
   private get ownRack(): number {
     return heavy(this.choice.plane) ? HEAVY : MISSILES;
@@ -560,7 +650,7 @@ export class ArcadeWorld extends World {
   private outer = new Map<Plane, number>();
   override keepIn(p: Plane): void {
     this.dodge(p);
-    if (this.bossOf(p)) {
+    if (this.bossOf(p) || this.pilots.get(p)?.orders.attack === 'boss') {
       if (this.nearEdge(p) >= 0.35) this.pilots.get(p)!.comeBack();
       this.confine(p, p.arcade!.aim!);
       return;
@@ -600,6 +690,8 @@ export class ArcadeWorld extends World {
     switch (this.cast) {
       case 'player':
         return this.playerSpec();
+      case 'striker':
+        return { ...s, vmax: s.vmax * 0.35 + 42, gMax: 2.2, hp: s.hp * 1.6 };
       case 'wingman':
         return { ...s, vmax: s.vmax * 0.4 + 62, gMax: 9, rollRate: 4, hp: 80 };
       case 'ace':
@@ -619,6 +711,7 @@ export class ArcadeWorld extends World {
   /** The player's aircraft with the upgrades. */
   private playerSpec(): PlaneSpec {
     const s = SPECS[this.choice.plane], m = this.loadout.mods;
+    if (this.gunner) return { ...s, vmax: s.vmax * 0.35 + 42, gMax: 2.2, hp: s.hp * 2 };
     return {
       ...s, vmax: (s.vmax * 0.5 + 65) * m.speed, gMax: (TURN[s.id] ?? 12) * m.turn, rollRate: Math.max(4.5, s.rollRate * 1.5), hp: strength(s.id),
       guns: s.guns.map((g) => ({ ...g, damage: g.damage * m.damage, rate: g.rate * m.rate })),
@@ -640,7 +733,7 @@ export class ArcadeWorld extends World {
     if (u.id === 'crews') for (const a of this.assets) if (a.hp > 0) a.hp = Math.min(100, a.hp + 40);
   }
   private pickFrom(): Upgrade[] {
-    return this.loadout.offer(CHOICES, (u) => (u.id !== 'crews' || this.assets.length > 0) && (u.kind !== 'missiles' || !this.rules.gunsOnly) && (u.id !== 'proof' || this.choice.weather.gust > 0.2));
+    return this.loadout.offer(CHOICES, (u) => (u.id !== 'crews' || this.assets.length > 0) && (u.kind !== 'missiles' || !this.rules.gunsOnly) && (!this.gunner || !NOT_GUNNER.includes(u.id)) && (u.id !== 'proof' || this.choice.weather.gust > 0.2));
   }
   /** Games that start at a later wave: some upgrades picked at random, one per wave skipped. */
   catchUp(waves: number): void {
@@ -658,7 +751,7 @@ export class ArcadeWorld extends World {
     if (this.quick) this.names[side] = this.roster(side, count);
     else this.names[side] = [...CALLSIGNS[side]];
     const before = this.planes.length;
-    this.spawn({ side, plane, count, role: cast === 'bomber' || cast === 'boss' ? 'bomber' : 'intercept', at: [at.x / 1000, at.y / 1000], alt: at.z });
+    this.spawn({ side, plane, count, role: cast === 'bomber' || cast === 'boss' || cast === 'striker' || (cast === 'player' && this.gunner) ? 'bomber' : 'intercept', at: [at.x / 1000, at.y / 1000], alt: at.z });
     const fresh = this.planes.slice(before);
     const heading = (THREE.MathUtils.radToDeg(Math.atan2(towards.x - at.x, towards.y - at.y)) + 360) % 360;
     for (const p of fresh) {
@@ -698,10 +791,81 @@ export class ArcadeWorld extends World {
     const at = new THREE.Vector3(x, y, Math.max(this.rules.level, this.above(x, y, 220)));
     this.safeUntil = this.time + 3;
     this.missiles = this.magazine;
+    if (this.gunner) return this.newGunner();
     return this.send('player', BLUE, this.choice.plane, 1, at, new THREE.Vector3())[0];
   }
+  /** The player's bomber: its pilot goes from one target to the next, over and over. */
+  private newGunner(): Plane {
+    const a = THREE.MathUtils.degToRad((this.rules.from[0] + this.rules.from[1]) / 2), r = this.rules.radius * 0.8;
+    const at = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, this.rules.bombersAt);
+    const [p] = this.send('player', BLUE, 'sb2', 1, at, new THREE.Vector3(...this.rules.at, 0));
+    p.silenced.add(0); // that gun is the player's
+    this.raids(p);
+    return p;
+  }
+  /** Bombs one target after another for as long as it flies. */
+  private raids(p: Plane): void {
+    const { orders } = this.pilots.get(p)!;
+    orders.attack = 'boss';
+    orders.altitude = p.pos.z;
+    const left = this.assets.filter((x) => x.hp > 0);
+    if (left.length) this.target(p, left[this.strikers.length % left.length]);
+  }
+  protected override get flown(): boolean {
+    return this.gunner;
+  }
+  /** Where the gunner looks and whether they fire; every step. */
+  aimTurret(dir: THREE.Vector3, fire: boolean): void {
+    this.turretAim.copy(dir);
+    this.trigger = fire;
+  }
+  /** The gun can't point down through its own aircraft. */
+  get turretFree(): boolean {
+    const me = this.player;
+    return !!me && this.turretAim.dot(me.up) > -0.22;
+  }
+  /** Where to aim from a moving turret at a moving target. */
+  turretLead(e: Plane, to: THREE.Vector3): THREE.Vector3 {
+    const me = this.player!, at = this.aimPoint(e);
+    let s = at.distanceTo(me.pos) / TURRET.speed;
+    for (let i = 0; i < 2; i++) {
+      to.copy(at).addScaledVector(e.vel, s).addScaledVector(me.vel, -s);
+      s = to.distanceTo(me.pos) / (TURRET.speed * 0.95);
+    }
+    to.z += 4.9 * s * s;
+    return to;
+  }
+  private fireTurret(dt: number): void {
+    const me = this.player!;
+    this.turretTimer = Math.max(0, this.turretTimer - dt);
+    me.controls.fire = this.trigger && this.turretFree;
+    if (!me.controls.fire) return;
+    const { mods } = this.loadout;
+    while (this.turretTimer < dt) {
+      this.turretTimer += 1 / (TURRET.rate * mods.rate);
+      const at = new THREE.Vector3(...me.spec.turrets[0].at).applyQuaternion(me.quat).add(me.pos).addScaledVector(this.turretAim, 1.4);
+      let best = Math.cos(THREE.MathUtils.degToRad(4 + mods.ease * 2));
+      const dir = this.turretAim.clone();
+      for (const e of this.enemiesOf(BLUE)) {
+        if (!e.alive || e.pos.distanceTo(me.pos) > 650) continue;
+        this.turretLead(e, lead).sub(at).normalize();
+        const off = lead.dot(this.turretAim);
+        if (off > best) {
+          best = off;
+          dir.copy(lead);
+        }
+      }
+      this.shoot(me, at, dir, TURRET.speed, TURRET.damage * mods.damage, 0.004);
+    }
+  }
   override nextPlane(): Plane | null {
-    return this.lives > 0 ? this.newPlayer() : null;
+    if (this.lives <= 0) return null;
+    if (this.stock !== null && this.friends >= this.stock) {
+      // No aircraft to spare: a friend hands over theirs.
+      const f = this.planes.find((p) => p.side === BLUE && p !== this.player && p.alive && !this.isBomber(p));
+      if (f) this.leave(f);
+    }
+    return this.newPlayer();
   }
   override get downTime(): number {
     return 2.5;
@@ -716,6 +880,14 @@ export class ArcadeWorld extends World {
   private get squadron(): number {
     if (this.quick) return this.freeForAll ? 0 : (this.choice.blue ?? Math.floor(this.choice.planes! / 2)) - 1;
     return (this.choice.planes ? Math.max(SQUADRON, Math.round(this.choice.planes / 3) - 1) : (this.rules.friends ?? SQUADRON)) + this.loadout.mods.wingmen;
+  }
+  /** How many of them there can be: in a campaign, no more than there are aircraft. */
+  private get flight(): number {
+    return this.stock === null ? this.squadron : Math.min(this.squadron, this.stock - 1);
+  }
+  /** What they fly. */
+  private get friendly(): PlaneId {
+    return this.gunner ? 'i16' : this.choice.plane;
   }
   /** Massive fights: the same types in the same proportion, in groups at different heights. */
   private enlarge(w: Wave): Wave {
@@ -763,14 +935,15 @@ export class ArcadeWorld extends World {
     else if (w.boss) this.sendBosses(ahead, [w.boss]);
     if (this.quick) this.sendBosses(ahead, this.choice.bosses ?? []);
     const below = this.landForces(this.quick ? (this.choice.ground ?? 0) : (w.ground ?? 0));
+    const strike = this.rules.strike ? this.sendStrike(this.rules.strike) : 0, lorries = w.column ? this.sendColumn(w.column) : 0;
     // The squadron is brought back to strength, on both sides of the player.
     this.relief = RELIEF;
-    for (let i = this.friends; i < (this.quick ? this.room.rep : this.squadron); i++) {
+    for (let i = this.friends; i < (this.quick ? this.room.rep : this.flight); i++) {
       // Beyond the first ten, more lines behind and above.
       const row = 1 + ((i % 10) >> 1), line = Math.floor(i / 10);
       const at = me.pos.clone().addScaledVector(me.fwd, -50 * row - 120 * line).addScaledVector(me.left, (i % 2 ? -45 : 45) * row);
       at.z = Math.max(at.z, Math.min(at.z + 50 * line, this.rules.ceiling - 100));
-      this.send(this.quick && i % 8 === 7 ? 'ace' : 'wingman', BLUE, this.choice.plane, 1, at, at.clone().add(me.fwd));
+      this.send(this.quick && i % 8 === 7 ? 'ace' : 'wingman', BLUE, this.friendly, 1, at, at.clone().add(me.fwd));
     }
     this.started = { rep: this.allies, nat: this.enemies - this.bosses.size };
     this.events.wave?.(n);
@@ -785,9 +958,80 @@ export class ArcadeWorld extends World {
       this.events.announce?.(`${t('Wave {n}', { n })}: ${t(SPECS[w.boss].name)}\n${airship ? t('Burn its six gas cells, one after another') : t('Knock out all six engines')}${this.assets.length ? `\n${t('It keeps bombing until it falls')}` : ''}`, 6);
       return;
     }
+    const task = this.gunner ? `\n${t('Your pilot flies the bomber. Keep the fighters off its tail!')}` : strike ? `\n${t('{n} Katiuskas on their way to the airfield: cover them!', { n: strike })}` : lorries ? `\n${t('{n} lorries on the road: don’t let them through!', { n: lorries })}` : '';
     const raid = w.bombers && { n: w.bombers[1], type: SPECS[w.bombers[0]].nick };
     const title = this.waves < Infinity ? t('Wave {n} of {all}', { n, all: this.waves }) : t('Wave {n}', { n });
-    this.events.announce?.(`${title}\n${fighters}${raid ? `\n${w.bombers![0] === 'ju87' ? t('{n} {type} dive bombers: catch them before they dive!', raid) : t('{n} {type} bombers on their way: stop them!', raid)}` : ''}${below ? `\n${this.rules.city ? t('Extra points: {n} gunboats at sea', { n: below }) : t('Extra points: {n} targets on the ground', { n: below })}` : ''}`, raid || below ? 5 : 3);
+    this.events.announce?.(`${title}\n${fighters}${raid ? `\n${w.bombers![0] === 'ju87' ? t('{n} {type} dive bombers: catch them before they dive!', raid) : t('{n} {type} bombers on their way: stop them!', raid)}` : ''}${below ? `\n${this.rules.city ? t('Extra points: {n} gunboats at sea', { n: below }) : t('Extra points: {n} targets on the ground', { n: below })}` : ''}${task}`, raid || below || task ? 5 : 3);
+  }
+
+  /** Attacks: blue bombers on their way to the enemy's targets. */
+  private strikers: Plane[] = [];
+  /** Bombing runs of the blue side in this wave. */
+  private runs = 0;
+  private sendStrike(count: number): number {
+    this.strikers = this.strikers.filter((p) => p.alive && this.gunner);
+    this.runs = 0;
+    const me = this.player!, [from, to] = this.rules.from, goal = new THREE.Vector3(...this.rules.at, 0);
+    const a = THREE.MathUtils.degToRad(from + Math.random() * (to - from)), dir = new THREE.Vector3(Math.cos(a), Math.sin(a), 0), left = this.assets.filter((x) => x.hp > 0);
+    this.raidSize = count;
+    for (let i = this.strikers.length; i < count; i++) {
+      const off = (i - (count - 1) / 2) * 75;
+      const at = this.gunner ? me.pos.clone().addScaledVector(me.left, (i % 2 ? -1 : 1) * 60 * (1 + (i >> 1))).addScaledVector(me.fwd, -50)
+        : goal.clone().addScaledVector(dir, this.rules.radius * 0.95 + Math.abs(off) * 0.5).add(tmp.set(-dir.y * off, dir.x * off, this.rules.bombersAt));
+      at.z = this.rules.bombersAt + ((i % 3) - 1) * 35;
+      const [p] = this.send('striker', BLUE, 'sb2', 1, at, goal);
+      this.strikers.push(p);
+      if (this.gunner) this.raids(p);
+      else if (left.length) this.target(p, left[i % left.length]);
+    }
+    return this.strikers.length;
+  }
+  /** Lorries one behind the other, the first some way down the road. */
+  private sendColumn(count: number): number {
+    for (let i = 0; i < count; i++) {
+      const q = makeForce('truck', RED, new THREE.Vector3(), 0);
+      this.convoy.set(q, 2600 + (count - 1 - i) * 34 + (i % 3) * 6);
+      this.targets.push(q);
+      this.add(q.object);
+    }
+    this.driveColumn(0);
+    return count;
+  }
+  private driveColumn(dt: number): void {
+    const road = this.rules.road;
+    if (!road) return;
+    for (const [q, before] of this.convoy) {
+      if (q.hp <= 0) {
+        this.convoy.delete(q);
+        continue;
+      }
+      let left = before + LORRY * dt;
+      this.convoy.set(q, left);
+      let i = 0, long = 0;
+      for (; i < road.length - 1; i++) {
+        long = Math.hypot(road[i + 1][0] - road[i][0], road[i + 1][1] - road[i][1]);
+        if (left < long) break;
+        left -= long;
+      }
+      if (i === road.length - 1) {
+        this.convoy.delete(q);
+        this.targets.splice(this.targets.indexOf(q), 1);
+        this.remove(q.object);
+        this.leaked++;
+        this.events.news(t('A lorry has got through'), BLUE);
+        continue;
+      }
+      const [ax, ay] = road[i], [bx, by] = road[i + 1], k = left / long, want = Math.atan2(by - ay, bx - ax);
+      q.pos.set(ax + (bx - ax) * k, ay + (by - ay) * k, 0);
+      q.pos.z = this.terrainAt(q.pos.x, q.pos.y) ?? q.object.position.z;
+      q.heading = want;
+      q.vel!.set(Math.cos(want) * LORRY, Math.sin(want) * LORRY, 0);
+      q.object.position.copy(q.pos);
+      q.object.rotation.z = want;
+    }
+  }
+  get lorries(): number {
+    return this.convoy.size;
   }
 
   /** Free for all: one by one, all round the player and at every height, each flying its own way. */
@@ -985,12 +1229,25 @@ export class ArcadeWorld extends World {
 
   protected override judge(): void {
     if (this.outcome !== 'running') return;
-    if (this.assets.length && this.assets.every((a) => a.hp <= 0)) {
+    if (this.rules.strike && this.fighting && this.assets.every((a) => a.hp <= 0)) {
+      this.award(1000 + this.lives * 500, t('All the targets destroyed'));
+      this.outcome = 'won';
+      return;
+    }
+    if (this.leaked > (this.rules.leak ?? Infinity)) {
+      this.ending = t('Too many lorries have got through.');
+      this.outcome = 'lost';
+      return;
+    }
+    if (!this.rules.strike && this.assets.length && this.assets.every((a) => a.hp <= 0)) {
       this.ending = this.rules.assets === 'ships' ? t('All the ships have been sunk.') : this.rules.assets === 'airfield' ? t('The airfield has been destroyed.') : this.rules.assets === 'station' ? t('The radar station has been destroyed.') : this.rules.assets === 'bridges' ? t('All the bridges have been cut.') : t('The camp has been destroyed.');
       this.outcome = 'lost';
       return;
     }
-    if (!this.fighting || this.enemies || this.lives <= 0) return;
+    if (!this.fighting || this.enemies || this.lives <= 0 || this.convoy.size) return;
+    // The bombers still have to drop their load.
+    if (this.gunner && this.runs < 1 + this.strikers.filter((p) => p.alive).length) return;
+    if (this.rules.strike && !this.gunner && (this.strikers.some((p) => p.alive && !this.pilots.get(p)!.bombed) || this.bombs.length || this.pendingDrops.length)) return;
     this.fighting = false;
     if (this.lastDown && this.time - this.lastDown.at < 0.5) this.finale = this.lastDown.p;
     if (this.quick) {
@@ -998,7 +1255,12 @@ export class ArcadeWorld extends World {
       this.outcome = 'won';
       return;
     }
-    const standing = this.assets.filter((a) => a.hp > 0).length;
+    const standing = this.rules.strike ? 0 : this.assets.filter((a) => a.hp > 0).length;
+    if (this.rules.strike && this.wave >= this.waves) {
+      this.ending = t('The targets are still standing.');
+      this.outcome = 'lost';
+      return;
+    }
     this.award(200 + 100 * standing + Math.max(0, 600 - 6 * this.waveTime), t('Wave {n} cleared', { n: this.wave }));
     if (this.wave >= this.waves) {
       this.award(this.lives * 500, t('{n} aircraft left', { n: this.lives }));
@@ -1011,7 +1273,7 @@ export class ArcadeWorld extends World {
       this.damages.get(me)!.repair(0.45);
       this.gliding.delete(me);
     }
-    for (const a of this.assets) if (a.hp > 0) a.hp = Math.min(100, a.hp + 25);
+    if (!this.rules.strike) for (const a of this.assets) if (a.hp > 0) a.hp = Math.min(100, a.hp + 25);
     let extra = t('Your aircraft has been patched up');
     if (this.rules.mode === 'endless' && this.wave % 5 === 0) {
       this.lives++;
@@ -1042,6 +1304,7 @@ export class ArcadeWorld extends World {
   protected override down(p: Plane, crashed: boolean): void {
     const kills = this.playerKills, bomber = this.isBomber(p), boss = this.bossOf(p);
     super.down(p, crashed);
+    if (this.stock !== null && p.side === BLUE && !this.strikers.includes(p)) this.stock = Math.max(0, this.stock - 1);
     if (p.side === RED || (p === this.player && this.lives <= 1)) this.lastDown = { p, at: this.time };
     if (boss) {
       if (this.playerKills > kills) this.felled.add(p.spec.id);
@@ -1051,7 +1314,7 @@ export class ArcadeWorld extends World {
     }
     this.debris.scatter(p.pos, p.vel, bomber ? 16 : 9);
     if (p === this.player) {
-      this.lives--;
+      this.lives = Math.min(this.lives - 1, this.stock ?? Infinity);
       this.ownLosses++;
       this.ice = 0;
       if (this.lives <= 0) this.finale = p;
@@ -1096,7 +1359,8 @@ export class ArcadeWorld extends World {
     const me = this.player;
     if (!by || p === me || by === me) return 1;
     if (this.quick) return EVEN[this.freeForAll ? 'all' : 'teams'].grip * this.hardship(p);
-    return by.side === BLUE ? 0.38 : 0.28;
+    // In the campaign what is lost stays lost, so friends do fall.
+    return by.side === BLUE ? 0.38 : this.stock !== null ? 0.8 : 0.28;
   }
   /** Quick fights: the team that is losing holds out better, so that they last; 1 = no help. */
   private hardship(p: Plane): number {
@@ -1217,7 +1481,7 @@ export class ArcadeWorld extends World {
     for (const p of this.planes) {
       if (!p.alive || p.spec.hull || (p === this.player && this.safe) || this.time - (this.lastBump.get(p) ?? -9) < 0.6) continue;
       for (const q of this.close.at(BLUE, p.pos)) {
-        if (q.id <= p.id || !q.alive || (q === this.player && this.safe) || this.time - (this.lastBump.get(q) ?? -9) < 0.6) continue;
+        if (q.id <= p.id || !q.alive || (p.side === q.side && this.isBomber(p) && this.isBomber(q)) || (q === this.player && this.safe) || this.time - (this.lastBump.get(q) ?? -9) < 0.6) continue;
         const room = (Math.max(p.spec.span, p.spec.length) + Math.max(q.spec.span, q.spec.length)) * 0.5 + 1;
         if (p.pos.distanceToSquared(q.pos) > (room + 4) ** 2) continue;
         // Each aircraft is two bars, wings and fuselage. Head-on they move over 3 m per step: look in between too.
@@ -1416,6 +1680,7 @@ export class ArcadeWorld extends World {
 
   /** A line of bombs centred on the target (the pilot lets go 130 m before it). */
   override dropStick(p: Plane): void {
+    if (p.side === BLUE) this.runs++;
     const gap = 13 / p.speed, first = (130 - 6 * 13) / p.speed;
     for (let i = 0; i < 12; i++) this.pendingDrops.push({ at: this.time + Math.max(0, first + i * gap), plane: p });
   }
@@ -1425,22 +1690,45 @@ export class ArcadeWorld extends World {
       if (a.hp <= 0) continue;
       const c = Math.cos(a.heading), s = Math.sin(a.heading), dx = at.x - a.pos.x, dy = at.y - a.pos.y;
       const d = Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - a.half[0]), Math.max(0, Math.abs(-dx * s + dy * c) - a.half[1]));
-      if (d > 28 || by.side === BLUE) continue;
-      a.hp = Math.max(0, a.hp - (a.afloat ? 15 : 8) * (size > 20 ? 3 : 1) * Math.min(1, 3 / this.raidSize) ** 0.7 * (1 - d / 36) * this.loadout.mods.assets);
+      if (d > 28 || by.side === (this.rules.strike ? RED : BLUE)) continue;
+      a.hp = Math.max(0, a.hp - (a.afloat ? 15 : 8) * (this.rules.strike ? 0.65 : 1) * (size > 20 ? 3 : 1) * Math.min(1, 3 / this.raidSize) ** 0.7 * (1 - d / 36) * this.loadout.mods.assets);
       if (a.hp > 0) continue;
       this.effects.explosion(tmp.copy(a.pos).setZ(a.pos.z + 6).clone(), 26, true);
       const lost = a.afloat ? t('{name} has been sunk', { name: a.name }) : t('{name} has been destroyed', { name: t(a.name) });
-      this.events.news(lost, BLUE);
+      if (this.rules.strike) this.award(500, t(a.name));
+      this.events.news(lost, this.rules.strike ? RED : BLUE);
       this.events.announce?.(lost, 3);
     }
   }
 
   // ---- Missiles ----
 
+  /** The lorry or gun that a bomb let go now would fall near, moving as it does. */
+  bombTarget(p: Plane): GroundTarget | null {
+    let best: GroundTarget | null = null, near = 45;
+    for (const q of this.targets) {
+      if (q.side === p.side || q.hp <= 0) continue;
+      const off = this.bombMiss(p, q).length();
+      if (off < near) [best, near] = [q, off];
+    }
+    return best;
+  }
+  /** From where the bomb would fall to where the target will be; horizontal. */
+  private bombMiss(p: Plane, q: GroundTarget): THREE.Vector3 {
+    const { t: s } = this.bombRange(p, q.pos.z);
+    return miss.set(q.pos.x + (q.vel?.x ?? 0) * s - p.pos.x - p.vel.x * s, q.pos.y + (q.vel?.y ?? 0) * s - p.pos.y - p.vel.y * s, 0);
+  }
+  /** Bombs let go a little too soon or too late still hit. */
+  private bomb(me: Plane): void {
+    const q = this.bombTarget(me);
+    this.release(me, 22, 0);
+    if (q) this.bombs[this.bombs.length - 1].vel.addScaledVector(this.bombMiss(me, q), 1 / Math.max(0.5, this.bombRange(me, q.pos.z).t));
+  }
   fireMissile(chosen: Plane | null): void {
     const me = this.player!;
-    if (!me.alive || this.missiles <= 0) return;
+    if (!me.alive || this.missiles <= 0 || !this.magazine) return;
     this.missiles--;
+    if (this.rules.bombs) return this.bomb(me);
     const below = this.groundLock;
     const target = this.canLock(chosen) ? chosen : this.lock;
     if (below) this.flying.fire(me, { get alive() { return below.hp > 0; }, pos: below.pos, vel: below.vel!, quat: new THREE.Quaternion(), spec: { length: 14 } });
@@ -1466,6 +1754,14 @@ export class ArcadeWorld extends World {
   /** How far the player can make out aircraft, m. */
   get sight(): number {
     return this.choice.weather.sight * (1 + this.loadout.mods.proof);
+  }
+  get dark(): boolean {
+    return this.choice.weather.day < 0.3;
+  }
+  /** The player knows where it is. Bombers are reported from the ground; at night they have to be close or in a searchlight. */
+  seen(p: Plane, d: number): boolean {
+    if (d < this.sight || p.side === BLUE || this.lights?.lit.has(p)) return true;
+    return this.isBomber(p) && (!this.dark || d < this.sight * 1.7);
   }
   /** Flying where lightning strikes. */
   get inDanger(): boolean {
@@ -1507,6 +1803,8 @@ export class ArcadeWorld extends World {
     super.step(dt);
     this.leadBosses();
     this.workForces(dt);
+    this.driveColumn(dt);
+    this.lights?.step(dt, this.planes.filter((p) => p.side === RED && p.alive), (p) => this.isBomber(p));
     if (this.fighting && this.quick) this.arrive();
     this.suffer(dt);
     this.collide(dt);
@@ -1541,9 +1839,9 @@ export class ArcadeWorld extends World {
     this.queueUp(dt);
     if (this.fighting && !this.quick && (this.relief -= dt) <= 0) {
       this.relief = (RELIEF * SQUADRON) / Math.max(SQUADRON, this.squadron);
-      if (this.friends < this.squadron) {
+      if (this.friends < this.flight) {
         const from = me.pos.clone().addScaledVector(me.fwd, -350).clampLength(0, this.rules.radius * 0.9).setZ(Math.min(me.pos.z + 60, this.rules.ceiling - 200));
-        this.send('wingman', BLUE, this.choice.plane, 1, from, me.pos);
+        this.send('wingman', BLUE, this.friendly, 1, from, me.pos);
       }
     }
     for (const b of this.bosses.values()) this.touchHull(me, b);
@@ -1551,11 +1849,13 @@ export class ArcadeWorld extends World {
     const a = me.arcade!;
     a.boost = THREE.MathUtils.clamp(a.boost + (a.boosting ? -dt / 3 / this.loadout.mods.boost : dt / 6), 0, 1);
     const { cool } = this.choice.weather, { mods } = this.loadout;
-    a.heat = THREE.MathUtils.clamp(a.heat + (me.controls.fire ? (dt / 4) * mods.heat / cool ** 0.5 : (-dt / 1.6) * cool), 0, 1);
+    a.heat = THREE.MathUtils.clamp(a.heat + ((this.gunner ? this.trigger : me.controls.fire) ? (dt / 4) * mods.heat / cool ** 0.5 : (-dt / 1.6) * cool), 0, 1);
     if (mods.regen && this.time - me.lastHitTime > 6 && me.hp < me.spec.hp) {
       me.hp = Math.min(me.spec.hp, me.hp + mods.regen * dt * me.spec.hp);
       this.damages.get(me)!.mend(mods.regen * dt);
     }
+    if (this.gunner) this.fireTurret(dt);
+    me.bombs = this.rules.bombs ? this.missiles : 0;
     if (a.heat >= 1) a.jammed = true;
     else if (a.heat < 0.25) a.jammed = false;
     if (this.missiles < this.magazine && (this.reload += dt) >= this.reloadTime) {
@@ -1676,7 +1976,7 @@ export class ArcadeWorld extends World {
   }
 
   private get friends(): number {
-    return this.planes.filter((p) => p.side === BLUE && p !== this.player && p.alive).length;
+    return this.planes.filter((p) => p.side === BLUE && p !== this.player && p.alive && !this.isBomber(p)).length;
   }
   private get attackers(): number {
     if (this.quick) return 2 + Math.round(this.choice.skill * 3 + 3 * this.tough);
@@ -1696,7 +1996,7 @@ export class ArcadeWorld extends World {
     // who is after a friend.
     const ahead = tmp.copy(e.pos).sub(p.pos).dot(p.fwd) / Math.max(d, 1);
     if (this.quick) return (d + 150) * (1.5 - ahead) * (e === me ? 0.85 : 1) + others * (this.freeForAll ? 250 : 350) + (e === me && others >= this.attackers ? 5000 : 0);
-    if (p.side === RED) return e === me ? d * 0.6 + others * 150 : d + others * 350;
+    if (p.side === RED) return e === me ? d * 0.6 + others * 150 : (d + others * 350) * (this.isBomber(e) ? 0.45 : 1);
     return (d * 0.5 + e.pos.distanceTo(me.pos) * 0.8 + others * 500) * (this.isBomber(e) ? 0.6 : 1);
   }
   /** The closest ones attack; the others cross in front of the player's guns meanwhile. */
@@ -1740,8 +2040,8 @@ export class ArcadeWorld extends World {
       leadPoint(p, { pos: this.aimPoint(t), vel: t.vel }, speed * 0.93, lead);
       const d = lead.distanceTo(p.pos);
       if (tmp.copy(lead).sub(p.pos).dot(p.fwd) / d < 0.99) return null;
-      let miss = d * (t === this.player ? 0.085 - 0.04 * this.choice.skill - 0.02 * this.tough : this.quick ? EVEN[this.freeForAll ? 'all' : 'teams'].miss * spread(p.side === BLUE ? FRIENDS : this.choice.skill) : p.side === BLUE ? 0.012 : 0.03);
-      miss *= 1 + 0.35 * this.choice.weather.gust; // gusts spoil everyone's aim
+      let miss = d * (t === this.player ? 0.085 - 0.04 * this.choice.skill - 0.02 * this.tough : this.quick ? EVEN[this.freeForAll ? 'all' : 'teams'].miss * spread(p.side === BLUE ? FRIENDS : this.choice.skill) : p.side === BLUE ? 0.012 : this.stock !== null ? 0.014 : 0.03);
+      miss *= 1 + 0.35 * this.choice.weather.gust + (this.dark ? 0.35 : 0); // gusts and the dark spoil everyone's aim
       lead.x += (Math.random() - 0.5) * miss;
       lead.y += (Math.random() - 0.5) * miss;
       lead.z += (Math.random() - 0.5) * miss;

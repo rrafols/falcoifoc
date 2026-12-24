@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { floodUniforms, LAMP_LIGHT_GLSL, nearLamps } from '../citylights';
 import { lite } from '../device';
 import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo';
 import { ATMOSPHERE_GLSL, skyTime } from '../sky';
@@ -43,6 +44,8 @@ interface TileUniforms {
 function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: number, tile: TileUniforms): void {
   Object.assign(shader.uniforms, terrainUniforms, tile);
   shader.uniforms.uTime = skyTime;
+  shader.uniforms.uLamps = nearLamps;
+  Object.assign(shader.uniforms, floodUniforms);
   shader.uniforms.uGridVerts = { value: (seg + 1) * (seg + 1) };
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float parentHeight;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
@@ -74,6 +77,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       uniform sampler2D uParentMap;
       uniform sampler2D uParentNormals;
       ${ATMOSPHERE_GLSL}
+      ${LAMP_LIGHT_GLSL}
 
       /** The outer samples of a normal grid lie on the tile's edges, not half a texel inside. */
       vec2 normalXY(sampler2D grid, vec2 uv) {
@@ -132,13 +136,13 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) * mix(1.0, 0.55, smoothstep(0.0, 0.03, rough));
         vec3 r = reflect(-view, n);
         r.z = abs(r.z) + sqrt(rough) * 0.6;
-        vec3 c = mix(vec3(0.006, 0.035, 0.062), atmSky(normalize(r)), F);
+        vec3 c = mix(vec3(0.006, 0.035, 0.062) * DAYLIGHT, atmSky(normalize(r)), F);
         // Sun: the share of wave facets tilted exactly right (Cox-Munk).
         vec3 h = normalize(view + SUN_DIR);
         vec2 t = h.xy / max(h.z, 0.05) + s;
         float facets = exp(-dot(t, t) / (2.0 * rough)) / (6.2831853 * rough);
         float FS = 0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0);
-        c += uAtm[1].w * vec3(1.0, 0.93, 0.8) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
+        c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.93, 0.8), DAYLIGHT) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
         return c;
       }`,
     )
@@ -173,7 +177,8 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
     )
     .replace(
       '#include <opaque_fragment>',
-      `if (water > 0.0) {
+      `if (cityNight() > 0.0) outgoingLight += cityNight() * (lampLight(vWorldPos) * (0.35 + 1.6 * diffuseColor.rgb) + floodLight(vWorldPos, diffuseColor.rgb));
+      if (water > 0.0) {
         vec3 toEye = cameraPosition - vWorldPos;
         float eyeDist = length(toEye);
         outgoingLight = mix(outgoingLight, waterColor(toEye / eyeDist, eyeDist), water);

@@ -103,7 +103,7 @@ export class Radio {
     if (!w || !me) return;
     const { seen } = this, friends = w.planes.filter((p) => p.side === me.side && p !== me && p.alive);
     const friend = friends.length ? pick(friends).pilot : BASE;
-    const raid = w.planes.filter((p) => p.alive && w.isBomber(p) && !w.pilots.get(p)!.bombed);
+    const raid = w.planes.filter((p) => p.alive && p.side !== me.side && w.isBomber(p) && !w.pilots.get(p)!.bombed);
 
     if (w.wave !== seen.wave) {
       seen.wave = w.wave;
@@ -122,7 +122,7 @@ export class Radio {
     if (seen.behind > 0.6) this.say('tail', t(pick(['On your six! Break!', 'Watch your tail!', 'Behind you! Turn!'])), 5, friend);
     if (w.divers.length) this.say('dive', t(pick(['Stuka going down!', 'Dive bomber! Get it!'])), 4, friend);
     const standing = w.assets.filter((a) => a.hp > 0).length;
-    if (standing < seen.standing) this.say('asset', t(pick(['We have lost one! Protect the others!', 'That one is gone. Do not let them through again!'])), 4);
+    if (standing < seen.standing && !w.rules.strike) this.say('asset', t(pick(['We have lost one! Protect the others!', 'That one is gone. Do not let them through again!'])), 4);
     seen.standing = standing;
     if (w.playerKills > seen.kills) this.say('kill', t(w.combo >= 4 ? pick(['Unstoppable!', 'What a streak!']) : pick(['Good shot!', 'Got one!', 'That one is not going home!'])), 1, friend);
     seen.kills = w.playerKills;

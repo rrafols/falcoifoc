@@ -2,6 +2,7 @@
 // level. Numbers of aircraft are scaled down from the real ones to keep the fights readable.
 import type { Role } from './pilot';
 import type { PlaneId, Side } from './planes/specs';
+import type { TimeId } from './weather';
 
 export interface Group {
   side: Side;
@@ -27,6 +28,8 @@ export interface Wave {
   boss?: PlaneId;
   /** Red forces on the ground or at sea (ground.ts). */
   ground?: number;
+  /** Lorries on `road`; the wave lasts until they are destroyed or have got through. */
+  column?: number;
 }
 
 export interface TargetGroup {
@@ -69,6 +72,17 @@ export interface ArcadeRules {
   old?: boolean;
   /** Friendly aircraft lined up on the ground, only to be seen: m from the centre, and the direction of the row (radians). */
   parked?: [east: number, north: number, along: number];
+  /** Always at this time of the day; otherwise as chosen in the menu. */
+  time?: TimeId;
+  /** Searchlights at night, m from the centre; otherwise around `at`. */
+  lights?: [east: number, north: number][];
+  /** Attack: the three targets are the enemy's, and this many blue bombers come with each wave to bomb them. */
+  strike?: number;
+  /** Bombs of the player's aircraft instead of missiles. */
+  bombs?: number;
+  /** The road of the lorries, and how many may get through. */
+  road?: [east: number, north: number][];
+  leak?: number;
   /** Show the 3D model of the city. */
   city?: boolean;
 }

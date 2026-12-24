@@ -47,10 +47,10 @@
       .credits { margin: 0; padding: 5px var(--pad); font-size: 11px; color: #c0ccd8; background: rgba(10,16,22,0.72); cursor: default; }
       #step-battle, #step-plane { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); } #step-battle .panel { overflow: auto; padding: 16px var(--pad); box-sizing: border-box; width: min(100%, 860px); scrollbar-color: #4a5c6d transparent; }
       #menu .foot { margin: 0; padding: 12px var(--pad); gap: 14px; } #step-battle .foot { justify-content: space-between; background: linear-gradient(0deg, rgba(10,16,22,0.8), rgba(10,16,22,0.4)); } #menu .go { font-size: 19px; padding: 13px 34px; }
-      #modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } @media (max-width: 760px) and (orientation: portrait) { #modes { grid-template-columns: repeat(3, minmax(0, 1fr)); } } #modes button { padding: 10px 14px; background: rgba(28,40,52,0.88); } #modes b { font-size: 17px; display: block; } #modes small { color: #c0ccd8; } #menu button[aria-pressed=true], #menu button[aria-checked=true] { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166; background-color: #3a3524; }
+      #modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } @media (max-width: 760px) and (orientation: portrait) { #modes { grid-template-columns: repeat(3, minmax(0, 1fr)); } } #modes button { padding: 10px 14px; background: rgba(28,40,52,0.88); } #modes b { font-size: 17px; display: block; } #modes small { color: #c0ccd8; } #menu button[aria-pressed=true], #menu button[aria-checked=true] { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166; background-color: #3a3524; }
       #places { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
       #places button { position: relative; padding: 0; height: 168px; overflow: hidden; border: 2px solid rgba(255,255,255,0.25); border-radius: 9px; background: #22303d center / cover; } #places button::before { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8,13,18,0.85), transparent 55%); }
-      #places span { position: absolute; left: 13px; bottom: 9px; right: 13px; font-size: 20px; font-weight: 650; line-height: 1.2; } #places small { display: block; font-size: 12.5px; font-weight: 400; color: #dbe4ec; } #places button:hover { border-color: #fff; } #places .four button, #places button.small-one { height: 128px; }
+      #places span { position: absolute; left: 13px; bottom: 9px; right: 13px; font-size: 20px; font-weight: 650; line-height: 1.2; } #places button:disabled { cursor: default; opacity: 1; border-color: rgba(255,255,255,0.12); filter: brightness(0.65); } #b-campaign { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; padding: 10px 14px; border-radius: 9px; background: rgba(60,48,18,0.85); color: #ffe3a1; font-weight: 600; } #places small { display: block; font-size: 12.5px; font-weight: 400; color: #dbe4ec; } #places button:hover { border-color: #fff; } #places .four button, #places button.small-one { height: 128px; }
       #places button[aria-pressed=true]::after { content: '✓'; position: absolute; right: 9px; top: 9px; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background: #ffd166; color: #14202b; font-weight: 700; text-shadow: none; }
       #b-text { margin-top: 12px; max-width: 72ch; } #b-text p { margin: 4px 0 0; } #menu .row button { background: rgba(28,40,52,0.88); }
       .sliders { display: grid; gap: 8px; margin-top: 12px; } .sliders label { display: grid; grid-template-columns: 170px minmax(90px, 260px) minmax(0, 1fr); gap: 12px; } input[type=range], input[type=checkbox] { accent-color: #ffd166; }
@@ -85,10 +85,11 @@
       #touch .fire { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); right: calc(var(--r) + var(--u) * 0.35); bottom: calc(var(--u) * 0.35); background: rgba(179,38,30,0.5); }
       #touch .missile { right: calc(var(--r) + var(--u) * 2.15); bottom: calc(var(--u) * 0.25); } #touch .boost { right: calc(var(--r) + var(--u) * 1.75); bottom: calc(var(--u) * 1.5); } #touch .brake { right: calc(var(--r) + var(--u) * 0.6); bottom: calc(var(--u) * 2.1); }
       #touch .next { right: calc(var(--r) + var(--u) * 3.3); bottom: calc(var(--u) * 0.25); }
+      #touch .bomb svg { transform: rotate(180deg); }
       #touch .view, #touch .pause { width: 40px; height: 40px; top: 10px; right: calc(var(--r) + clamp(120px, 34vh, 170px)); } #touch .view { top: 58px; }
       @media (max-height: 500px) {
         .bar { padding-top: 4px; padding-bottom: 4px; flex-wrap: nowrap; gap: 8px; } .bar h1, .bar .langs span { display: none; } .bar button { padding: 6px 10px; } #steps button { padding: 4px 10px; } .credits { font-size: clamp(7.5px, 1.1vw, 9px); padding-top: 1px; padding-bottom: 2px; white-space: nowrap; overflow: hidden; }
-        #modes button { padding: 6px 10px; } #modes b { font-size: 15px; } #modes small { display: none; } #places { margin-top: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); } #places button, #places button.small-one { height: 96px; } #places span { font-size: 16px; left: 9px; right: 6px; } #places small { font-size: 11px; } #step-battle .panel { padding-top: 8px; padding-bottom: 8px; width: 100%; }
+        #modes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } #modes button { padding: 6px 8px; } #modes b { font-size: 15px; } #modes small { display: none; } #places { margin-top: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); } #places button, #places button.small-one { height: 96px; } #places span { font-size: 16px; left: 9px; right: 6px; } #places small { font-size: 11px; } #step-battle .panel { padding-top: 8px; padding-bottom: 8px; width: 100%; }
         #menu .foot { padding-top: 6px; padding-bottom: 6px; flex-wrap: nowrap; } #menu .go { font-size: 16px; padding: 8px 24px; margin-left: auto; } #summary { order: 0; flex-basis: auto; font-size: 12px; }
         #step-plane { position: relative; } #help { position: absolute; right: var(--pad); top: 8px; max-width: 48%; padding: 5px 12px; background: rgba(12,19,26,0.78); border-radius: 8px; } #help .keys { font-size: 12px; line-height: 1.5; max-height: 34vh; overflow: auto; }
         #strip { padding-top: 6px; } #planes { display: flex; overflow-x: auto; gap: 6px; scrollbar-width: none; } #planes button { flex: 0 0 92px; font-size: 12px; padding: 2px 4px 4px; } #planes img { height: 40px; }
@@ -121,6 +122,7 @@
         <div class="panel">
           <div id="modes"></div>
           <div id="places"></div>
+          <div id="b-campaign" hidden><span id="c-state"></span><button id="c-restart"></button></div>
           <div id="b-text">
             <h2 id="b-name"></h2>
             <div id="b-date" class="dim"></div>
@@ -148,6 +150,9 @@
             <h3 data-t>Weather</h3>
             <div id="skies"></div>
             <p id="sky-text" class="dim"></p>
+            <h3 data-t>Time of day</h3>
+            <div id="hours" class="row tight"></div>
+            <p id="hours-text" class="dim"></p>
           </div>
           <div id="enemy">
             <h3 data-t>Enemy pilots</h3>
@@ -178,7 +183,7 @@
           </footer>
         </div>
       </main>
-      <p class="credits"><span data-t>Ground photos: PNOA and the 1956–57 aerial survey, CC BY 4.0 scne.es (IGN Spain). 3D city of Barcelona: © ICGC. Elevation: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>, corrected in a few places with © ICGC (CC BY 4.0).</span></p>
+      <p class="credits"><span data-t>Ground photos: PNOA and the 1956–57 aerial survey, CC BY 4.0 scne.es (IGN Spain). 3D city of Barcelona: © ICGC. Street lights: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>, corrected in a few places with © ICGC (CC BY 4.0).</span></p>
     </div>
     <div id="pause" class="screen" hidden>
       <div class="sheet">

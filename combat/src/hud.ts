@@ -113,7 +113,7 @@ export class Hud {
     }
     this.markers(world, s);
     if (me?.alive) {
-      this.sights(me, s);
+      this.sights(me, s, world instanceof ArcadeWorld && world.gunner ? world : null);
       this.moved(14, this.h - 174, this.side.left + 8, 8, () => {
         this.instruments(me, s);
         if (world instanceof ArcadeWorld) this.condition(world, me, s);
@@ -156,19 +156,20 @@ export class Hud {
     // With many aircraft about, only the closest enemies get a name and an aiming mark.
     const crowd = world instanceof ArcadeWorld ? world.planes.filter((p) => p.alive && p.side !== world.side).sort((a, b) => from.distanceToSquared(a.pos) - from.distanceToSquared(b.pos)).slice(0, 3) : null;
     const together = this.groups(world, s, from, sight, crowd);
+    const arrows = world instanceof ArcadeWorld ? this.threats(world, s, from) : null;
     for (const p of world.planes) {
       if (p === me || !p.alive || together.has(p)) continue;
       const named = !crowd || crowd.includes(p) || p === s.locked || (world instanceof ArcadeWorld && (p === world.lock || world.isBomber(p)));
       const foe = p.side !== world.side, d = from.distanceTo(p.pos);
       // Bad weather hides them; bombers are reported from the ground.
-      if (d > (foe ? 12000 : 6000) || (sight < d && !(world instanceof ArcadeWorld && world.isBomber(p)))) continue;
+      if (d > (foe ? 12000 : 6000) || (world instanceof ArcadeWorld && !world.seen(p, d))) continue;
       const at = this.project(p.pos, s.camera);
       const color = foe ? FOE : FRIEND;
       const inside = !at.behind && at.x > 20 && at.x < this.w - 20 && at.y > 20 && at.y < this.h - 20;
       const locked = p === s.locked;
       if (!inside) {
         // Arrow on the edge, for nearby enemies and the locked one.
-        if (!foe || (d > 1500 && !locked && !(world instanceof ArcadeWorld && world.isBomber(p)))) continue;
+        if (!foe || (arrows ? !arrows.has(p) : d > 1500 && !locked)) continue;
         let dx = at.x - this.w / 2, dy = at.y - this.h / 2;
         if (at.behind) {
           dx = -dx;
@@ -224,7 +225,7 @@ export class Hud {
         if (part.kind === 'gunner') g.fill();
         else g.stroke();
       }
-      if (world instanceof ArcadeWorld && p === world.lock && !world.groundLock && world.missiles > 0) {
+      if (world instanceof ArcadeWorld && p === world.lock && !world.groundLock && world.missiles > 0 && world.guided) {
         // Missile lock: a diamond.
         const boss = world.bossOf(p), at = this.project(world.aimPoint(p), s.camera), q = boss ? 22 : Math.max(16, size * 1.35);
         g.strokeStyle = GOLD;
@@ -239,7 +240,7 @@ export class Hud {
       }
       // Where to aim.
       if (s.helper && named && foe && me?.alive && d < 650 && (locked || !s.locked)) {
-        const l = this.project(leadPoint(me, { pos: world instanceof ArcadeWorld ? world.aimPoint(p) : p.pos, vel: p.vel }, me.spec.guns[0].speed, new THREE.Vector3()), s.camera);
+        const l = this.project(world instanceof ArcadeWorld && world.gunner ? world.turretLead(p, new THREE.Vector3()) : leadPoint(me, { pos: world instanceof ArcadeWorld ? world.aimPoint(p) : p.pos, vel: p.vel }, me.spec.guns[0].speed, new THREE.Vector3()), s.camera);
         if (!l.behind) {
           g.strokeStyle = GOLD;
           g.lineWidth = 2;
@@ -259,7 +260,7 @@ export class Hud {
         if (at.behind) continue;
         while (used.some((u) => Math.abs(u.x - at.x) < 125 && Math.abs(u.y - at.y) < 13)) at.y -= 13;
         used.push({ x: at.x, y: at.y });
-        this.text(`▼ ${t(a.name)} ${(from.distanceTo(a.pos) / 1000).toFixed(1)} km`, at.x, at.y, 11, FRIEND, 'center');
+        this.text(`▼ ${t(a.name)} ${(from.distanceTo(a.pos) / 1000).toFixed(1)} km`, at.x, at.y, 11, world.rules.strike ? FOE : FRIEND, 'center');
       }
     }
     // Ground targets.
@@ -277,7 +278,7 @@ export class Hud {
       g.lineTo(at.x + 5, at.y - 14);
       g.fill();
       g.globalAlpha = 1;
-      if (world instanceof ArcadeWorld && q === world.groundLock && world.missiles > 0) {
+      if (world instanceof ArcadeWorld && q === world.groundLock && world.missiles > 0 && world.guided) {
         g.strokeStyle = GOLD;
         g.lineWidth = 2;
         g.beginPath();
@@ -295,8 +296,9 @@ export class Hud {
         const x = me.pos.x + me.vel.x * t, y = me.pos.y + me.vel.y * t;
         const at = this.project(new THREE.Vector3(x, y, world.ground(x, y) ?? h), s.camera);
         if (!at.behind) {
-          g.strokeStyle = '#ff9f43';
-          g.lineWidth = 2;
+          const good = world instanceof ArcadeWorld && !!world.bombTarget(me);
+          g.strokeStyle = good ? GOOD : '#ff9f43';
+          g.lineWidth = good ? 3.5 : 2;
           g.beginPath();
           g.arc(at.x, at.y, 11, 0, Math.PI * 2);
           g.moveTo(at.x - 16, at.y);
@@ -307,6 +309,29 @@ export class Hud {
         }
       }
     }
+  }
+
+  /** The enemies out of sight that get an arrow: only the worst, so that the edge stays readable. */
+  private threats(w: ArcadeWorld, s: HudState, from: THREE.Vector3): Set<Plane> {
+    const me = w.player, out = new Set<Plane>(), rest: [Plane, number][] = [];
+    for (const p of w.planes) {
+      if (!p.alive || p.side === w.side) continue;
+      const d = from.distanceTo(p.pos);
+      if (!w.seen(p, d)) continue;
+      if (p === s.locked) {
+        out.add(p);
+        continue;
+      }
+      const raid = w.isBomber(p) && !w.pilots.get(p)!.bombed;
+      if (d > 1500 && !raid) continue;
+      const at = this.project(p.pos, s.camera);
+      if (!at.behind && at.x > 20 && at.x < this.w - 20 && at.y > 20 && at.y < this.h - 20) continue;
+      // Whoever is after the player first, above all with the nose on them; and bombers.
+      const aims = me && w.targetOf(p) === me, onUs = aims && p.fwd.dot(from.clone().sub(p.pos)) > d * 0.95;
+      rest.push([p, d * (onUs ? 0.3 : aims ? 0.55 : raid ? 0.4 : 1)]);
+    }
+    for (const [p] of rest.sort((a, b) => a[1] - b[1]).slice(0, touch ? 4 : 6)) out.add(p);
+    return out;
   }
 
   /** Huge fights: one mark with a number for enemies far away and close together in the view, and none for distant friends. */
@@ -321,7 +346,7 @@ export class Hud {
         if (d > 1200) out.add(p);
         continue;
       }
-      if (d < 800 || d > sight) continue;
+      if (d < 800 || !world.seen(p, d)) continue;
       const at = this.project(p.pos, s.camera);
       if (at.behind || at.x < 20 || at.x > this.w - 20 || at.y < 20 || at.y > this.h - 20) continue;
       const spot = spots.find((q) => Math.abs(q.x - at.x) < 46 && Math.abs(q.y - at.y) < 30);
@@ -344,9 +369,10 @@ export class Hud {
     return out;
   }
 
-  private sights(me: Plane, s: HudState): void {
+  private sights(me: Plane, s: HudState, turret: ArcadeWorld | null): void {
     const g = this.g;
-    const gun = this.project(me.pos.clone().addScaledVector(me.fwd, 350), s.camera);
+    const gun = turret ? { x: this.w / 2, y: this.h / 2, behind: false } : this.project(me.pos.clone().addScaledVector(me.fwd, 350), s.camera);
+    if (turret && !turret.turretFree) this.text(t('Your own aircraft is in the way'), this.w / 2, this.h / 2 + 40, 13, FOE, 'center', true);
     if (!gun.behind) {
       g.strokeStyle = 'rgba(255,255,255,0.9)';
       g.lineWidth = 1.6;
@@ -368,7 +394,7 @@ export class Hud {
         g.stroke();
       }
     }
-    if (s.aim) {
+    if (s.aim && !turret) {
       const a = this.project(s.camera.position.clone().addScaledVector(s.aim, 1000), s.camera);
       if (!a.behind) {
         g.strokeStyle = 'rgba(255,255,255,0.75)';
@@ -400,7 +426,8 @@ export class Hud {
       this.text(value, x + 186, yy + 7, 11, '#fff', 'right');
     };
     const a = me.arcade;
-    if (a) bar(t('Boost'), a.boost, y + 44, a.boosting ? GOLD : FRIEND, s.keys.boost);
+    if (me.spec.id === 'sb2' && a) this.text(t('You are the gunner'), x, y + 51, 11, '#c9d4df');
+    else if (a) bar(t('Boost'), a.boost, y + 44, a.boosting ? GOLD : FRIEND, s.keys.boost);
     else bar(t('Throttle'), me.controls.throttle, y + 44, '#fff', `${Math.round(me.controls.throttle * 100)}%`);
     const left = 1 - me.damage;
     bar(t('Airframe'), left, y + 62, left > 0.6 ? GOOD : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
@@ -412,7 +439,8 @@ export class Hud {
   private warnings(world: World, me: Plane): void {
     const y = this.h * 0.7;
     const h = world.ground(me.pos.x + me.vel.x * 3, me.pos.y + me.vel.y * 3);
-    if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text(t('PULL UP'), this.w / 2, y, 26, FOE, 'center', true);
+    if (me.spec.id === 'sb2') void 0;
+    else if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text(t('PULL UP'), this.w / 2, y, 26, FOE, 'center', true);
     else if (me.stalling) this.text(t('STALL · lower the nose'), this.w / 2, y, 20, FOE, 'center', true);
     else if (!me.arcade && me.speed > me.spec.vne * 0.97) this.text(t('TOO FAST'), this.w / 2, y, 20, FOE, 'center', true);
     const age = (performance.now() - this.struck) / 500;
@@ -433,7 +461,7 @@ export class Hud {
     g.fill();
     this.text(number(w.score), mid, 40, 28, GOLD, 'center', true);
     if (w.quick) this.text(t(w.freeForAll ? 'place {place}   ·   rivals {red}   ·   kills {kills}   ·   aircraft {lives}' : 'blue {blue}   ·   red {red}   ·   kills {kills}   ·   aircraft {lives}', { place: w.place, blue: w.allies, red: w.enemies, kills: w.playerKills, lives: w.lives }), mid, 61, 12, '#dfe7ee', 'center');
-    else this.text(t('Wave {n}   ·   enemies {red}   ·   aircraft {lives}', { n: `${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}`, red: w.enemies, lives: w.lives }), mid, 61, 12, '#dfe7ee', 'center');
+    else this.text(t('Wave {n}   ·   enemies {red}   ·   aircraft {lives}', { n: `${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}`, red: w.enemies, lives: w.stock === null ? w.lives : `${w.lives} (${t('{n} in the squadron', { n: w.stock })})` }), mid, 61, 12, '#dfe7ee', 'center');
     if (w.combo > 1) {
       this.text(`×${w.combo}`, mid + 166, 44, 28, GOLD, 'left', true);
       g.fillStyle = 'rgba(255,255,255,0.25)';
@@ -449,10 +477,11 @@ export class Hud {
     });
     g.globalAlpha = 1;
     if (w.low) this.text(t('LOW FLYING'), mid, this.h * 0.64, 14, FRIEND, 'center', true);
-    if (w.player?.alive && w.nearEdge(w.player) > 0.15) this.text(t('EDGE OF THE AREA'), mid, this.h * 0.75, 18, FOE, 'center', true);
+    if (w.rules.road) this.text(t('Lorries: {n} on the road   ·   {k} got through, {most} at most', { n: w.lorries, k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? FOE : '#dfe7ee', 'center', true);
+    if (w.player?.alive && !w.gunner && w.nearEdge(w.player) > 0.15) this.text(t('EDGE OF THE AREA'), mid, this.h * 0.75, 18, FOE, 'center', true);
     // What has to be protected.
     w.assets.forEach((a, i) => {
-      const x = mid - 150 + i * 102, k = a.hp / 100, color = k > 0.6 ? GOOD : k > 0.3 ? GOLD : FOE;
+      const x = mid - 150 + i * 102, k = a.hp / 100, color = w.rules.strike ? FOE : k > 0.6 ? GOOD : k > 0.3 ? GOLD : FOE;
       g.fillStyle = INK;
       g.fillRect(x, 78, 96, 24);
       this.text(t(a.name), x + 48, 90, 11, a.hp > 0 ? '#dfe7ee' : '#8a94a0', 'center');
@@ -461,7 +490,7 @@ export class Hud {
       g.fillStyle = color;
       g.fillRect(x + 6, 94, 84 * k, 4);
     });
-    const raid = w.planes.filter((p) => p.alive && w.isBomber(p) && !w.bossOf(p) && !w.pilots.get(p)!.bombed);
+    const raid = w.planes.filter((p) => p.alive && p.side !== w.side && w.isBomber(p) && !w.bossOf(p) && !w.pilots.get(p)!.bombed);
     if (w.divers.length && w.time % 0.5 < 0.32) this.text(t('DIVE BOMBER GOING DOWN'), mid, this.h * 0.26, 20, FOE, 'center', true);
     const bosses = w.flyingBosses;
     if (bosses.length === 1) this.boss(w, bosses[0]);
@@ -552,7 +581,7 @@ export class Hud {
     if (!w.magazine) return;
     // Missiles.
     for (let i = 0; i < w.magazine; i++) {
-      const mx = x - 33 + (i * 66) / (w.magazine - 1), have = i < w.missiles, part = i === w.missiles ? w.reloading : 0;
+      const mx = x - 33 + (i * 66) / Math.max(1, w.magazine - 1), have = i < w.missiles, part = i === w.missiles ? w.reloading : 0;
       g.fillStyle = have ? GOLD : 'rgba(255,255,255,0.18)';
       g.fillRect(mx - 3, y + 40, 6, 16);
       if (part) {
@@ -560,13 +589,14 @@ export class Hud {
         g.fillRect(mx - 3, y + 40 + 16 * (1 - part), 6, 16 * part);
       }
     }
-    this.text(`${s.keys.missile && `${s.keys.missile} · `}${t('missiles')}`, x, y + 68, 10, '#c9d4df', 'center');
+    this.text(`${s.keys.missile && `${s.keys.missile} · `}${t(w.guided ? 'missiles' : 'bombs')}`, x, y + 68, 10, '#c9d4df', 'center');
   }
 
   /** Warnings about the aircraft, in the middle. */
   private troubles(w: ArcadeWorld, me: Plane): void {
     const d = w.damages.get(me);
     if (!d) return;
+    if (w.gunner) return;
     if (d.fire && w.time % 0.7 < 0.45) this.text(t('FIRE · boost to blow it out'), this.w / 2, this.h * 0.8 + 28, 20, '#ff9f43', 'center', true);
     else if (d.dead) this.text(t('ENGINE DEAD · you are gliding'), this.w / 2, this.h * 0.8 + 28, 18, FOE, 'center', true);
     else if (d.power < 0.35) this.text(t('ENGINE FAILING'), this.w / 2, this.h * 0.8 + 28, 16, FOE, 'center', true);
@@ -617,7 +647,7 @@ export class Hud {
       g.stroke();
       for (const a of world.assets) {
         const [ax, ay] = spot(a.pos);
-        g.fillStyle = a.hp > 0 ? GOOD : '#555';
+        g.fillStyle = a.hp <= 0 ? '#555' : world.rules.strike ? FOE : GOOD;
         g.fillRect(ax - 3, ay - 3, 6, 6);
       }
     }
@@ -628,7 +658,7 @@ export class Hud {
       g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     for (const p of world.planes) {
-      if (!p.alive || p === me) continue;
+      if (!p.alive || p === me || (world instanceof ArcadeWorld && world.dark && !world.seen(p, at.distanceTo(p.pos)))) continue;
       let [x, y] = spot(p.pos);
       const d = Math.hypot(x, y);
       if (d > r - 5) {

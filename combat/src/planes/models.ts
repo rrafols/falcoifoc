@@ -69,6 +69,7 @@ export const MODELS: Record<PlaneId, ModelSource> = {
   do335: coded('do335'),
   sm79: coded('sm79'),
   sm81: coded('sm81'),
+  sb2: coded('sb2'),
   f4u: coded('f4u'),
   ho229: coded('ho229'),
   me323: coded('me323'),

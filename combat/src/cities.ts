@@ -3,6 +3,7 @@
 // Each loaded tile is placed in the sim's UTM frame with its own linearised ECEF → UTM transform,
 // so curvature and meridian convergence stay exact across a town (and across Barcelona's blocks).
 import * as THREE from 'three';
+import { CITY_LIGHTS_GLSL, floodUniforms, nearLamps } from './citylights';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
@@ -182,6 +183,8 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
     shader.uniforms.uSelf = { value: self };
+    Object.assign(shader.uniforms, floodUniforms);
+    shader.uniforms.uLamps = nearLamps;
     shader.uniforms.uBurns = burns.uniform;
     shader.uniforms.uBurnRow = burns.rowOf(material);
     shader.uniforms.uLodBias = { value: Math.min(CITY_MAX_BIAS - 3, 2.5 * geometricError) };
@@ -217,11 +220,21 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
 varying float vBias;
 varying vec3 vCity;
 ${BURN_GLSL}`)
+      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
+${CITY_LIGHTS_GLSL}
+vec3 cityFace;`)
+      .replace('#include <opaque_fragment>', `{
+        vec2 dx = dFdx(vCity.xy), dy = dFdy(vCity.xy);
+        float dz = fwidth(vCity.z), night = cityNight();
+        if (night > 0.0) outgoingLight += night * cityGlow(vCity, cityFace, diffuseColor.rgb, dx, dy, dz);
+      }
+      #include <opaque_fragment>`)
       // The photos already have the light and shade of the day. The meshes have no normals either, and
       // lighting them triangle by triangle adds dark blotches: light them as nearly level ground.
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
-          float up = abs((vec4(normal, 0.0) * viewMatrix).z);
+          cityFace = (vec4(normal, 0.0) * viewMatrix).xyz;
+          float up = abs(cityFace.z);
           diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * smoothstep(0.55, 0.9, up) * 0.78);
           if (uBurnRow >= 0) diffuseColor.rgb = burnt(diffuseColor.rgb);

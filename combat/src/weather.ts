@@ -1,10 +1,14 @@
 // The weather: what the air, the light and the ground look like, what falls from the sky, and what it
 // does to the aircraft (WeatherRules, used by arcade.ts).
 import * as THREE from 'three';
-import { HORIZON, uAtm, ZENITH } from './sky';
+import { DAY_SUN, HORIZON, SUN_DIR, uAtm, ZENITH } from './sky';
 
 export type WeatherId = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow';
 export const WEATHERS: WeatherId[] = ['sunny', 'cloudy', 'rain', 'storm', 'snow'];
+
+/** Time of day. */
+export type TimeId = 'day' | 'dawn' | 'dusk' | 'night';
+export const TIMES: TimeId[] = ['day', 'dusk', 'night'];
 
 /** What the battle feels. All of it changes gradually when the weather does. */
 export interface WeatherRules {
@@ -20,6 +24,8 @@ export interface WeatherRules {
   ice: number;
   /** Danger of being struck when flying high, 0..1. */
   lightning: number;
+  /** Daylight, 0..1. */
+  day: number;
 }
 
 /** Numbers only, so that one weather can be blended into another. */
@@ -27,6 +33,9 @@ interface Look extends WeatherRules {
   horizon: string;
   zenith: string;
   cloud: string;
+  /** Glow round the sun or the moon, and the colour of its light. */
+  glow: string;
+  beam: string;
   fog: number; // 1/m
   sun: number;
   cover: number;
@@ -42,7 +51,7 @@ interface Look extends WeatherRules {
   wind: number; // m/s
 }
 
-const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', fog: 0, sun: 1, cover: 0, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
+const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
 const LOOKS: Record<WeatherId, Look> = {
   sunny: SUNNY,
   cloudy: { ...SUNNY, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 1.1e-4, sun: 0.35, cover: 0.8, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, sight: 6000, gust: 0.15 },
@@ -50,15 +59,54 @@ const LOOKS: Record<WeatherId, Look> = {
   storm: { ...SUNNY, horizon: '#707b86', zenith: '#3b444d', cloud: '#454d56', fog: 6.2e-4, sun: 0, cover: 1, light: 0.07, ambient: 0.56, wet: 1, waves: 1.7, fall: 1, wind: 16, sight: 2100, gust: 1, seek: 0.65, cool: 1.6, lightning: 1 },
   snow: { ...SUNNY, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 9e-4, sun: 0.05, cover: 1, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, sight: 1700, gust: 0.35, seek: 0.7, cool: 1.8, ice: 1 },
 };
-const COLOURS = ['horizon', 'zenith', 'cloud'] as const;
-type Mixed = Omit<Look, 'horizon' | 'zenith' | 'cloud'> & Record<(typeof COLOURS)[number], THREE.Color>;
-const mixed = (l: Look): Mixed => ({ ...l, horizon: new THREE.Color(l.horizon), zenith: new THREE.Color(l.zenith), cloud: new THREE.Color(l.cloud) });
+const COLOURS = ['horizon', 'zenith', 'cloud', 'glow', 'beam'] as const;
+type Mixed = Omit<Look, (typeof COLOURS)[number]> & Record<(typeof COLOURS)[number], THREE.Color>;
+const mixed = (l: Look): Mixed => ({ ...l, horizon: new THREE.Color(l.horizon), zenith: new THREE.Color(l.zenith), cloud: new THREE.Color(l.cloud), glow: new THREE.Color(l.glow), beam: new THREE.Color(l.beam) });
+
+/** What the hour does to any weather: factors for its colours (linear) and its light, and where the sun or the moon is. */
+interface Hour {
+  horizon: [number, number, number];
+  zenith: [number, number, number];
+  cloud: [number, number, number];
+  glow: [number, number, number];
+  beam: string;
+  sun: number;
+  light: number;
+  ambient: number;
+  day: number;
+  /** Aircraft can't be made out from farther than this, m. */
+  sight: number;
+  from: THREE.Vector3;
+}
+const toSun = (east: number, north: number, up: number) => new THREE.Vector3(east, north, up).normalize();
+const HOURS: Record<Exclude<TimeId, 'day'>, Hour> = {
+  dawn: { horizon: [1.25, 0.72, 0.56], zenith: [1.2, 0.62, 0.5], cloud: [0.85, 0.5, 0.48], glow: [1.3, 0.62, 0.36], beam: '#ffbf94', sun: 0.85, light: 0.85, ambient: 0.6, day: 0.62, sight: 9000, from: toSun(0.86, -0.42, 0.3) },
+  dusk: { horizon: [1.15, 0.56, 0.36], zenith: [1.1, 0.46, 0.42], cloud: [0.8, 0.4, 0.34], glow: [1.45, 0.52, 0.2], beam: '#ffa76a', sun: 0.9, light: 0.85, ambient: 0.52, day: 0.55, sight: 9000, from: toSun(-0.9, -0.33, 0.27) },
+  night: { horizon: [0.05, 0.075, 0.115], zenith: [0.13, 0.085, 0.075], cloud: [0.035, 0.045, 0.06], glow: [0.16, 0.21, 0.3], beam: '#a9c2ff', sun: 0.6, light: 0.17, ambient: 0.14, day: 0.075, sight: 1300, from: toSun(0.35, -0.75, 0.52) },
+};
+function atHour(l: Look, time: TimeId): Mixed {
+  const m = mixed(l);
+  if (time === 'day') return m;
+  const h = HOURS[time], by = (c: THREE.Color, [r, g, b]: [number, number, number]) => c.setRGB(c.r * r, c.g * g, c.b * b);
+  by(m.horizon, h.horizon);
+  by(m.zenith, h.zenith);
+  by(m.cloud, h.cloud);
+  m.glow.setRGB(...h.glow);
+  m.beam.set(h.beam);
+  m.sun *= h.sun;
+  m.light *= h.light;
+  m.ambient *= h.ambient;
+  m.day = h.day;
+  m.sight = Math.min(m.sight, h.sight);
+  return m;
+}
 
 const CHANGE = 9; // s to go from one weather to another
 const NEAR = 6; // s of thunder at most
 
 export class Weather extends THREE.Group {
   kind: WeatherId = 'sunny';
+  time: TimeId = 'day';
   /** As it is right now; also read by the battle, which keeps this object. */
   readonly now: Mixed = mixed(SUNNY);
   readonly wind = new THREE.Vector3();
@@ -80,11 +128,13 @@ export class Weather extends THREE.Group {
   }
   private full: { sun: number; sky: number };
 
-  set(id: WeatherId, gradually = false): void {
-    if (id === this.kind && this.k >= 1) return;
+  set(id: WeatherId, gradually = false, time = this.time): void {
+    if (id === this.kind && time === this.time && this.k >= 1) return;
     this.kind = id;
-    this.from = { ...this.now, horizon: this.now.horizon.clone(), zenith: this.now.zenith.clone(), cloud: this.now.cloud.clone() };
-    this.to = mixed(LOOKS[id]);
+    this.time = time;
+    SUN_DIR.copy(time === 'day' ? DAY_SUN : HOURS[time].from);
+    this.from = { ...this.now, horizon: this.now.horizon.clone(), zenith: this.now.zenith.clone(), cloud: this.now.cloud.clone(), glow: this.now.glow.clone(), beam: this.now.beam.clone() };
+    this.to = atHour(LOOKS[id], time);
     this.k = gradually ? 0 : 1;
     this.blend();
     this.paint(0);
@@ -127,7 +177,7 @@ export class Weather extends THREE.Group {
     const gusty = 1 + 0.35 * Math.sin(performance.now() / 2300) * now.gust;
     this.wind.set(now.wind * 0.92 * gusty, now.wind * 0.39 * gusty, 0);
     this.paint(light);
-    this.drops.update(dt, camera, now.fall, now.flakes, this.wind, pixels);
+    this.drops.update(dt, camera, now.fall, now.flakes, this.wind, pixels, now.day);
   }
 
   /** Tells the shaders and the lights. */
@@ -139,7 +189,8 @@ export class Weather extends THREE.Group {
     u[7] = now.sun;
     now.cloud.toArray(u, 8);
     u[11] = now.cover;
-    u.set([light, now.snow, now.wet, now.waves], 12);
+    u.set([light, now.snow, now.wet, now.waves, now.day, now.glow.r, now.glow.g, now.glow.b, SUN_DIR.x, SUN_DIR.y, SUN_DIR.z], 12);
+    this.sun.color.copy(now.beam);
     this.sun.intensity = this.full.sun * now.light;
     this.sky.intensity = this.full.sky * (now.ambient + light * 1.6);
   }
@@ -200,7 +251,7 @@ class Precipitation extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shad
     this.visible = false;
   }
 
-  update(dt: number, camera: THREE.PerspectiveCamera, amount: number, flakes: number, wind: THREE.Vector3, pixels: number): void {
+  update(dt: number, camera: THREE.PerspectiveCamera, amount: number, flakes: number, wind: THREE.Vector3, pixels: number, day: number): void {
     this.visible = amount > 0.02;
     const cam = camera.position, u = this.material.uniforms;
     if (dt > 0) {
@@ -217,7 +268,7 @@ class Precipitation extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shad
     fall.sub(this.moving).multiplyScalar(0.013 - 0.0095 * flakes);
     u.uWidth.value = 0.006 + 0.016 * flakes;
     u.uPixel.value = (0.55 * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / pixels;
-    const bright = 0.55 + 0.4 * flakes;
+    const bright = (0.55 + 0.4 * flakes) * Math.max(day, 0.12);
     u.uColor.value.set(bright, bright * 1.03, bright * 1.07, (0.42 + 0.5 * flakes) * Math.min(1, amount * 1.4));
     this.geometry.instanceCount = Math.round(COUNT * amount);
   }

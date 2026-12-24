@@ -4,8 +4,9 @@ import * as THREE from 'three';
 
 export const HORIZON = new THREE.Color('#c3d3e2');
 export const ZENITH = new THREE.Color('#3a6eaa');
-/** Direction towards the sun: south-south-west, about 44° up, roughly as in the orthophotos. */
-export const SUN_DIR = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
+/** Direction towards the sun: by day south-south-west, about 44° up, roughly as in the orthophotos. weather.ts moves it, and makes it the moon at night. */
+export const DAY_SUN = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
+export const SUN_DIR = DAY_SUN.clone();
 /** Seconds, for drifting clouds and waves. */
 export const skyTime = { value: 0 };
 
@@ -13,18 +14,18 @@ export const skyTime = { value: 0 };
  * The air, shared by every shader that shows it (weather.ts changes it). A plain array, because
  * three.js copies vectors when it makes a material's uniforms, but keeps a typed array as it is.
  * 0 horizon, fog (1/m) · 1 zenith, sun (0..1) · 2 underside of the clouds, how much they cover (0..1)
- * · 3 lightning, snow on the ground, wet ground, height of the waves
+ * · 3 lightning, snow on the ground, wet ground, height of the waves · 4 daylight (0..1), colour of the
+ * sun's or the moon's glow · 5 direction towards it
  */
-export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1]) };
-
-const v3 = (x: number, y: number, z: number) => `vec3(${x.toFixed(6)}, ${y.toFixed(6)}, ${z.toFixed(6)})`;
+export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1, 1, 1, 0.86, 0.66, ...DAY_SUN.toArray(), 0]) };
 
 export const ATMOSPHERE_GLSL = /* glsl */ `
 #ifndef ATMOSPHERE
 #define ATMOSPHERE
-const vec3 SUN_DIR = ${v3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z)};
-uniform vec4 uAtm[4];
-const vec3 SUN_GLOW = vec3(1.0, 0.86, 0.66);
+uniform vec4 uAtm[6];
+#define SUN_DIR uAtm[5].xyz
+#define SUN_GLOW uAtm[4].yzw
+#define DAYLIGHT uAtm[4].x
 /** Clear-sky radiance towards a unit direction (Z up), without the sun's disc. */
 vec3 atmSky(vec3 d) {
   float h = max(d.z, 0.0);
@@ -86,8 +87,8 @@ export function skyReflections(renderer: THREE.WebGLRenderer): THREE.Texture {
     fragmentShader: `varying vec3 vDir;\n${ATMOSPHERE_GLSL}
       void main() {
         vec3 d = normalize(vDir);
-        vec3 c = mix(atmSky(vec3(d.xy, max(d.z, 0.0))), vec3(0.12, 0.13, 0.09), smoothstep(0.02, -0.12, d.z));
-        c += vec3(1.0, 0.93, 0.8) * 14.0 * uAtm[1].w * smoothstep(0.9965, 0.999, dot(d, SUN_DIR));
+        vec3 c = mix(atmSky(vec3(d.xy, max(d.z, 0.0))), vec3(0.12, 0.13, 0.09) * DAYLIGHT, smoothstep(0.02, -0.12, d.z));
+        c += SUN_GLOW * 14.0 * uAtm[1].w * smoothstep(0.9965, 0.999, dot(d, SUN_DIR));
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
@@ -146,7 +147,7 @@ export function createSky(): THREE.Mesh {
           float n = fbm(vec2(p.x * 0.7 + warp, p.y * 1.7 - warp)); // stretched into streaks
           float cover = smoothstep(0.42, 0.62, fbm(p * 0.22 + 11.0)); // patches of cloud and clear sky
           float a = smoothstep(0.38, 0.85, n) * cover * smoothstep(0.015, 0.16, d.z) * 0.8 * (1.0 - uAtm[2].w);
-          c = mix(c, vec3(0.86, 0.89, 0.93) + SUN_GLOW * 0.3 * pow(m, 12.0), a);
+          c = mix(c, vec3(0.86, 0.89, 0.93) * DAYLIGHT + SUN_GLOW * uAtm[1].w * 0.3 * pow(m, 12.0), a);
         }
         // The low ones of bad weather, at 5 km. The horizon stays clear of them: the haze hides it.
         float over = uAtm[2].w;
@@ -157,7 +158,15 @@ export function createSky(): THREE.Mesh {
           c = mix(c, cloud, a);
           m *= 1.0 - 0.0006 * a; // no sun's disc through them
         }
-        c += uAtm[1].w * vec3(1.0, 0.95, 0.85) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
+        // Stars, where neither clouds nor haze hide them.
+        float dark = smoothstep(0.3, 0.08, DAYLIGHT) * (1.0 - over) * smoothstep(0.05, 0.35, d.z);
+        if (dark > 0.0) {
+          vec3 q = d * 210.0, cell = floor(q);
+          float pick = hash(cell.xy + cell.z * 17.3);
+          vec3 at = fract(q) - 0.5 - 0.3 * (vec3(hash(cell.yz), hash(cell.zx), hash(cell.xy + 5.0)) - 0.5);
+          c += vec3(0.85, 0.92, 1.0) * dark * step(0.988, pick) * (0.15 + 0.85 * fract(pick * 977.0)) * smoothstep(0.16, 0.03, length(at));
+        }
+        c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.95, 0.85), 0.6 * DAYLIGHT) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
         c += (hash(gl_FragCoord.xy) - 0.5) / 400.0; // dither: no banding in the gradient
         gl_FragColor = vec4(max(c, 0.0), 1.0);
         #include <colorspace_fragment>

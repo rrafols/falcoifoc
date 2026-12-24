@@ -79,10 +79,13 @@ export class TouchControls {
 
   /** In the language of the page. */
   label(): void {
-    for (const el of this.root.querySelectorAll<HTMLElement>('button')) el.setAttribute('aria-label', this.names[el.className]());
+    for (const el of this.root.querySelectorAll<HTMLElement>('button')) el.setAttribute('aria-label', this.names[el.classList[0]]());
   }
-  show(on: boolean, missiles = true): void {
-    this.root.querySelector<HTMLElement>('.missile')!.hidden = !missiles;
+  show(on: boolean, missiles = true, bombs = false, gunner = false): void {
+    const missile = this.root.querySelector<HTMLElement>('.missile')!;
+    missile.hidden = !missiles;
+    missile.classList.toggle('bomb', bombs);
+    for (const a of ['boost', 'brake']) this.root.querySelector<HTMLElement>(`.${a}`)!.hidden = gunner;
     if (this.root.hidden !== on) return;
     this.root.hidden = !on;
     if (!on) {

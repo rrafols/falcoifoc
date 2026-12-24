@@ -20,7 +20,8 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 | Pedraforca | `pedraforca` | Six waves. Keep the bombers off a camp at the foot of the mountain |
 | Montserrat | `montserrat` | Six waves. Keep the bombers off an airfield on the plain below the mountain; dive bombers come early |
 | Vall de Núria | `nuria` | Six waves. Keep the bombers off three radars at the bottom of a deep valley; faster fighters from the start |
-| Historical | `hist-barcelona`, `hist-penedes`, `hist-ebro`, `hist-vilajuiga` | Barcelona in March 1938, the Penedès airfields, the bridges of the Ebro and the last fight at Vilajuïga (`HISTORIC` in `src/arcade.ts`). Only the I-15 and I-16 to fly, guns and no missiles, enemies of the time, and the 1956–57 aerial photos except in Barcelona. What is simplified is said in the menu |
+| Historical | `hist-…`: `barcelona`, `segre`, `senia`, `ebro`, `penedes`, `nit`, `vilajuiga` | Seven missions of 1938–39 with guns only (`HISTORIC` in `src/arcade.ts`). In `segre` you bomb a column of lorries; in `senia` you escort SB-2 bombers to an airfield, or fly as gunner in one; `nit` is a night raid on Barcelona. What is invented is said in each `simplified`. |
+| Campaign | `camp-…` | The same missions in order of date. The squadron starts with 24 aircraft and what is lost stays lost; 4 arrive after each mission won. Saved in the browser (`src/campaign.ts`). |
 | Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
 | Endless, in the four places | `barcelona-endless`, `pedraforca-endless`, `montserrat-endless`, `nuria-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
@@ -85,6 +86,11 @@ Add `&wave=10` to the address to start at that wave, for example `?battle=barcel
 airship, with a random upgrade for each wave skipped. `&planes=90` makes massive fights: that many aircraft in each wave, a third of them on your side
 (up to 200). Those games don't count for the best score.
 
+**Time of day**, also in the menu: day, dusk or night (some missions have their own; the daily challenge is always by day).
+At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
+Barcelona has windows, and lamps along its real streets; so do the villages around Núria, Pedraforca and Montserrat, with a light at
+lonely houses. Stadiums and the sanctuaries of Núria and Montserrat are floodlit (`src/citylights.ts`, `src/floodlit.ts`). Places with photos of 1956 have no lights: the streets known are today's.
+
 The historical battles of the Spanish Civil War are off the menu for now, but still in the code:
 `?battle=madrid`, `jarama`, etc. (ids in `src/battles.ts`). The rest of the menu is written for the arcade.
 
@@ -101,6 +107,9 @@ the aim leans towards it a little. Graphics are lighter: fewer pixels, a coarser
 `?touch=1` and `?lite=1` try the controls and the graphics on a computer, `=0` turns them off.
 
 Settings has other keys, inverted aim, volumes, colours for colour blindness, full screen and the language.
+
+In missions with bombs, the missile key drops one: the cross shows where it would fall, and turns green over a target.
+As gunner the pilot flies: aim with the mouse, fire as usual, C to look from outside.
 
 ## How it works
 
@@ -128,6 +137,8 @@ Settings has other keys, inverted aim, volumes, colours for colour blindness, fu
 | `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |
 | `src/damage.ts` | Damage by parts, bullet holes, parts breaking off |
+| `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |
+| `src/campaign.ts` | The campaign: missions done and aircraft left |
 | `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships, camp, airfield and radars to protect |
 | `src/fleet.ts` | Which aircraft models are in memory: those of this wave and the next |
 | `src/planes/paint.ts`, `paint.worker.ts` | Textures of the coded aircraft, painted in a worker; blue and red share all but the colour |
@@ -182,6 +193,8 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../NOTICE) i
   cuttings and quarries newer than the photos are in it.
 - A few false peaks in that model, around Núria and south-west of Montserrat, are replaced with ICGC's 5 m
   elevation model (CC BY 4.0): `src/terrain/patches.ts`.
+- Street lamps: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+  `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.
 - 3D city of Barcelona: © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
   `public/cities/` holds only the index of tiles.
   `node scripts/build-city-index.mjs` builds it from `flightsim/`'s, with everything within 5 km of the battles in

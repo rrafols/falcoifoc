@@ -52,8 +52,10 @@ export class Effects extends THREE.Points {
           void main() {
             vec3 air, glow;
             atmAir(cameraPosition, position, air, glow);
-            vTop = encoded(look.rgb * 1.18 * air + glow); // lit from above
-            vBottom = encoded(look.rgb * 0.82 * air + glow);
+            // Smoke and dust need light; fire (orange) has its own.
+            vec3 seen = look.rgb * (look.r > 0.7 && look.r > look.b * 2.0 ? 1.0 : DAYLIGHT);
+            vTop = encoded(seen * 1.18 * air + glow); // lit from above
+            vBottom = encoded(seen * 0.82 * air + glow);
             vec4 mvPosition = viewMatrix * vec4(position, 1.0);
             gl_Position = projectionMatrix * mvPosition;
             float px = size * uScale / max(-mvPosition.z, 0.1);
