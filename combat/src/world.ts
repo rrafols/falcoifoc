@@ -213,6 +213,11 @@ export class World extends THREE.Group {
   protected assist(_p: Plane, _from: THREE.Vector3, _speed: number): THREE.Vector3 | null {
     return null;
   }
+  /** Damage of a bullet when it arrives. Realistic: those that don't explode do it with the speed they have left. */
+  private punch(b: Bullet, p: Plane): number {
+    if (!b.by.arcade?.real || b.damage >= 4) return b.damage;
+    return b.damage * THREE.MathUtils.clamp(tmp.copy(b.vel).sub(p.vel).lengthSq() / 800 ** 2, 0.25, 1.4);
+  }
   /** Seconds between being shot down and the next aircraft. */
   get downTime(): number {
     return 4;
@@ -351,7 +356,7 @@ export class World extends THREE.Group {
         const gun = guns[0];
         while (p.gunTimer <= 0) {
           p.gunTimer += 1 / gun.rate;
-          if (!p.arcade) p.ammo--;
+          if (!p.arcade || p.arcade.real) p.ammo--;
           for (const g of guns) {
             const at = new THREE.Vector3(...g.at).applyQuaternion(p.quat).add(p.pos);
             // Guns converge 250 m ahead.
@@ -469,11 +474,11 @@ export class World extends THREE.Group {
         const wing = own !== undefined ? null : segmentBox(localPrev, local, s.length * 0.02, s.area / s.span / 2.2, s.span / 2, (s.id === 'i15' || s.id === 'cr32' ? 0.85 : 0.3) + easy);
         if (body === null && wing === null) continue;
         b.life = 0;
-        const at = b.prev.clone().lerp(b.pos, body ?? wing!);
-        this.impact(p, localPrev.lerp(local, body ?? wing!), body === null, b.damage, b.by, at, b.vel);
+        const at = b.prev.clone().lerp(b.pos, body ?? wing!), punch = this.punch(b, p);
+        this.impact(p, localPrev.lerp(local, body ?? wing!), body === null, punch, b.by, at, b.vel);
         this.effects.spark(at, p.vel);
         // Engine, pilot and tanks are in the fuselage.
-        this.hurt(p, b.damage * (body !== null ? 0.8 + Math.random() * 1.2 : 0.35 + Math.random() * 0.4), b.by);
+        this.hurt(p, punch * (body !== null ? 0.8 + Math.random() * 1.2 : 0.35 + Math.random() * 0.4), b.by);
         if (b.by === this.player) this.events.sound('hit', at);
         if (p === this.player) this.events.sound('struck', at);
         break;

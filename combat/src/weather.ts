@@ -109,6 +109,8 @@ const NEAR = 6; // s of thunder at most
 export class Weather extends THREE.Group {
   kind: WeatherId = 'sunny';
   time: TimeId = 'day';
+  /** In the menu: thinner air, fewer clouds and a quieter fall, to see the place as well as its weather. The battle has it all. */
+  preview = false;
   /** As it is right now; also read by the battle, which keeps this object. */
   readonly now: Mixed = mixed(SUNNY);
   readonly wind = new THREE.Vector3();
@@ -141,6 +143,11 @@ export class Weather extends THREE.Group {
     this.blend();
     this.paint(0);
     if (!gradually) this.onSettled?.();
+  }
+
+  /** How much there is of the clouds to fly into. */
+  get heaps(): number {
+    return this.preview ? Math.min(this.now.heaps, 0.4 - 0.08 * this.now.cover) : this.now.heaps;
   }
 
   private blend(): void {
@@ -179,14 +186,14 @@ export class Weather extends THREE.Group {
     const gusty = 1 + 0.35 * Math.sin(performance.now() / 2300) * now.gust;
     this.wind.set(now.wind * 0.92 * gusty, now.wind * 0.39 * gusty, 0);
     this.paint(light);
-    this.drops.update(dt, camera, now.fall, now.flakes, this.wind, pixels, now.day);
+    this.drops.update(dt, camera, now.fall, now.flakes, this.wind, pixels, now.day, this.preview);
   }
 
   /** Tells the shaders and the lights. */
   private paint(light: number): void {
     const { now } = this, u = uAtm.value;
     now.horizon.toArray(u, 0);
-    u[3] = now.fog;
+    u[3] = this.preview ? now.fog / (1 + now.fog / 1.6e-4) : now.fog;
     now.zenith.toArray(u, 4);
     u[7] = now.sun;
     now.cloud.toArray(u, 8);
@@ -253,7 +260,8 @@ class Precipitation extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shad
     this.visible = false;
   }
 
-  update(dt: number, camera: THREE.PerspectiveCamera, amount: number, flakes: number, wind: THREE.Vector3, pixels: number, day: number): void {
+  update(dt: number, camera: THREE.PerspectiveCamera, amount: number, flakes: number, wind: THREE.Vector3, pixels: number, day: number, still: boolean): void {
+    if (still) amount *= 0.6 + 0.4 * flakes;
     this.visible = amount > 0.02;
     const cam = camera.position, u = this.material.uniforms;
     if (dt > 0) {
@@ -262,7 +270,12 @@ class Precipitation extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shad
       this.last.copy(cam);
     }
     if (!this.visible) return;
-    const fall = u.uStreak.value.copy(wind).setZ(-(9 + (1.6 - 9) * flakes)) as THREE.Vector3;
+    if (still) {
+      // The menu's camera flies fast round the place, but it should look as if one stood there.
+      this.fallen.addScaledVector(this.moving, dt);
+      this.moving.set(0, 0, 0);
+    }
+    const fall = u.uStreak.value.copy(wind).multiplyScalar(still ? 0.35 : 1).setZ(-(9 + (1.6 - 9) * flakes)) as THREE.Vector3;
     this.fallen.addScaledVector(fall, dt);
     const wrap = (v: number) => v - Math.floor(v);
     u.uShift.value.set(...(['x', 'y', 'z'] as const).map((a) => wrap((this.fallen[a] - cam[a]) / BOX)));

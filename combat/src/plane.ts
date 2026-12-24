@@ -34,8 +34,20 @@ export interface ArcadeState {
   shake: number;
   /** Gusts: how fast they roll, pitch and turn the aircraft, rad/s. */
   gust: THREE.Vector3;
+  /** Realistic flight: the physics below instead of the arcade handling, except while `aim` flies it. */
+  real: boolean;
+  /** Realistic: the player has the stick, and can pull the wings past what they hold. */
+  raw: boolean;
+  /** Realistic: how far the wings have let go, 0..1. */
+  stall: number;
+  /** Realistic: what hard turns have done to the pilot, 0..1: from 0.5 the sight goes, at 1 the arms too. */
+  strain: number;
 }
-export const newArcadeState = (): ArcadeState => ({ boost: 1, boosting: false, heat: 0, jammed: false, aim: null, power: 1, agility: 1, pull: 0, shake: 0, gust: new THREE.Vector3() });
+/** Realistic: bullets lose this share of their speed per second. */
+export const BULLET_DRAG = 0.55;
+/** Realistic: how much power the engine gives above its maximum while the player asks for it. */
+const EMERGENCY = 1.18;
+export const newArcadeState = (): ArcadeState => ({ boost: 1, boosting: false, heat: 0, jammed: false, aim: null, power: 1, agility: 1, pull: 0, shake: 0, gust: new THREE.Vector3(), real: false, raw: false, stall: 0, strain: 0 });
 
 let nextId = 1;
 const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
@@ -80,6 +92,7 @@ export class Plane {
   private turning = new THREE.Vector3(); // mouse flight: angular velocity, world frame
   private rollRate = 0;
   private fallSpin = 0;
+  private drop = 1; // the wing that goes first in a stall
   private readonly drag: number; // parasitic, per v² at sea level
   private readonly induced: number;
 
@@ -126,14 +139,18 @@ export class Plane {
     this.vel.copy(this.fwd).multiplyScalar(this.speed);
   }
 
+  /** Flies by the laws of physics: the historical battles, and the realistic mode. */
+  get physical(): boolean {
+    return !this.arcade || (this.arcade.real && !this.arcade.aim);
+  }
   /** Greatest load factor the wings can give at this speed and altitude. */
   get maxLift(): number {
-    if (this.arcade && this.state !== 'falling') return this.spec.gMax * this.arcade.agility;
+    if (!this.physical && this.state !== 'falling') return this.spec.gMax * this.arcade!.agility;
     const q = 0.5 * RHO0 * Math.exp(-this.pos.z / 9500) * this.speed * this.speed;
-    return (q * this.spec.area * this.spec.clMax) / (this.spec.mass * G);
+    return ((q * this.spec.area * this.spec.clMax) / (this.spec.mass * G)) * (this.arcade?.agility ?? 1);
   }
   get stalling(): boolean {
-    return !this.arcade && this.maxLift < 1.05;
+    return this.physical && (this.maxLift < 1.05 || (this.arcade?.stall ?? 0) > 0.3);
   }
   /** Stick position for a load factor (g); a centred stick holds the flight path. */
   stickFor(load: number): number {
@@ -165,14 +182,25 @@ export class Plane {
       return;
     }
     this.turning.set(0, 0, 0);
+    const real = this.physical ? this.arcade : null;
     const lift = this.maxLift;
     const hurt = 1 - 0.3 * this.damage;
 
     // Load factor asked for by the stick, limited by the wings and the pilot.
     const rest = Math.hypot(this.fwd.x, this.fwd.y);
-    const top = Math.max(rest + 0.1, Math.min(s.gMax, lift));
+    // Realistic: a pilot who has pulled too hard for too long can't pull any more.
+    const strong = real ? THREE.MathUtils.lerp(s.gMax, Math.min(s.gMax, 4), THREE.MathUtils.smoothstep(real.strain, 0.75, 1)) : s.gMax;
+    const top = Math.max(rest + 0.1, Math.min(strong, lift * (real?.raw ? 1.18 : 1)));
     let n = c.pitch >= 0 ? rest + c.pitch * (top - rest) : rest + c.pitch * (rest + 2);
-    n = THREE.MathUtils.clamp(n, -0.6 * lift, lift);
+    if (real) {
+      // Pulling past what the wings hold, or too slow to be held up: they let go little by little, one before the other.
+      if (lift < 1.02 || n > lift * 1.03) {
+        if (real.stall === 0) this.drop = Math.random() < 0.5 ? 1 : -1;
+        real.stall = Math.min(1, real.stall + dt * (lift < 1.02 ? 1.3 : 0.9));
+      } else real.stall = Math.max(0, real.stall - dt * 1.4);
+      real.strain = THREE.MathUtils.clamp(real.strain + dt * (this.load > 5.5 ? (this.load - 5.5) * 0.11 : -0.3), 0, 1);
+    }
+    n = THREE.MathUtils.clamp(n, -0.6 * lift, lift * (1 - 0.45 * (real?.stall ?? 0)));
     this.load += (n - this.load) * (1 - Math.exp(-dt * 6));
 
     // Acceleration across the flight path turns it: lift + gravity + a little rudder.
@@ -186,20 +214,29 @@ export class Plane {
     if (w > 1e-6) this.quat.premultiply(tmpQ.setFromAxisAngle(omega.divideScalar(w), w * dt));
 
     // Ailerons need airspeed, and stiffen at high speed.
-    const authority = this.arcade ? 1 : Math.min(1, v / 45) * (1 - 0.45 * THREE.MathUtils.smoothstep(v, s.vmax, s.vne));
-    this.rollRate += (c.roll * s.rollRate * authority * hurt - this.rollRate) * (1 - Math.exp(-dt * 7));
+    const authority = !this.physical ? 1 : Math.min(1, v / 45) * (1 - 0.45 * THREE.MathUtils.smoothstep(v, s.vmax, s.vne));
+    const loose = real?.stall ?? 0;
+    this.rollRate += (c.roll * s.rollRate * authority * hurt * (1 - 0.7 * loose) + this.drop * 2.2 * loose * loose - this.rollRate) * (1 - Math.exp(-dt * 7));
     this.quat.multiply(tmpQ.setFromAxisAngle(X, this.rollRate * dt)).normalize();
 
-    if (this.arcade && !falling) {
+    if (this.arcade && !falling && !this.physical) {
       if (this.arcade.pull) this.quat.multiply(tmpQ.setFromAxisAngle(X, this.arcade.pull * 1.1 * dt)).normalize();
       this.arcadeSpeed(dt);
       return;
     }
 
+    if (real) {
+      // A damaged wing or tail, and gusts.
+      const roll = real.pull * 1.1 + real.shake * 0.5, bump = real.gust.length();
+      if (roll) this.quat.multiply(tmpQ.setFromAxisAngle(X, roll * dt));
+      if (bump > 1e-4) this.quat.multiply(tmpQ.setFromAxisAngle(tmpV.copy(real.gust).divideScalar(bump), bump * dt));
+      this.quat.normalize();
+    }
+
     // Thrust, drag, and gravity along the path.
-    const power = (PROP_EFFICIENCY * s.power * c.throttle * Math.min(1, rho * 1.2) * (1 - 0.35 * this.damage)) / s.mass;
+    const power = (PROP_EFFICIENCY * s.power * c.throttle * Math.min(1, rho * 1.2) * (real ? real.power * (real.boosting ? EMERGENCY : 1) : 1 - 0.35 * this.damage)) / s.mass;
     const thrust = Math.min(power / v, 4.5);
-    const d = this.drag * rho * v * v * (falling ? 1.6 : 1) + (this.induced * this.load * this.load) / (rho * v * v);
+    const d = this.drag * rho * v * v * (falling ? 1.6 : 1 + 2 * loose) + (this.induced * this.load * this.load) / (rho * v * v);
     this.speed += (thrust - d - G * this.fwd.z) * dt;
     this.speed = THREE.MathUtils.clamp(this.speed, 8, s.vne * 1.15);
 

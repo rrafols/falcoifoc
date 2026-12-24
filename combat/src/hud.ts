@@ -427,13 +427,13 @@ export class Hud {
     };
     const a = me.arcade;
     if (me.spec.id === 'sb2' && a) this.text(t('You are the gunner'), x, y + 51, 11, '#c9d4df');
-    else if (a) bar(t('Boost'), a.boost, y + 44, a.boosting ? GOLD : FRIEND, s.keys.boost);
+    else if (a && !a.real) bar(t('Boost'), a.boost, y + 44, a.boosting ? GOLD : FRIEND, s.keys.boost);
     else bar(t('Throttle'), me.controls.throttle, y + 44, '#fff', `${Math.round(me.controls.throttle * 100)}%`);
     const left = 1 - me.damage;
     bar(t('Airframe'), left, y + 62, left > 0.6 ? GOOD : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
-    if (a) bar(t('Gun heat'), a.heat, y + 80, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
+    if (a && (!a.real || me.spec.id === 'sb2')) bar(t('Gun heat'), a.heat, y + 80, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
     else bar(t('Rounds'), me.ammo / me.spec.ammo, y + 80, me.ammo ? '#fff' : FOE, `${me.ammo * me.spec.guns.length}`);
-    this.text(`${me.load.toFixed(1)} g${a ? '' : me.bombs ? `  ·  ${t('Bombs')}: ${'●'.repeat(me.bombs)} (B)` : ''}`, x, y + 108, 12, me.bombs ? '#ff9f43' : '#c9d4df');
+    this.text(`${me.load.toFixed(1)} g${a?.real ? `  ·  ${t('Boost')} ${Math.round(a.boost * 100)}%` : a ? '' : me.bombs ? `  ·  ${t('Bombs')}: ${'●'.repeat(me.bombs)} (B)` : ''}`, x, y + 108, 12, a?.boosting && a.real ? GOLD : me.bombs ? '#ff9f43' : '#c9d4df');
   }
 
   private warnings(world: World, me: Plane): void {
@@ -442,7 +442,18 @@ export class Hud {
     if (me.spec.id === 'sb2') void 0;
     else if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text(t('PULL UP'), this.w / 2, y, 26, FOE, 'center', true);
     else if (me.stalling) this.text(t('STALL · lower the nose'), this.w / 2, y, 20, FOE, 'center', true);
-    else if (!me.arcade && me.speed > me.spec.vne * 0.97) this.text(t('TOO FAST'), this.w / 2, y, 20, FOE, 'center', true);
+    else if (me.physical && me.speed > me.spec.vne * 0.95) this.text(t('TOO FAST'), this.w / 2, y, 20, FOE, 'center', true);
+    const wait = world instanceof ArcadeWorld ? world.rearming : 0;
+    if (wait) this.text(t('Out of ammunition · {n} s', { n: Math.ceil(wait) }), this.w / 2, this.h * 0.8, 16, GOLD, 'center', true);
+    // Blacking out: the sight closes in from the sides.
+    const dim = me.arcade?.real ? THREE.MathUtils.smoothstep(me.arcade.strain, 0.45, 1) : 0;
+    if (dim > 0) {
+      const g = this.g, far = Math.hypot(this.w, this.h) / 2, grad = g.createRadialGradient(this.w / 2, this.h / 2, far * (0.75 - 0.6 * dim), this.w / 2, this.h / 2, far * (1.25 - 0.55 * dim));
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, `rgba(0,0,0,${0.95 * Math.min(1, dim * 1.5)})`);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, this.w, this.h);
+    }
     const age = (performance.now() - this.struck) / 500;
     if (age < 1) {
       const g = this.g, grad = g.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.35, this.w / 2, this.h / 2, this.h * 0.85);

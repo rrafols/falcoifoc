@@ -46,7 +46,7 @@ import { World, type WorldEvents } from './world';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Settings ----------
-const settings = /* @saved */ { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, keys: {} as Partial<Keys> };
+const settings = /* @saved */ { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys> };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('combat') ?? '{}'));
 } catch {
@@ -104,7 +104,11 @@ const myTime = (): TimeId => (!arcade || isDaily() ? 'day' : battle.arcade!.time
 const blues = (): PlaneId[] => [...new Set<PlaneId>([myPlane(), ...(battle.arcade?.strike ? ['sb2' as const] : []), ...(myPlane() === 'sb2' ? ['i16' as const] : [])])];
 const myWeather = () => (isDaily() ? daily.weather : settings.weather);
 const mySkill = () => (isDaily() ? '0.5' : settings.skill);
-const bestKey = () => (isDaily() ? `daily ${daily.day}` : battle.id);
+/** Flight and guns by the laws of physics; the older historical battles always are. */
+const realistic = () => arcade && settings.realistic;
+/** Missions without missiles. */
+const gunsOnly = () => realistic() || !!battle.arcade?.gunsOnly;
+const bestKey = () => (isDaily() ? `daily ${daily.day}` : battle.id) + (realistic() ? ' realistic' : '');
 const mySide = (): Side => (arcade ? BLUE : settings.side);
 const bests: Record<string, number> = JSON.parse((() => {
   try {
@@ -212,7 +216,7 @@ function openBattle(b: Battle): void {
   battle = b;
   arcade = !!b.arcade;
   quick = b.arcade?.mode === 'quick';
-  input.steepest = arcade ? 1.15 : 1.45;
+  input.steepest = arcade && !settings.realistic ? 1.15 : 1.45;
   const a = b.arcade;
   clouds.base = a ? a.level + 0.5 * (a.ceiling - a.level) : 1900;
   if (ground !== groundOf(b)) {
@@ -387,7 +391,7 @@ async function startBattle(): Promise<void> {
     },
   };
   world = arcade
-    ? new ArcadeWorld(battle, { plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, stock: inCampaign() ? campaign.stock : undefined, weather: weather.now, clouds }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
+    ? new ArcadeWorld(battle, { realistic: realistic(), plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, stock: inCampaign() ? campaign.stock : undefined, weather: weather.now, clouds }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
     : new World(battle, settings.side, myPlane(), { enemy: Number(settings.skill), friend: 0.5 }, terrain, origin, models, effects, events);
   if (world instanceof ArcadeWorld) {
     world.wave = Math.min(firstWave, world.waves) - 1;
@@ -462,7 +466,7 @@ function show(m: Mode): void {
         $('p-title').textContent = won ? t('All waves cleared') : t('Game over');
         $('p-text').textContent = w.score > best && ranked() ? t('A new record!') : `${w.ending || (won ? '' : t('You have no aircraft left.'))} ${tb(battle.name)} · ${w.waves < Infinity ? t('Wave {n} of {all}', { n: w.wave, all: w.waves }) : t('Wave {n}', { n: w.wave })}`;
         if (w.score > best && ranked()) {
-          for (const k of Object.keys(bests)) if (k.startsWith('daily ')) delete bests[k]; // only today's
+          for (const k of Object.keys(bests)) if (k.startsWith('daily ') && !k.startsWith(`daily ${daily.day}`)) delete bests[k]; // only today's
           bests[bestKey()] = w.score;
           try {
             localStorage.setItem('combat-best', JSON.stringify(bests));
@@ -645,7 +649,7 @@ function drawPlanes(): void {
   }));
   $('p-name').textContent = SPECS[mine].name;
   $('p-about').textContent = arcade ? t(ARCADE_ABOUT[mine]!) : SPECS[mine].about;
-  const h = handling(mine), bar = (name: string, v: number) => `<span>${name}</span><i style="--v:${Math.round(14 + v * 86)}%"></i>`;
+  const h = handling(mine, realistic()), bar = (name: string, v: number) => `<span>${name}</span><i style="--v:${Math.round(14 + v * 86)}%"></i>`;
   $('p-stats').hidden = !arcade || mine === 'sb2';
   $('p-stats').innerHTML = `<span>${t('Top speed')}</span><b>${number(h.kmh)} km/h</b>${bar(t('Speed'), h.speed)}${bar(t('Turning'), h.turn)}${bar(t('Rolling'), h.roll)}${bar(t('Firepower'), h.fire)}${bar(t('Toughness'), h.strength)}${battle.arcade?.gunsOnly ? '' : `<span>${t('Missiles')}</span><b>${h.missiles}</b>`}`;
   drawFly();
@@ -673,7 +677,7 @@ function drawMenu(): void {
   fill('modes', MODES.map((m) => option(`<b>${t(m.name)}</b><small>${t(m.about)}</small>`, m.of().includes(battle), () => goTo(m.name === 'Campaign' ? nextMission() : m.of().find((b) => placeOf(b) === place) ?? m.of()[0]))));
   const inMode = MODES.find((m) => m.of().includes(battle))?.of() ?? [];
   fill('places', inMode.map((b) => {
-    const best = quick ? 0 : b === daily.battle ? bests[`daily ${daily.day}`] : bests[b.id];
+    const best = quick ? 0 : b === daily.battle ? bests[`daily ${daily.day}${realistic() ? ' realistic' : ''}`] : bests[b.id + (realistic() ? ' realistic' : '')];
     const el = option(`<span>${placeName(placeOf(b))}<small>${inCampaign() ? stage(b) : best ? `${t('Best score')}: ${number(best)}` : ''}</small></span>`, b === battle, () => goTo(b), inMode.length > 2 ? 'small-one' : '');
     el.style.backgroundImage = `url("${picture(placeOf(b))}")`;
     if (inCampaign() && b !== nextMission()) el.disabled = true;
@@ -744,7 +748,7 @@ function drawMenu(): void {
   const about: Record<WeatherId | 'changing', [string, string]> = {
     sunny: [t('Sunny'), t('Clear air and a calm flight.')],
     cloudy: [t('Cloudy'), t('Softer light, some haze and light gusts.')],
-    rain: [t('Rain'), battle.arcade?.gunsOnly ? t('You see less than 3 km and there are gusts, but guns cool faster.') : t('You see less than 3 km and there are gusts. Missiles lock from closer, but guns cool faster.')],
+    rain: [t('Rain'), realistic() ? t('You see less than 3 km and there are gusts.') : gunsOnly() ? t('You see less than 3 km and there are gusts, but guns cool faster.') : t('You see less than 3 km and there are gusts. Missiles lock from closer, but guns cool faster.')],
     storm: [t('Thunderstorm'), t('Strong gusts and about 2 km of sight. Lightning strikes those who fly high.')],
     snow: [t('Snow'), t('Less than 2 km of sight. Ice builds up and makes you slow and clumsy: boost to melt it.')],
     changing: [t('Changing'), quick ? t('A different one every so often.') : t('A different one in every wave.')],
@@ -765,6 +769,12 @@ function drawMenu(): void {
   $('sky-text').textContent = about[settings.weather][1];
   const skills: [string, string][] = [['0.2', t('Novice')], ['0.5', t('Trained')], ['0.85', t('Veteran')]];
   fill('skills', skills.map(([v, name]) => option(name, settings.skill === v, changed(() => (settings.skill = v)))));
+  $('flight').hidden = !arcade;
+  fill('flights', [false, true].map((v) => option(t(v ? 'Realistic' : 'Arcade'), settings.realistic === v, changed(() => {
+    settings.realistic = v;
+    input.steepest = arcade && !v ? 1.15 : 1.45;
+  }))));
+  $('flight-text').textContent = settings.realistic ? t('Everyone flies as in reality: aircraft stall, lose their wings if they dive too fast and run out of ammunition. No missiles, no help with aiming, and the ground kills.') : t('Easy to fly: no stalls, endless ammunition, missiles and some help with aiming.');
   /** What was chosen in the first step. */
   const drawSummary = () => {
     const mode = MODES.find((m) => m.of().includes(battle)), what = mode ? [t(mode.name), placeName(place)] : [battle.name];
@@ -772,6 +782,7 @@ function drawMenu(): void {
     if (quick && bossList().length) what.push(`${t('Super bosses')}: ${bossList().length}`);
     if (quick && settings.quickGround) what.push(t('Targets on the ground'));
     if (arcade) what.push(...(myTime() === 'day' ? [] : [hours[myTime()][1]]), about[myWeather()][0]);
+    if (realistic()) what.push(t('Realistic flight'));
     $('summary').textContent = [...what, skillName()].join(' · ');
   };
   label();
@@ -820,8 +831,8 @@ function drawControls(): void {
     t('<b>Left thumb</b> anywhere on the left: a stick to steer · <b>Right thumb</b> fire, and slide it to aim finely'),
     t('Missile at the enemy in the diamond · Boost · Brake, to turn tighter · Target: tap for the next enemy, hold to look at it'),
   ].join('<br />') : [
-    t('<b>Mouse</b> point where you want to fly · <b>Left button</b> or {fire} fire · {missile} or <b>middle button</b> missile, at the enemy in the diamond · <b>Right button</b> or {zoom} zoom', kbd),
-    t('{boost} boost · {brake} brake, to turn tighter · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd),
+    realistic() ? t('<b>Mouse</b> point where you want to fly · <b>Left button</b> or {fire} fire · <b>Right button</b> or {zoom} zoom · with the stick you can pull too hard and stall', kbd) : t('<b>Mouse</b> point where you want to fly · <b>Left button</b> or {fire} fire · {missile} or <b>middle button</b> missile, at the enemy in the diamond · <b>Right button</b> or {zoom} zoom', kbd),
+    realistic() ? t('{boost} throttle up, and hold for emergency power · {brake} throttle down · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd) : t('{boost} boost · {brake} brake, to turn tighter · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd),
     t('{rollL} {rollR} {pitchDown} {pitchUp} stick instead of the mouse, for loops and rolls · {rudderL} {rudderR} rudder · gamepads work too', kbd),
   ].join('<br />');
   $('keys').replaceChildren(...ACTIONS.map(([a, name]) => {
@@ -1168,12 +1179,36 @@ function flyPlayer(dt: number): void {
     // By itself: level, over whatever is ahead.
     aim.copy(me.fwd).setZ(0).normalize();
     const g = Math.max(...[120, 300, 600].map((d) => surfaceAt(me.pos.x + aim.x * d, me.pos.y + aim.y * d) ?? 0));
-    a.aim = w.confine(me, aim.setZ(THREE.MathUtils.clamp((g + 90 - me.pos.z) / 200, 0, 0.9)).normalize()).clone();
+    w.confine(me, aim.setZ(THREE.MathUtils.clamp((g + 90 - me.pos.z) / 200, 0, a.real ? 0.4 : 0.9)).normalize());
+    if (a.real) {
+      a.raw = false;
+      steer(me, aim, 0.8, 2);
+    } else a.aim = aim.clone();
     a.boosting = c.fire = false;
     c.throttle = 0.85;
     return;
   }
-  if (a) {
+  if (a?.real && w instanceof ArcadeWorld) {
+    // The boost key opens the throttle, and once it is fully open gives emergency power for as long as there is some.
+    c.throttle = THREE.MathUtils.clamp(c.throttle + i.throttle * dt * 0.8, 0, 1);
+    a.boosting = i.throttle > 0.3 && c.throttle >= 1 && a.boost > (a.boosting ? 0 : 0.1);
+    c.fire = i.fire;
+    const edge = w.nearEdge(me), mouse = input.aiming && !i.stick;
+    a.raw = !mouse && edge <= 0.6;
+    if (mouse) {
+      if (touch) magnet(w, me, dt);
+      input.leash(me.fwd, 1.25);
+      steer(me, w.confine(me, input.aim(aim)), 1, 3);
+      if (edge > 0.7) input.aimAt(aim); // the view turns back too
+      if (Math.abs(i.yaw) > 0.05) c.yaw = i.yaw;
+      return;
+    }
+    if (edge > 0.6) {
+      steer(me, w.confine(me, aim.copy(me.fwd)), 1, 3);
+      input.aimAt(me.fwd);
+      return;
+    }
+  } else if (a) {
     // W or Shift boosts, S brakes. A spent boost needs a moment before it works again.
     const want = i.throttle > 0.3 || input.held('boost');
     a.boosting = want && a.boost > (a.boosting ? 0 : 0.15);
@@ -1241,10 +1276,11 @@ const orbit = { angle: null as number | null, radius: 2600, height: 1100 };
 const showing = () => mode === 'menu' && step === 'plane' && !world;
 scene.add(showcase);
 
+let aside = 0; // px, of the menu's view
 function moveCamera(dt: number, now: number): void {
   const me = world?.player;
   showcase.visible = showing();
-  if (!showcase.visible && camera.view) camera.clearViewOffset();
+  if (!showcase.visible && world && camera.view) camera.clearViewOffset();
   if (studio.open) fov = studio.place(dt);
   else if (killcam.active) {
     killcam.place(camera);
@@ -1262,6 +1298,10 @@ function moveCamera(dt: number, now: number): void {
     camera.lookAt(0, 0, g);
     camera.near = 1;
     fov = FOV;
+    // The place in the middle of what the panels leave free, if that is much.
+    const w = window.innerWidth, h = window.innerHeight, taken = document.querySelector('#step-battle .more')!.getBoundingClientRect().right;
+    aside += ((taken > 0 && taken < w * 0.7 ? taken / 2 : 0) - aside) * (dt > 0 ? 1 - Math.exp(-dt * 5) : 1);
+    camera.setViewOffset(w, h, -aside, 0, w, h);
   } else {
     const v = input.held('look') && locked?.alive;
     if (v) look.copy(locked!.pos).sub(me.pos).normalize();
@@ -1270,7 +1310,8 @@ function moveCamera(dt: number, now: number): void {
     camDir.lerp(look, 1 - Math.exp(-dt * (me.alive ? 9 : 2))).normalize();
     fov += ((zoomed ? FOV_ZOOM : FOV + 7 * THREE.MathUtils.smoothstep(me.speed, me.spec.vmax * 0.8, me.spec.vne)) - fov) * (1 - Math.exp(-dt * 10));
     shake = me.alive ? (me.controls.fire && me.ammo > 0 ? 0.05 : 0) + 0.035 * THREE.MathUtils.smoothstep(me.speed, me.spec.vne * 0.8, me.spec.vne) + (me.load > 5 ? 0.02 : 0) : 0;
-    if (me.arcade && me.alive) shake = me.controls.fire ? 0.05 : me.arcade.boosting ? 0.04 : 0;
+    if (me.arcade?.real && me.alive) shake += 0.12 * me.arcade.stall;
+    else if (me.arcade && me.alive) shake = me.controls.fire ? 0.05 : me.arcade.boosting ? 0.04 : 0;
     const inside = cockpit && me.alive;
     if (isGunner() && me.alive && !cockpit) {
       // Standing in the hatch.
@@ -1398,7 +1439,7 @@ function tick(now: number): void {
   auto.frame(ms);
   const dt = Math.min(0.1, ms / 1000);
   const running = mode === 'flying' && world && !choosing && !upright();
-  screenPad?.show(mode === 'flying' && !choosing, !isGunner() && (!battle.arcade?.gunsOnly || !!battle.arcade.bombs), !!battle.arcade?.bombs, isGunner());
+  screenPad?.show(mode === 'flying' && !choosing, !isGunner() && (!gunsOnly() || !!battle.arcade?.bombs), !!battle.arcade?.bombs, isGunner());
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
   if (studio.open) {
@@ -1448,9 +1489,10 @@ function tick(now: number): void {
   traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y));
   runUploads(renderer);
   updateSun();
+  weather.preview = !world;
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
   const { now: sky } = weather;
-  clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, sky.heaps, sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
+  clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, weather.heaps, sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
   sun.intensity *= 1 - 0.6 * clouds.shadeAt(world?.player ? world.player.pos : camera.position) * Math.min(1, sky.sun * 2);
   sea.update(mode === 'paused' ? 0 : dt * slow, camera.position);
   if (running) for (const p of world!.planes) if (p.alive && p.pos.z < 15 && p.pos.distanceToSquared(camera.position) < 7e5) sea.skim(p, dt * slow);

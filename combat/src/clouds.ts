@@ -10,6 +10,7 @@ const PERIOD = 12_000; // m, the map repeats
 const SIZE = 128;
 const FAR = 24_000; // m, none are drawn beyond
 const THICK = 900; // m, from the base to the highest tops
+const LOW = 260, ROUND = 110; // m: the small ones begin higher, and so do the edges of all. With one height for all, the far ones look like stripes that flicker
 const SOFT = 0.3; // of the map: from the edge of a cloud to its middle
 const NOISE = lite ? 64 : 128;
 
@@ -204,15 +205,17 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
         ${CLOUD_MAP_GLSL}
         ${DEPTH_GLSL}
         const float THICK_AIR = 0.03; // 1/m in the densest part
+        float gap; // m, from the last place looked at to the nearest cloud, at least
         /** 0..1; h: height in the cloud. */
         float density(vec3 p, bool fine, out float h) {
           vec2 m = cloudOver(p.xy);
-          h = (p.z - uCloud[0].x) / (uCloud[0].y * mix(0.4, 1.0, m.y) * mix(0.45, 1.0, m.x));
+          h = (p.z - uCloud[0].x - ${LOW.toFixed(1)} * (1.0 - m.y) - ${ROUND.toFixed(1)} * (1.0 - m.x)) / (uCloud[0].y * mix(0.4, 1.0, m.y) * mix(0.45, 1.0, m.x));
+          gap = max(0.0, h - 1.0) * uCloud[0].y * 0.2;
           if (m.x <= 0.0 || h <= 0.0 || h >= 1.0) return 0.0;
           float cover = m.x * smoothstep(0.0, 0.08, h) * (1.0 - h * h);
           vec3 q = vec3(p.xy - uCloud[1].xy, p.z) / 1700.0;
           float d = textureLod(uNoise, q, 0.0).r - 1.0 + cover;
-          if (d <= 0.0) return 0.0;
+          if (d <= 0.0) { gap = -d * 60.0; return 0.0; }
           d /= max(cover, 0.1);
           if (fine) d -= (1.0 - textureLod(uNoise, q * 5.3 + vec3(0.0, 0.0, -uCloud[1].z * 0.0006), 0.0).g) * 0.55 * (1.0 - d);
           return clamp(d * 1.6, 0.0, 1.0);
@@ -229,13 +232,15 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
           to = min(to, 4.0 / max(uAtm[0].w, 1e-5)); // the fog hides the rest
           if (to <= from) return;
           float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          float through = 1.0, far = 0.0, weight = 0.0, t = from, coarse = 1.0;
+          float inside = 0.0, last = from, through = 1.0, far = 0.0, weight = 0.0, t = from, coarse = 1.0;
           vec3 sum = vec3(0.0);
           float m = dot(d, SUN_DIR), forward = pow(max(m, 0.0), 8.0);
-          for (int i = 0; i < uSteps; i++) {
+          for (int i = 0; i < uSteps + 40; i++) {
             if (t >= to) break;
             // Long steps through clear air, looking only at the map; short ones inside, longer the farther away.
             float dt = clamp(t * uFine, 12.0, 120.0);
+            // Few steps left: longer ones, or the clouds at the back would be cut off.
+            if (i * 2 > uSteps) dt = max(dt, (to - t) / float(max(uSteps - i, 1)) * 0.6);
             if (coarse > 0.5) {
               vec3 p = uEye + d * (t + dt * 3.0);
               if (cloudOver(p.xy).x <= 0.0 && cloudOver(uEye.xy + d.xy * (t + dt * 1.5)).x <= 0.0) { t += dt * 3.5; continue; }
@@ -244,9 +249,29 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
             }
             vec3 p = uEye + d * t;
             float h, k = density(p, t < 12000.0, h);
+            if (k > 0.0) {
+              if (inside <= 0.0) {
+                // Just come in: back to the very edge, or the steps would show as slices. Then short ones, longer and longer.
+                float lo = max(last, t - 400.0), hi = t;
+                for (int j = 0; j < 5; j++) {
+                  float mid = 0.5 * (lo + hi);
+                  if (density(uEye + d * mid, mid < 12000.0, h) > 0.0) hi = mid; else lo = mid;
+                }
+                t = hi;
+                p = uEye + d * t;
+                k = density(p, t < 12000.0, h);
+                inside = 8.0;
+              }
+              dt = min(min(dt, inside), 0.5 / (THICK_AIR * max(k, 0.02)));
+              inside *= 1.25;
+            } else {
+              inside = 0.0;
+              last = t;
+            }
             t += dt;
             if (k <= 0.0) {
               if (cloudOver(p.xy).x <= 0.0) { coarse = 1.0; t -= dt * noise; }
+              else t += min(gap, 250.0);
               continue;
             }
             float shade = 0.0, hh, reach = 45.0;
@@ -354,8 +379,8 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
   at(p: THREE.Vector3): number {
     const u = uCloud.value;
     if (u[3] < 0.5 || p.z < u[0] || p.z > u[0] + u[1]) return 0;
-    const [m, tall] = this.over(p.x, p.y), h = (p.z - u[0]) / (u[1] * (0.4 + 0.6 * tall) * (0.45 + 0.55 * m));
-    if (m <= 0 || h >= 1) return 0;
+    const [m, tall] = this.over(p.x, p.y), h = (p.z - u[0] - LOW * (1 - tall) - ROUND * (1 - m)) / (u[1] * (0.4 + 0.6 * tall) * (0.45 + 0.55 * m));
+    if (m <= 0 || h <= 0 || h >= 1) return 0;
     const cover = m * THREE.MathUtils.smoothstep(h, 0, 0.08) * (1 - h * h);
     return THREE.MathUtils.clamp(((cover - 0.42) / Math.max(cover, 0.1)) * 2, 0, 1);
   }

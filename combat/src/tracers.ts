@@ -2,7 +2,7 @@
 // or red glow that fades as it burns out.
 import * as THREE from 'three';
 import { VEIL_GLSL, veilUniforms } from './clouds';
-import { G, type Plane } from './plane';
+import { BULLET_DRAG, G, type Plane } from './plane';
 
 export interface Bullet {
   pos: THREE.Vector3;
@@ -82,7 +82,7 @@ export class Tracers extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shad
         continue;
       }
       b.prev.copy(b.pos);
-      b.vel.multiplyScalar(1 - 0.28 * dt);
+      b.vel.multiplyScalar(1 - (b.by.arcade?.real ? BULLET_DRAG : 0.28) * dt);
       b.vel.z -= G * dt;
       b.pos.addScaledVector(b.vel, dt);
     }

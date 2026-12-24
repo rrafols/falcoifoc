@@ -336,6 +336,8 @@ const AIRBORNE = lite ? 40 : 100, ARRIVALS = 2.5;
 const TURRET = { rate: 20, damage: 2.1, speed: 850 };
 const miss = new THREE.Vector3();
 const NOT_GUNNER = ['speed', 'turn', 'boost', 'daring', 'proof'];
+/** Upgrades that mean nothing with realistic flight. */
+const ARCADE_ONLY = ['barrels', 'sight', 'daring'];
 const LORRY = 19; // m/s
 const RELIEF = 18; // s until a lost friend is replaced
 const BREAK = 5; // s between waves
@@ -354,6 +356,7 @@ export const EVEN = { teams: { grip: 0.3, miss: 0.04, lucky: 1 / 270, gang: 2 },
 const spread = (skill: number): number => 1.4 - 0.8 * skill;
 /** Wings (true) or fuselage of each of two aircraft. */
 const BARS = [[true, true], [true, false], [false, true], [false, false]] as const;
+const REAL_EASE = 0.3, REARM = 40; // m, and s without ammunition
 const EASE = 1.6; // m, how much larger targets are for the player
 const LOW = 35; // m above the ground
 const LOW_MAX = 300; // points per wave
@@ -383,16 +386,16 @@ const heavy = (id: PlaneId) => id === 'mosquito' || id === 'f4u';
 /** How much the player's aircraft takes: 100 for an average one. */
 const strength = (id: PlaneId): number => Math.round(100 * (SPECS[id].hp / 42) ** 0.35);
 /** What the player's aircraft are like, for the menu: top speed in km/h and the rest from 0 to 1, against each other. */
-export function handling(id: PlaneId): { kmh: number; speed: number; turn: number; roll: number; fire: number; strength: number; missiles: number } {
-  const vmax = (p: PlaneId) => SPECS[p].vmax * 0.5 + 65;
+export function handling(id: PlaneId, real = false): { kmh: number; speed: number; turn: number; roll: number; fire: number; strength: number; missiles: number } {
+  const vmax = (p: PlaneId) => (real ? SPECS[p].vmax : SPECS[p].vmax * 0.5 + 65);
   const against = (of: (p: PlaneId) => number) => {
     const all = ARCADE_PLANES.map(of), least = Math.min(...all), most = Math.max(...all);
     return THREE.MathUtils.clamp((of(id) - least) / (most - least), 0, 1);
   };
   return {
     kmh: Math.round((vmax(id) * 3.6) / 5) * 5, missiles: heavy(id) ? HEAVY : MISSILES,
-    speed: against(vmax), turn: against((p) => (TURN[p] ?? 12) / vmax(p)), roll: against((p) => Math.max(4.5, SPECS[p].rollRate * 1.5)),
-    fire: against((p) => firepower(SPECS[p])), strength: against(strength),
+    speed: against(vmax), turn: against((p) => (real ? (SPECS[p].area * SPECS[p].clMax) / SPECS[p].mass : (TURN[p] ?? 12) / vmax(p))), roll: against((p) => (real ? SPECS[p].rollRate : Math.max(4.5, SPECS[p].rollRate * 1.5))),
+    fire: against((p) => firepower(SPECS[p])), strength: against(real ? (p) => SPECS[p].hp : strength),
   };
 }
 
@@ -414,6 +417,8 @@ export interface ArcadeSettings {
   ground?: number;
   /** Campaign: aircraft the squadron has left, those in the air included. Whatever is lost is lost. */
   stock?: number;
+  /** Flight and guns by the laws of physics, for everyone. */
+  realistic?: boolean;
   /** Read all the time: it may change during the battle. */
   weather: WeatherRules;
   /** To hide in. */
@@ -423,6 +428,9 @@ export interface ArcadeSettings {
 const tmp = new THREE.Vector3(), normal = new THREE.Vector3(), lead = new THREE.Vector3(), out = new THREE.Vector3(), place = new THREE.Vector3();
 
 export class ArcadeWorld extends World {
+  readonly real: boolean;
+  /** Realistic: when those out of ammunition will have more. */
+  private rearm = new Map<Plane, number>();
   readonly rules: ArcadeRules;
   /** Number of waves; Infinity in the endless mode. */
   readonly waves: number;
@@ -516,7 +524,9 @@ export class ArcadeWorld extends World {
     private marks: Marks | null = null,
   ) {
     super(battle, BLUE, choice.plane, { enemy: choice.skill, friend: battle.arcade!.mode === 'quick' ? FRIENDS : 0.55 }, terrain, origin, teams[BLUE], effects, events);
-    this.rules = battle.arcade!;
+    this.real = !!choice.realistic;
+    this.rules = this.real ? { ...battle.arcade!, gunsOnly: true } : battle.arcade!;
+    if (this.real) this.hitEase = REAL_EASE;
     this.loadout = new Loadout(this.rules.seed ? dice(`${this.rules.seed} upgrades`) : undefined);
     this.quick = this.rules.mode === 'quick';
     this.gunner = choice.plane === 'sb2';
@@ -577,7 +587,7 @@ export class ArcadeWorld extends World {
   }
   /** Share of the damage the player takes; grows in the endless mode. */
   private get toll(): number {
-    return this.loadout.mods.armour * this.exposure;
+    return this.loadout.mods.armour * (this.real ? 1 : this.exposure);
   }
   private get exposure(): number {
     return this.rules.mode === 'endless' ? Math.min(1, 0.42 + 0.03 * this.wave) : 0.45 + 0.25 * this.tough;
@@ -689,6 +699,8 @@ export class ArcadeWorld extends World {
 
   protected override specFor(g: Group): PlaneSpec {
     const s = SPECS[g.plane], tougher = this.rules.mode === 'endless' ? 1 + 0.05 * this.wave + 0.0015 * this.wave ** 2 : 1; // upgrades add up too
+    // Realistic: as they were. Those that follow a script, or are inventions, keep to the arcade rules.
+    if (this.real && !this.scripted(g.plane)) return this.cast === 'player' ? this.playerSpec() : { ...s };
     // Quick fights: the same for both teams.
     if (this.quick && this.cast !== 'player' && this.cast !== 'boss') {
       // Large ones are easier to hit, and some have far more guns: evened out, or the types would decide the fight.
@@ -716,10 +728,21 @@ export class ArcadeWorld extends World {
         return { ...s, vmax: s.vmax * 0.4 + 48, gMax: 6, rollRate: 3, hp: s.hp * 0.75 * tougher };
     }
   }
+  /** Bosses, dive bombers and the bomber whose gunner is the player are pointed where they have to go. */
+  private scripted(id: PlaneId): boolean {
+    return this.cast === 'boss' || id === 'ju87' || (this.cast === 'player' && this.gunner);
+  }
   /** The player's aircraft with the upgrades. */
   private playerSpec(): PlaneSpec {
     const s = SPECS[this.choice.plane], m = this.loadout.mods;
     if (this.gunner) return { ...s, vmax: s.vmax * 0.35 + 42, gMax: 2.2, hp: s.hp * 2 };
+    if (this.real) {
+      // Power goes with the cube of the speed.
+      return {
+        ...s, vmax: s.vmax * m.speed, power: s.power * m.speed ** 3, clMax: s.clMax * m.turn,
+        guns: s.guns.map((g) => ({ ...g, damage: g.damage * m.damage, rate: g.rate * m.rate })),
+      };
+    }
     return {
       ...s, vmax: (s.vmax * 0.5 + 65) * m.speed, gMax: (TURN[s.id] ?? 12) * m.turn, rollRate: Math.max(4.5, s.rollRate * 1.5), hp: strength(s.id),
       guns: s.guns.map((g) => ({ ...g, damage: g.damage * m.damage, rate: g.rate * m.rate })),
@@ -735,13 +758,13 @@ export class ArcadeWorld extends World {
     this.loadout.add(u.id);
     const me = this.player, { mods } = this.loadout;
     if (me?.alive) Object.assign(me.spec, this.playerSpec());
-    this.hitEase = EASE + mods.ease;
+    this.hitEase = this.real ? REAL_EASE : EASE + mods.ease;
     if (u.id === 'life') this.lives++;
     if (u.id === 'rack') this.missiles = Math.min(this.magazine, this.missiles + 2);
     if (u.id === 'crews') for (const a of this.assets) if (a.hp > 0) a.hp = Math.min(100, a.hp + 40);
   }
   private pickFrom(): Upgrade[] {
-    return this.loadout.offer(CHOICES, (u) => (u.id !== 'crews' || this.assets.length > 0) && (u.kind !== 'missiles' || !this.rules.gunsOnly) && (!this.gunner || !NOT_GUNNER.includes(u.id)) && (u.id !== 'proof' || this.choice.weather.gust > 0.2));
+    return this.loadout.offer(CHOICES, (u) => (!this.real || !ARCADE_ONLY.includes(u.id)) && (u.id !== 'crews' || this.assets.length > 0) && (u.kind !== 'missiles' || !this.rules.gunsOnly) && (!this.gunner || !NOT_GUNNER.includes(u.id)) && (u.id !== 'proof' || this.choice.weather.gust > 0.2));
   }
   /** Games that start at a later wave: some upgrades picked at random, one per wave skipped. */
   catchUp(waves: number): void {
@@ -764,8 +787,14 @@ export class ArcadeWorld extends World {
     const heading = (THREE.MathUtils.radToDeg(Math.atan2(towards.x - at.x, towards.y - at.y)) + 360) % 360;
     for (const p of fresh) {
       p.arcade = newArcadeState();
+      p.arcade.real = this.real && !this.scripted(plane);
       p.hp = p.spec.hp;
       p.pos.z = Math.max(p.pos.z, this.above(p.pos.x, p.pos.y, 120));
+      if (p.arcade.real) {
+        // Real aircraft can't jump over a mountain that is suddenly there: they come in above what lies ahead.
+        const a = THREE.MathUtils.degToRad(90 - heading);
+        for (let d = 300; d <= 2700; d += 300) p.pos.z = Math.max(p.pos.z, Math.min(this.rules.ceiling - 250, this.above(p.pos.x + Math.cos(a) * d, p.pos.y + Math.sin(a) * d, 130)));
+      }
       p.place(p.pos.clone(), heading, p.spec.vmax * 0.85);
       this.damages.set(p, new Damage(p));
       if (cast === 'ace') this.aces.add(p);
@@ -854,7 +883,7 @@ export class ArcadeWorld extends World {
       const at = new THREE.Vector3(...me.spec.turrets[0].at).applyQuaternion(me.quat).add(me.pos).addScaledVector(this.turretAim, 1.4);
       let best = Math.cos(THREE.MathUtils.degToRad(4 + mods.ease * 2));
       const dir = this.turretAim.clone();
-      for (const e of this.enemiesOf(BLUE)) {
+      if (!this.real) for (const e of this.enemiesOf(BLUE)) {
         if (!e.alive || e.pos.distanceTo(me.pos) > 650) continue;
         this.turretLead(e, lead).sub(at).normalize();
         const off = lead.dot(this.turretAim);
@@ -1280,6 +1309,7 @@ export class ArcadeWorld extends World {
       me.hp = Math.min(me.spec.hp, me.hp + 40);
       this.damages.get(me)!.repair(0.45);
       this.gliding.delete(me);
+      me.ammo = me.spec.ammo;
     }
     if (!this.rules.strike) for (const a of this.assets) if (a.hp > 0) a.hp = Math.min(100, a.hp + 25);
     let extra = t('Your aircraft has been patched up');
@@ -1354,7 +1384,7 @@ export class ArcadeWorld extends World {
     const me = this.player, boss = this.bossOf(p), raw = damage;
     if (me && at.distanceTo(me.pos) < 500) bulletHole(p, d, at, vel, (damage > 2 ? 0.34 : 0.22) * (p.spec.hull ? 2.5 : 1), p === me);
     damage *= this.grip(p, by);
-    if (this.quick && !boss && p !== me && by !== me && Math.random() < (raw * EVEN[this.freeForAll ? 'all' : 'teams'].lucky * 80 * this.hardship(p)) / p.spec.hp) damage = p.spec.hp * 0.7;
+    if (this.quick && !this.real && !boss && p !== me && by !== me && Math.random() < (raw * EVEN[this.freeForAll ? 'all' : 'teams'].lucky * 80 * this.hardship(p)) / p.spec.hp) damage = p.spec.hp * 0.7;
     if (boss) return this.hitBoss(boss, inside, damage, by);
     if (by === me && Math.random() < this.loadout.mods.incendiary) d.alight();
     const before = d.worst;
@@ -1365,7 +1395,7 @@ export class ArcadeWorld extends World {
   /** Hits between computer pilots count for less: the kills are for the player, and friends last longer. */
   private grip(p: Plane, by: Plane | null): number {
     const me = this.player;
-    if (!by || p === me || by === me) return 1;
+    if (this.real || !by || p === me || by === me) return 1;
     if (this.quick) return EVEN[this.freeForAll ? 'all' : 'teams'].grip * this.hardship(p);
     // In the campaign what is lost stays lost, so friends do fall.
     return by.side === BLUE ? 0.38 : this.stock !== null ? 0.8 : 0.28;
@@ -1730,7 +1760,7 @@ export class ArcadeWorld extends World {
   private bomb(me: Plane): void {
     const q = this.bombTarget(me);
     this.release(me, 22, 0);
-    if (q) this.bombs[this.bombs.length - 1].vel.addScaledVector(this.bombMiss(me, q), 1 / Math.max(0.5, this.bombRange(me, q.pos.z).t));
+    if (q && !this.real) this.bombs[this.bombs.length - 1].vel.addScaledVector(this.bombMiss(me, q), 1 / Math.max(0.5, this.bombRange(me, q.pos.z).t));
   }
   fireMissile(chosen: Plane | null): void {
     const me = this.player!;
@@ -1801,8 +1831,8 @@ export class ArcadeWorld extends World {
     this.effects.spark(me.pos, me.vel);
     this.events.sound('struck', me.pos);
     this.events.announce?.(t('Struck by lightning'), 2);
-    a.heat = 1;
-    a.jammed = true;
+    if (!this.real) a.heat = 1;
+    a.jammed = !this.real;
     super.hurt(me, 24 * this.loadout.mods.armour, null);
   }
 
@@ -1819,6 +1849,7 @@ export class ArcadeWorld extends World {
     if (this.fighting && this.quick) this.arrive();
     this.suffer(dt);
     this.collide(dt);
+    if (this.real) this.strainOf(dt);
     this.flying.step(dt);
     this.debris.step(dt, (x, y) => this.ground(x, y));
     this.marks?.step(dt);
@@ -1858,9 +1889,9 @@ export class ArcadeWorld extends World {
     for (const b of this.bosses.values()) this.touchHull(me, b);
     if (!me.alive) return;
     const a = me.arcade!;
-    a.boost = THREE.MathUtils.clamp(a.boost + (a.boosting ? -dt / 3 / this.loadout.mods.boost : dt / 6), 0, 1);
+    a.boost = THREE.MathUtils.clamp(a.boost + (a.boosting ? -dt / (this.real ? 40 : 3) / this.loadout.mods.boost : dt / (this.real ? 80 : 6)), 0, 1);
     const { cool } = this.choice.weather, { mods } = this.loadout;
-    a.heat = THREE.MathUtils.clamp(a.heat + ((this.gunner ? this.trigger : me.controls.fire) ? (dt / 4) * mods.heat / cool ** 0.5 : (-dt / 1.6) * cool), 0, 1);
+    a.heat = THREE.MathUtils.clamp(a.heat + ((this.gunner ? this.trigger : me.controls.fire && !this.real) ? (dt / 4) * mods.heat / cool ** 0.5 : (-dt / 1.6) * cool), 0, 1);
     if (mods.regen && this.time - me.lastHitTime > 6 && me.hp < me.spec.hp) {
       me.hp = Math.min(me.spec.hp, me.hp + mods.regen * dt * me.spec.hp);
       this.damages.get(me)!.mend(mods.regen * dt);
@@ -1916,6 +1947,27 @@ export class ArcadeWorld extends World {
       this.award(50, t('Near miss'));
       this.thrill(0.35);
     }
+  }
+
+  /** Realistic: aircraft that dive too fast lose their wings, and ammunition runs out. */
+  private strainOf(dt: number): void {
+    for (const p of this.planes) {
+      if (!p.alive || !p.arcade?.real || !p.physical) continue;
+      const over = p.speed / p.spec.vne - 1;
+      if (over > 0 && !(p === this.player && this.safe)) this.fails(p, this.damages.get(p)!.wound(p.id % 2 ? 'wingL' : 'wingR', dt * (0.15 + over * 9)), null);
+      if (!p.spec.guns.length || p.ammo > 0) continue;
+      const until = this.rearm.get(p) ?? this.time + REARM;
+      this.rearm.set(p, until);
+      if (this.time < until) continue;
+      this.rearm.delete(p);
+      p.ammo = p.spec.ammo;
+      if (p === this.player) this.events.announce?.(t('Guns loaded again'), 1.5);
+    }
+  }
+  /** Realistic: seconds until the player's guns are loaded again; 0 = they have ammunition. */
+  get rearming(): number {
+    const me = this.player;
+    return me && me.ammo <= 0 && this.real && me.spec.guns.length ? Math.max(0, (this.rearm.get(me) ?? this.time + REARM) - this.time) : 0;
   }
 
   /** Daredevils get boost and cool guns out of danger. */
@@ -2047,6 +2099,7 @@ export class ArcadeWorld extends World {
 
   /** The player's guns bend towards an enemy close to the line of fire. */
   protected override assist(p: Plane, from: THREE.Vector3, speed: number): THREE.Vector3 | null {
+    if (this.real) return null;
     if (p !== this.player) {
       const t = this.targetOf(p);
       if (!t?.alive || t.pos.distanceTo(p.pos) > 450) return null;
@@ -2106,7 +2159,7 @@ export class ArcadeWorld extends World {
     }
     const d = this.damages.get(p);
     // Without an engine there is no bouncing off the ground.
-    if (!p.alive || d?.dead) {
+    if (!p.alive || d?.dead || p.arcade?.real) {
       super.checkGround(p);
       if ((p.state as string) === 'gone' && d && this.player && p.pos.distanceTo(this.player.pos) < 2500) this.debris.wreck(p, d.lost);
       return;

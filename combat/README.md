@@ -35,6 +35,17 @@ You have three aircraft. A battle is lost when they are gone or everything you p
 battle has an edge and a ceiling: a red grid appears in the air and the aircraft turns back by itself.
 Only bombers come in from outside.
 
+**Flight: arcade or realistic**, chosen in the menu; arcade is the default. In realistic (`ArcadeState.real`, `physical` in
+`src/plane.ts`) everyone, friend and foe, flies on lift, drag, thrust and gravity with the figures of `specs.ts`:
+
+- Turning costs speed. Too slow, or pulling the stick too hard, the aircraft stalls and drops a wing; ease off to recover. With the
+  mouse the pilot never pulls too hard, but can still get too slow.
+- Beyond its limit in a dive it loses a wing. Long turns above 5.5 g darken the sight and then weaken the pull.
+- W opens the throttle and S closes it; W held at full throttle gives emergency power, for up to 40 s.
+- Guns don't overheat but run out, and are loaded again after 40 s or at the end of the wave. Bullets slow down, drop, and hurt
+  less from afar. No missiles, no help with aiming, and touching the ground is a crash.
+- Bosses and dive bombers, and the bomber whose gunner you are, still fly by the arcade rules. Best scores are kept apart.
+
 **Damage** goes by parts: engines lose power and burn, a damaged wing drops and can break off, a hit tail
 makes the aircraft wander, tanks leak and catch fire (boost blows the flames out). The panel next to the
 instruments shows the state of each part and where the bullets went in. Aircraft can collide: a graze damages,

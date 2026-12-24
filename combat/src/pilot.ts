@@ -1,7 +1,7 @@
 // Computer pilots. `steer` turns the wish "point that way" into stick movements; the player's mouse
 // uses it too. Everything else decides which way to point.
 import * as THREE from 'three';
-import { G, type Plane } from './plane';
+import { BULLET_DRAG, G, type Plane } from './plane';
 import type { World } from './world';
 
 const UP = new THREE.Vector3(0, 0, 1);
@@ -33,10 +33,15 @@ export function steer(p: Plane, dir: THREE.Vector3, limit = 1, gain = 2.2): void
 
 /** Where to aim to hit a moving target, as a point in space. */
 export function leadPoint(p: Plane, target: { pos: THREE.Vector3; vel: THREE.Vector3 }, bulletSpeed: number, out: THREE.Vector3): THREE.Vector3 {
-  let t = p.pos.distanceTo(target.pos) / (bulletSpeed + p.speed);
-  for (let i = 0; i < 2; i++) {
+  // Realistic: slower and slower on the way.
+  const drag = p.arcade?.real ? BULLET_DRAG : 0, fly = (d: number) => {
+    const s = d / (bulletSpeed + p.speed);
+    return drag ? -Math.log(Math.max(0.2, 1 - drag * s)) / drag : s;
+  };
+  let t = fly(p.pos.distanceTo(target.pos));
+  for (let i = 0; i < (drag ? 3 : 2); i++) {
     out.copy(target.pos).addScaledVector(target.vel, t);
-    t = out.distanceTo(p.pos) / (bulletSpeed + p.speed);
+    t = fly(out.distanceTo(p.pos));
   }
   out.z += 0.5 * G * t * t;
   return out;
@@ -63,6 +68,9 @@ export interface Orders {
   /** 0..1: aim, use of the aircraft, attention. */
   skill: number;
 }
+
+/** How far ahead pilots look for the ground, s: real aircraft need longer to climb over it. */
+const NEAR = [0, 0.4, 0.8, 1.3, 2, 2.8, 3.8, 5], FAR = [...NEAR, 6.5, 8.5];
 
 export class Pilot {
   private aimed: Plane | null = null;
@@ -125,6 +133,17 @@ export class Pilot {
     } else this.patrol();
     this.avoidGround();
     world.keepIn(p);
+    if (p.arcade?.real && !p.arcade.aim) this.mind();
+  }
+
+  /** Realistic: no diving until the wings come off. */
+  private mind(): void {
+    const p = this.plane, { vne } = p.spec;
+    if (p.speed > vne * 0.86) p.controls.throttle = 0;
+    if (p.speed > vne * 0.92 && p.fwd.z < -0.08) {
+      steer(p, rel.copy(p.fwd).setZ(0.05).normalize(), 0.9, 3);
+      p.controls.fire = false;
+    }
   }
 
   /** Several times a second: ground ahead, threats, targets. */
@@ -223,20 +242,20 @@ export class Pilot {
     leadPoint(p, t, gun.speed, aim);
     // Aiming error that wanders, larger for poor shots.
     this.wobble += 0.02;
-    const err = d * (0.004 + 0.017 * (1 - skill));
+    const real = !!p.arcade?.real, err = d * (0.004 + 0.017 * (1 - skill)) * (real ? 0.4 : 1); // realistic: nothing helps their bullets
     aim.x += Math.sin(this.wobble * 1.3 + p.id) * err;
     aim.y += Math.sin(this.wobble * 1.7 + p.id * 2) * err;
     aim.z += Math.sin(this.wobble * 2.1 + p.id * 3) * err;
     aim.sub(p.pos).normalize();
     // Out of energy in a climb: extend instead of stalling.
-    if (p.speed < p.spec.vmax * 0.42 && aim.z > 0) aim.setZ(-0.12).normalize();
+    if (p.speed < p.spec.vmax * (real ? 0.52 : 0.42) && aim.z > 0) aim.setZ(-0.12).normalize();
     // The 109 keeps its speed: no slow turning.
     const limit = p.spec.id === 'bf109' && p.speed < 75 ? 0.45 : 0.7 + 0.3 * skill;
     steer(p, aim, limit, 3);
     const off = Math.acos(THREE.MathUtils.clamp(p.fwd.dot(aim), -1, 1));
     // Arcade: easier to open fire, so that the battle around the player is a real one; bullets then stray (assist in arcade.ts).
-    const loose = !!p.arcade;
-    if (d < (loose ? 450 : 380) && off < (loose ? 0.1 : 0.02 + (size * 0.35) / d)) p.controls.fire = !world.friendInLine(p, d) && world.mayFire(p);
+    const loose = !!p.arcade && !p.arcade.real;
+    if (d < (loose ? 450 : 380) && off < (loose ? 0.1 : (real ? 0.03 : 0.02) + (size * 0.35) / d)) p.controls.fire = !world.friendInLine(p, d) && world.mayFire(p);
     // Match speed behind a slower target.
     if (d < 260 && p.spec.id !== 'me163' && p.fwd.dot(t.fwd) > 0.6 && p.speed > t.speed * 1.12) p.controls.throttle = 0.25;
   }
@@ -388,12 +407,22 @@ export class Pilot {
   private scanGround(world: World): void {
     const p = this.plane, flat = Math.max(20, Math.hypot(p.vel.x, p.vel.y));
     this.climb = -Infinity;
-    for (const t of [0, 0.4, 0.8, 1.3, 2, 2.8, 3.8, 5]) {
+    // Realistic: coming out of a dive takes height, more the faster and the steeper; and some time to react.
+    const room = p.arcade?.real ? 55 + (p.vel.z < 0 ? ((p.speed * p.speed) / (4 * G)) * (1 - flat / Math.max(flat, p.speed)) - p.vel.z * 0.5 : 0) : 55;
+    for (const t of p.arcade?.real ? FAR : NEAR) {
       const g = world.ground(p.pos.x + p.vel.x * t, p.pos.y + p.vel.y * t);
-      if (g !== null) this.climb = Math.max(this.climb, Math.atan2(g + 55 - p.pos.z, Math.max(60, flat * t)));
+      if (g !== null) this.climb = Math.max(this.climb, Math.atan2(g + room - p.pos.z, Math.max(60, flat * t)));
+    }
+    if (p.arcade?.real) {
+      // No valleys narrower than the turn at this speed: over what is ahead and to the sides within reach of it.
+      const h = Math.atan2(p.vel.y, p.vel.x), wide = (2.4 * p.speed * p.speed) / (5 * G);
+      for (const a of [-1.5, -0.75, 0, 0.75, 1.5]) for (const d of [wide * 0.5, wide]) {
+        const g = world.ground(p.pos.x + Math.cos(h + a) * d, p.pos.y + Math.sin(h + a) * d);
+        if (g !== null && g + 60 > p.pos.z) this.climb = Math.max(this.climb, Math.min(0.34, (g + 60 - p.pos.z) / 250));
+      }
     }
     this.around = 0;
-    if (this.climb < 0.8) return;
+    if (this.climb < (p.arcade?.real ? 0.35 : 0.8)) return; // steeper than it can go on climbing: round it
     const h = Math.atan2(p.vel.y, p.vel.x);
     const side = (a: number) => Math.max(...[200, 450].map((d) => world.ground(p.pos.x + Math.cos(h + a) * d, p.pos.y + Math.sin(h + a) * d) ?? 0));
     this.around = side(1.2) < side(-1.2) ? 1.2 : -1.2;
@@ -403,7 +432,7 @@ export class Pilot {
     const p = this.plane;
     if (p.arcade) {
       if (Math.asin(THREE.MathUtils.clamp(p.fwd.z, -1, 1)) > this.climb) return;
-      const h = Math.atan2(p.fwd.y, p.fwd.x) + this.around, up = Math.min(1.1, this.climb + 0.2);
+      const h = Math.atan2(p.fwd.y, p.fwd.x) + this.around, up = Math.min(!p.physical ? 1.1 : this.around || p.speed < p.spec.vmax * 0.5 ? 0.35 : 0.9, this.climb + 0.2);
       steer(p, rel.set(Math.cos(h) * Math.cos(up), Math.sin(h) * Math.cos(up), Math.sin(up)), 1, 3.5);
       p.controls.fire = false;
       return;
