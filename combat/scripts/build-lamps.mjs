@@ -1,6 +1,8 @@
 // Where the lamps of each place go (public/lamps/<place>.bin): the streets are from OpenStreetMap, the lamps are
 // put along them at regular distances. In the mountains, where most roads are dark, only next to buildings;
 // lonely houses have one light each, and big buildings near the battle (sanctuaries, hotels) several around them.
+// Main roads go to public/lamps/<place>-roads.bin for the traffic (src/traffic.ts): how many lines (int32), and of
+// each one kind (0 road, 1 avenue, 2 motorway; +4 if one-way), points (uint8 both), and x and y (uint16, STEP m).
 // Stadiums and the sanctuaries of Núria and Montserrat are floodlit: their outlines go to src/floodlit.ts.
 //   node scripts/build-lamps.mjs [folder]    keeps what it downloads in the folder, and uses it if it is there
 // File: E and N of the corner (UTM 31N, m), how many (3 × int32); then all the x and all the y (uint16, STEP m) and
@@ -93,6 +95,17 @@ const within = ([x, y], line) => line.reduce((c, [ax, ay], i) => {
   return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !c : c;
 }, false);
 const floodlit = {};
+/** Douglas-Peucker: the same line with fewer points, never farther than `off` metres. */
+function simpler(line, off) {
+  if (line.length < 3) return line;
+  const [ax, ay] = line[0], [bx, by] = line[line.length - 1], long = Math.hypot(bx - ax, by - ay);
+  let far = 0, at = 0;
+  for (let i = 1; i < line.length - 1; i++) {
+    const [x, y] = line[i], d = long < 0.1 ? Math.hypot(x - ax, y - ay) : Math.abs((bx - ax) * (ay - y) - (ax - x) * (by - ay)) / long;
+    if (d > far) [far, at] = [d, i];
+  }
+  return far <= off ? [line[0], line[line.length - 1]] : [...simpler(line.slice(0, at + 1), off).slice(0, -1), ...simpler(line.slice(at), off)];
+}
 
 const out = fileURLToPath(new URL('../public/lamps/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -197,6 +210,26 @@ for (const [place, { at, half, rural, parts, bright }] of Object.entries(PLACES)
       }
     }
   }
+  // ---- Main roads ----
+  const lines = [];
+  for (const { tags, geometry } of ways.values()) {
+    if (!geometry || !tags.highway || !/^(motorway|trunk|primary|secondary|tertiary)/.test(tags.highway)) continue;
+    if (!rural && /tertiary|_link/.test(tags.highway)) continue;
+    const all = geometry.map((g) => utm(g.lat, g.lon)).map(([x, y]) => [x - E0, y - N0]);
+    const line = simpler(all, 2).filter(([x, y]) => x >= 0 && y >= 0 && x <= 2 * half && y <= 2 * half);
+    if (line.length < 2 || (!rural && Math.hypot(line[0][0] - half, line[0][1] - half) > 9000)) continue;
+    const kind = /motorway|trunk/.test(tags.highway) ? 2 : rural ? 0 : 1, oneway = tags.oneway === 'yes' || tags.junction === 'roundabout' || /^motorway/.test(tags.highway) ? 4 : 0;
+    for (let i = 0; i < line.length - 1; i += 254) lines.push([kind + oneway, line.slice(i, i + 255)]);
+  }
+  const roads = Buffer.alloc(4 + lines.reduce((sum, [, l]) => sum + 2 + 4 * l.length, 0));
+  let to = roads.writeInt32LE(lines.length, 0);
+  for (const [kind, line] of lines) {
+    to = roads.writeUInt8(line.length, roads.writeUInt8(kind, to));
+    for (const [x, y] of line) to = roads.writeUInt16LE(Math.round(y / STEP), roads.writeUInt16LE(Math.round(x / STEP), to));
+  }
+  writeFileSync(join(out, `${place}-roads.bin`), roads);
+  console.log(`${place}: ${lines.length} main roads, ${Math.round(roads.length / 1024)} kB`);
+
   let seed = 7;
   const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   for (let i = lamps.length - 1; i > 0; i--) {

@@ -70,6 +70,11 @@ Enemies farther away than that have no marker, but bombers do and the map still 
 aircraft and spoil the enemy's aim too.
 
 **Kill camera**: slow motion round the aircraft whose fall ends a wave or the game, never in the middle of a fight.
+
+**Photo mode** (pause → Photo mode): the battle stands still and the camera is free, with mouse and keys, gamepad or fingers.
+*Save the picture* writes it in full resolution, without the display and with the credits of the data; on phones it opens the share
+sheet. **Watch the last kill** plays the last aircraft you shot down again, from five seconds before, with a film camera or your own;
+stop it anywhere and save a picture.
 Meanwhile your aircraft flies itself and nothing can hurt it. A click skips it; Settings turns it off.
 
 **Super bosses** in quick fights: the menu adds up to three of each to the enemy's side. They have no overall
@@ -88,6 +93,7 @@ airship, with a random upgrade for each wave skipped. `&planes=90` makes massive
 
 **Time of day**, also in the menu: day, dusk or night (some missions have their own; the daily challenge is always by day).
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
+Cars drive along the main roads, and off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
 Barcelona has windows, and lamps along its real streets; so do the villages around Núria, Pedraforca and Montserrat, with a light at
 lonely houses. Stadiums and the sanctuaries of Núria and Montserrat are floodlit (`src/citylights.ts`, `src/floodlit.ts`). Places with photos of 1956 have no lights: the streets known are today's.
 
@@ -100,6 +106,9 @@ Point the mouse where you want to fly. Left button or Space fires, F or the midd
 at the enemy in the diamond, right button or Z zooms, Shift or W boosts, S brakes, arrows are the stick (for
 loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes view, Esc pauses.
 A gamepad flies and works in every menu: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
+
+**Graphics quality** (Settings) is automatic: resolution, detail, smoke, traffic and smooth edges go down when the frame rate does, and up
+again when there is room. Where it settles is remembered. High, medium and low fix it. The settings show the level and the frame rate now.
 
 **Phones and tablets**, held sideways: the left thumb steers with a stick that appears where it lands; the right one has fire
 (slide it to aim finely), missile, boost, brake and target (tap for the next enemy, hold to look at it). Near the spot to aim at,
@@ -132,6 +141,9 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
 | `src/showcase.ts` | The chosen aircraft on show in the menu |
 | `src/killcam.ts` | The kill camera |
+| `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
+| `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
+| `src/traffic.ts` | At night: cars on the main roads, boats and the two lighthouses of Barcelona |
 | `src/music.ts` | The music, synthesised as it plays; more instruments join in as the fight heats up |
 | `src/radio.ts` | Radio calls: captions, spoken with the voices installed on the computer (nothing is sent anywhere) |
 | `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
@@ -193,7 +205,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../NOTICE) i
   cuttings and quarries newer than the photos are in it.
 - A few false peaks in that model, around Núria and south-west of Montserrat, are replaced with ICGC's 5 m
   elevation model (CC BY 4.0): `src/terrain/patches.ts`.
-- Street lamps: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+- Street lamps and night traffic: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
   `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.
 - 3D city of Barcelona: © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
   `public/cities/` holds only the index of tiles.

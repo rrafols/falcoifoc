@@ -13,7 +13,10 @@ import { DEFAULT_KEYS, Input, keyName, type Action, type Keys, type MenuPad } fr
 import { dailyFor, today } from './daily';
 import { KillCam } from './killcam';
 import { Marks } from './marks';
-import { AutoQuality, SceneOutput } from './output';
+import { AutoQuality, SceneOutput, type Quality } from './output';
+import { Recorder, Replay } from './replay';
+import { savePicture, Studio } from './studio';
+import { Traffic } from './traffic';
 import { padMenu } from './padmenu';
 import { leadPoint, steer } from './pilot';
 import type { Plane } from './plane';
@@ -41,7 +44,7 @@ import { World, type WorldEvents } from './world';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Settings ----------
-const settings = { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, flown: false, keys: {} as Partial<Keys> };
+const settings = { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, keys: {} as Partial<Keys> };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('combat') ?? '{}'));
 } catch {
@@ -159,7 +162,7 @@ const CITY_ERROR = lite ? 5 : 1.6;
 let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, lamps: CityLights | null = null, share = 1;
 /** Detail of the ground: less when the computer can't keep up. */
 function setDetail(): void {
-  terrain.lodFactor = Math.max(1.2, (lite ? 2.2 : 3.2) * share);
+  terrain.lodFactor = Math.max(lite ? 0.85 : 1.2, (lite ? 2.2 : 3.2) * share);
   if (!cities) return;
   cities.errorTarget = CITY_ERROR / share;
   cities.preload!.nearDetail = lite ? 2 : share < 0.8 ? 1 : 0.5;
@@ -186,6 +189,7 @@ function openGround(): void {
     scene.add((lamps = new CityLights(lit, origin, () => output.height)));
     void lamps.load().catch((err) => console.warn('street lamps unavailable', err));
   }
+  traffic.open(lit ?? null, origin);
   const town = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
   if (town) {
     scene.add(town);
@@ -224,13 +228,17 @@ scene.add(effects);
 /** What the battle leaves on the city. */
 const marks = new Marks(effects, () => cities);
 scene.add(marks);
+const traffic = new Traffic(() => output.height);
+scene.add(traffic);
 const batch = new PlaneBatch();
 scene.add(batch);
 scene.onBeforeRender = (_renderer, _scene, cam) => batch.update(world?.planes ?? [], world?.player ?? null, cam);
 scene.onAfterRender = () => batch.restore();
-const auto = new AutoQuality((scale, part) => {
+const auto = new AutoQuality(({ scale, detail, extras, smooth }) => {
   output.scale = scale;
-  share = part;
+  output.smooth = smooth;
+  share = detail;
+  effects.limit = traffic.share = extras;
   setDetail();
 });
 
@@ -238,6 +246,7 @@ const input = new Input(renderer.domElement);
 document.body.classList.toggle('fingers', touch);
 const hud = new Hud($('app'));
 const audio = new Audio(), radio = new Radio(audio), killcam = new KillCam(surfaceAt);
+const recorder = new Recorder(effects), studio = new Studio(camera, surfaceAt, () => ($('pause').hidden = mode !== 'paused' && mode !== 'over'));
 
 // ---------- Game state ----------
 type Mode = 'menu' | 'flying' | 'paused' | 'over';
@@ -257,6 +266,7 @@ const redsFor = (n: number) => quick ? [...quickTypes(myPlane()), ...new Set(bos
 /** The chosen aircraft, on show in the menu. */
 const showcase = new Showcase(1200, surfaceAt);
 openBattle(battle);
+auto.mode = settings.quality;
 auto.reset();
 weather.onSettled();
 let wanted = 0, queue: Promise<void> = Promise.resolve();
@@ -297,12 +307,14 @@ async function load(mine: number, all: boolean): Promise<void> {
 }
 
 function closeWorld(): void {
+  studio.close();
   if (!world) return;
   tally();
   scene.remove(world);
   world.dispose();
   world = null;
   effects.reset();
+  recorder.reset();
   marks.reset();
 }
 
@@ -463,6 +475,7 @@ function show(m: Mode): void {
     $('p-upgrades').textContent = got.length ? `${t('Upgrades')}: ${got.map(({ upgrade, level }) => t(upgrade.name) + (level > 1 ? ` ×${level}` : '')).join(' · ')}` : '';
     $('p-gains').innerHTML = m === 'over' && gains ? gainsHtml(gains) : '';
     $('resume').hidden = m === 'over';
+    $('replay').hidden = !lastKill();
     $('again').hidden = inCampaign();
     $('quit').className = m === 'over' && inCampaign() ? $('resume').className : '';
     $('quit').textContent = !inCampaign() ? t('Choose a battle') : m === 'over' && !campaign.over ? t('Next mission') : t('Back to the campaign');
@@ -857,6 +870,7 @@ function speakIn(lang: Lang): void {
 markLanguage();
 const openSettings = () => {
   $('settings').hidden = false;
+  drawQuality();
   $('s-close').focus();
 };
 $('open-medals').onclick = openMedals;
@@ -919,6 +933,37 @@ $('resume').onclick = () => {
   if (touch) wholeScreen();
   show('flying');
 };
+/** The model of an aircraft that can no longer play itself. */
+const castOf = (p: Plane) => fleet.teams[p.side].get(p.spec.id);
+/** The last one shot down, if its model is still in memory. */
+const lastKill = () => {
+  const c = world instanceof ArcadeWorld ? recorder.clip : null;
+  return c && castOf(c.victim) ? c : null;
+};
+function openStudio(film: boolean): void {
+  const w = world, clip = film ? lastKill() : null;
+  if (!w?.player || (film && !clip)) return;
+  let replay: Replay | null = null;
+  if (clip) scene.add((replay = new Replay(clip, w as ArcadeWorld, effects, castOf, surfaceAt, () => output.height)));
+  $('pause').hidden = true;
+  studio.enter(w.player.pos, replay);
+}
+$('photo').onclick = () => openStudio(false);
+$('replay').onclick = () => openStudio(true);
+
+const QUALITIES: Record<Quality, () => string> = { auto: () => t('Automatic'), high: () => t('High'), medium: () => t('Medium'), low: () => t('Low') };
+function drawQuality(): void {
+  $('quality').textContent = QUALITIES[auto.mode]();
+  const [n, all] = auto.place;
+  $('q-now').textContent = auto.rate ? t('Now: level {n} of {all} (1 is the best), {fps} frames per second', { n, all, fps: Math.round(auto.rate) }) : '';
+}
+$('quality').onclick = () => {
+  const all = Object.keys(QUALITIES) as Quality[];
+  settings.quality = auto.mode = all[(all.indexOf(auto.mode) + 1) % all.length];
+  save();
+  drawQuality();
+};
+setInterval(() => $('settings').hidden || drawQuality(), 1000);
 const bind = <K extends 'helper' | 'mouse' | 'volume' | 'music' | 'radio' | 'voice' | 'invert' | 'colours' | 'killcam'>(id: K, get: (el: HTMLInputElement) => (typeof settings)[K]) => {
   const el = $<HTMLInputElement>(id);
   if (el.type === 'checkbox') el.checked = settings[id] as boolean;
@@ -949,6 +994,7 @@ input.onLock = (on) => {
   if (!on && mode === 'flying' && world?.outcome === 'running') show('paused');
 };
 input.onKey = (code) => {
+  if (studio.open) return; // it has its own
   if (code === 'Escape') {
     if (!$('settings').hidden) $('s-close').click();
     else if (!$('medals').hidden) $('m-close').click();
@@ -977,6 +1023,7 @@ input.onKey = (code) => {
   }
 };
 input.onAction = (action) => {
+  if (studio.open) return;
   if (action === 'pause') {
     if (mode === 'flying') show('paused');
     else if (mode === 'paused' && $('settings').hidden) $('resume').click();
@@ -1189,7 +1236,8 @@ function moveCamera(dt: number, now: number): void {
   const me = world?.player;
   showcase.visible = showing();
   if (!showcase.visible && camera.view) camera.clearViewOffset();
-  if (killcam.active) {
+  if (studio.open) fov = studio.place(dt);
+  else if (killcam.active) {
     killcam.place(camera);
     fov = 46;
   } else if (!me && showing()) {
@@ -1270,6 +1318,7 @@ function simulate(dt: number): void {
   const w = world!;
   flyPlayer(dt);
   w.step(dt);
+  if (w instanceof ArcadeWorld) recorder.step(w, dt);
   if (w instanceof ArcadeWorld && !choosing) betweenWaves(w, dt);
   if (quick && myWeather() === 'changing' && (nextWeather -= dt) <= 0) {
     nextWeather = CHANGES;
@@ -1320,6 +1369,19 @@ function workMenu(pad: MenuPad): void {
   } else padMenu($(open ?? (mode === 'menu' ? 'menu' : 'pause')), pad);
 }
 
+/** Also saves the picture, if photo mode has asked for one: in full resolution. */
+function drawScene(): void {
+  if (!studio.open || !studio.wanted) return output.render(scene, camera);
+  studio.wanted = false;
+  const { scale } = output;
+  output.scale = 1;
+  output.render(scene, camera);
+  output.scale = scale;
+  const credits = [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible ? ['© OpenStreetMap'] : [])].join(' · ');
+  savePicture(renderer.domElement, `${battle.id}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`, credits, touch);
+  $('st-flash').animate([{ opacity: 0.8 }, { opacity: 0 }], 350);
+}
+
 function tick(now: number): void {
   requestAnimationFrame(tick);
   const ms = now - last;
@@ -1330,7 +1392,10 @@ function tick(now: number): void {
   screenPad?.show(mode === 'flying' && !choosing, !isGunner() && (!battle.arcade?.gunsOnly || !!battle.arcade.bombs), !!battle.arcade?.bombs, isGunner());
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
-  if (mode !== 'flying') workMenu(input.menuPad());
+  if (studio.open) {
+    const pad = input.menuPad();
+    studio.update(dt, pad.ok, pad.start, pad.back);
+  } else if (mode !== 'flying') workMenu(input.menuPad());
   else if (choosing) {
     const pad = input.menuPad();
     if (pad.x) markCard(card + pad.x);
@@ -1351,8 +1416,9 @@ function tick(now: number): void {
     if (killcam.active && killcam.update(dt)) endKillcam();
   }
   if (mode !== 'paused') skyTime.value += dt;
-  world?.draw(running ? dt * slow : 0, camera);
+  if (!studio.replay) world?.draw(running ? dt * slow : 0, camera);
   moveCamera(dt, now);
+  if (studio.open && !studio.replay) effects.update(0, camera);
   if (running || !world) {
     effects.wind.copy(weather.wind);
     effects.update(dt * slow, camera);
@@ -1370,6 +1436,7 @@ function tick(now: number): void {
   $('city').hidden = !cities;
   terrain.update(camera);
   lamps?.update((x, y) => terrain.heightAt(x, y));
+  traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y));
   runUploads(renderer);
   updateSun();
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
@@ -1382,8 +1449,8 @@ function tick(now: number): void {
   // The siren of the nearest dive bomber.
   const diver = running && world instanceof ArcadeWorld ? Math.min(...world.divers.map((p) => p.pos.distanceTo(camera.position))) : Infinity;
   audio.siren(diver, running && world instanceof ArcadeWorld ? Math.max(0, ...world.divers.map((p) => p.speed)) : 0);
-  output.render(scene, camera);
-  hud.draw(mode === 'menu' ? null : world, {
+  drawScene();
+  hud.draw(mode === 'menu' || studio.open ? null : world, {
     camera, locked, cockpit, fps, helper: settings.helper, cinema: killcam.active || choosing, radio: choosing || killcam.active ? null : radio.caption,
     keys: touch ? { boost: '', missile: '' } : { boost: firstKey('boost'), missile: firstKey('missile') },
     aim: me?.alive && input.aiming && !input.held('look') ? input.aim(aim) : null,
@@ -1409,7 +1476,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, recorder, studio, openStudio, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

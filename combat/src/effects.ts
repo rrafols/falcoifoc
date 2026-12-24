@@ -20,6 +20,15 @@ export interface Puff {
   rise?: number; // m/s²
 }
 
+/** A puff as it was made, to make it again (replay.ts). */
+export interface PuffLog {
+  t: number;
+  /** Position and velocity. */
+  at: number[];
+  rank: number;
+  p: Puff;
+}
+
 export class Effects extends THREE.Points {
   /** Blows the smoke along, m/s. */
   readonly wind = new THREE.Vector3();
@@ -27,6 +36,11 @@ export class Effects extends THREE.Points {
   /** How many times over smoke covers the view, and how much of it may be made (it takes the time of the GPU). */
   private cover = 0;
   private share = 1;
+  /** Of that: less on slow devices (output.ts). */
+  limit = 1;
+  /** If there is a list, every puff is written down, with the time on `clock`. */
+  log: PuffLog[] | null = null;
+  clock = 0;
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
   private look = new Float32Array(MAX * 4); // r, g, b, alpha
@@ -90,6 +104,13 @@ export class Effects extends THREE.Points {
     this.pos.set([at.x + r() * spread, at.y + r() * spread, at.z + r() * spread], i * 3);
     this.vel.set([(vel?.x ?? 0) + r() * speed, (vel?.y ?? 0) + r() * speed, (vel?.z ?? 0) + r() * speed], i * 3);
     this.data[i] = { age: 0, rank: Math.random(), p };
+    this.log?.push({ t: this.clock, at: [...this.pos.subarray(i * 3, i * 3 + 3), ...this.vel.subarray(i * 3, i * 3 + 3)], rank: this.data[i].rank, p });
+  }
+  again({ at, rank, p }: PuffLog): void {
+    const i = this.n < MAX ? this.n++ : Math.floor(Math.random() * MAX);
+    this.pos.set([at[0], at[1], at[2]], i * 3);
+    this.vel.set([at[3], at[4], at[5]], i * 3);
+    this.data[i] = { age: 0, rank, p };
   }
 
   /** Fireball, smoke and debris; `size` in metres. */
@@ -146,7 +167,7 @@ export class Effects extends THREE.Points {
     const { pos, vel, look, size, data } = this;
     const blow = this.wind.toArray(), eye = camera.position.toArray(), e = camera.matrixWorld.elements;
     const wide = 1 / (4 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) ** 2 * camera.aspect);
-    const keep = THREE.MathUtils.clamp(LAYERS / Math.max(this.cover, 0.01), 0.12, 1);
+    const keep = THREE.MathUtils.clamp((LAYERS * this.limit) / Math.max(this.cover, 0.01), 0.12, 1);
     let cover = 0;
     for (let i = 0; i < this.n; i++) {
       const d = data[i], p = d.p;
@@ -180,7 +201,7 @@ export class Effects extends THREE.Points {
       if (ahead > 1) cover += Math.min(0.5, (size[i] / ahead) ** 2 * wide);
     }
     this.cover += (cover - this.cover) * Math.min(1, dt * 4);
-    this.share = THREE.MathUtils.clamp(BUDGET / Math.max(this.cover, 0.01), 0.25, 1);
+    this.share = THREE.MathUtils.clamp((BUDGET * this.limit) / Math.max(this.cover, 0.01), 0.25, 1);
     (this.material as THREE.ShaderMaterial).uniforms.uScale.value = this.pixelHeight() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     this.geometry.setDrawRange(0, this.n);
     for (const [name, n] of [['position', 3], ['look', 4], ['size', 1]] as const) {

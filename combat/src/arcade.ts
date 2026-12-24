@@ -537,6 +537,11 @@ export class ArcadeWorld extends World {
     this.takeOver(this.newPlayer());
   }
 
+  /** What flies about besides aircraft and bullets (replay.ts). */
+  props(): THREE.Object3D[] {
+    return [...this.debris.children, ...this.flying.children, ...this.bombs.map((b) => b.mesh)];
+  }
+
   override dispose(): void {
     super.dispose();
     this.lights?.dispose();
