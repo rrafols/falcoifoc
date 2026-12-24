@@ -1,5 +1,6 @@
 import { defineConfig, parseSync, type Plugin } from 'vite';
 import { obfuscate } from '../scripts/obfuscate.mjs';
+import { version } from '../scripts/version.mjs';
 
 /** Minifiers leave what is inside strings alone: this takes comments and indentation out of the shaders marked with glsl. */
 const smallShaders = (): Plugin => ({
@@ -17,7 +18,7 @@ const smallShaders = (): Plugin => ({
 const obfuscated = obfuscate({ root: import.meta.dirname, parse: parseSync });
 
 export default defineConfig({
-  plugins: [smallShaders(), obfuscated()],
+  plugins: [smallShaders(), obfuscated(), version({ root: import.meta.dirname, name: 'Air combat' })],
   worker: { format: 'es', plugins: () => [smallShaders(), obfuscated()] },
   server: { port: 5177 },
   build: { rolldownOptions: { input: ['index.html', 'hangar.html'] } },

@@ -46,6 +46,10 @@ cd flightsim && npm run build:pages    # → ../docs/flightsim
 cd combat && npm run build:pages       # → ../docs/combat
 ```
 
+Every build (`build` or `build:pages`) has a version, `major.minor.yymmddhhmmssSSS`: the last part is the time of
+the build, to the millisecond, and the first two come from `version` in the app's `package.json`. It is printed when
+building and shown in the credits of the combat menu and in the flight sim's help (`H`).
+
 Production builds go through `scripts/obfuscate.mjs`: our property names are replaced and texts and shaders
 scrambled (not the libraries, and at no cost per frame). `npm run dev` is not affected. Anything kept in
 localStorage must be marked `/* @saved */` where its keys are written, or players lose it with the next build.
