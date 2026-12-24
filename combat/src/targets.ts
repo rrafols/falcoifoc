@@ -57,7 +57,7 @@ function trench(): THREE.Group {
 
 export const BRIDGE_BAY = 7; // m between pontoons
 
-function bridge(length: number): THREE.Group {
+export function bridge(length: number): THREE.Group {
   const o = new THREE.Group();
   const n = Math.round(length / BRIDGE_BAY);
   for (let i = 0; i < n; i++) {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ArcadeRules } from './battles';
+import { bridge } from './targets';
 
 export interface Asset {
   name: string;
@@ -124,8 +125,9 @@ const NAMES = {
   camp: ['West camp', 'Fuel depot', 'East camp'],
   airfield: ['Hangars', 'Control tower', 'Fuel depot'],
   station: ['South radar', 'West radar', 'North radar'],
+  bridges: ['North bridge', 'Middle bridge', 'South bridge'],
 };
-const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10] };
+const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10], bridges: [100, 3] };
 
 /** What there is to defend: three things around `at`, or where `sites` says. */
 export function makeAssets({ assets: kind, at, sites }: ArcadeRules): Asset[] {
@@ -133,7 +135,7 @@ export function makeAssets({ assets: kind, at, sites }: ArcadeRules): Asset[] {
   const afloat = kind === 'ships';
   return NAMES[kind].map((name, i) => {
     const k = i - 1, site = sites?.[i], heading = site?.[2] ?? (afloat ? 0.75 + k * 0.12 : k * 0.5);
-    const object = afloat ? ship() : kind === 'camp' ? camp() : kind === 'station' ? station() : airfield(i);
+    const object = afloat ? ship() : kind === 'camp' ? camp() : kind === 'station' ? station() : kind === 'bridges' ? bridge(200) : airfield(i);
     const pos = site ? new THREE.Vector3(site[0], site[1], 0) : new THREE.Vector3(at[0] + k * 330, at[1] + k * (afloat ? 300 : 60) + (k ? 0 : -70), 0);
     object.rotation.z = heading;
     object.traverse((o) => (o.castShadow = false));

@@ -521,7 +521,7 @@ export class Hud {
     const color = (k: number) => (k <= 0 ? '#3a3f45' : safe ? (k > 0.8 ? '#e8f4ff' : k > 0.55 ? '#9fd4ff' : k > 0.3 ? '#ffc27a' : FOE) : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);
     g.fillStyle = INK;
     g.beginPath();
-    g.roundRect(x - 50, y - 78, 100, 150, 8);
+    g.roundRect(x - 50, y - 78, 100, w.magazine ? 150 : 112, 8);
     g.fill();
     // The aircraft from above, nose up.
     const shape = (k: number, pts: [number, number][]) => {
@@ -549,6 +549,7 @@ export class Hud {
       g.arc(x - THREE.MathUtils.clamp(m.y / span, -0.49, 0.49) * 80, y - 14 + THREE.MathUtils.clamp(-3 - (m.x / length) * 66, -30, 37), 1.7, 0, Math.PI * 2);
       g.fill();
     }
+    if (!w.magazine) return;
     // Missiles.
     for (let i = 0; i < w.magazine; i++) {
       const mx = x - 33 + (i * 66) / (w.magazine - 1), have = i < w.missiles, part = i === w.missiles ? w.reloading : 0;

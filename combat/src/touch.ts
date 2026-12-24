@@ -81,7 +81,8 @@ export class TouchControls {
   label(): void {
     for (const el of this.root.querySelectorAll<HTMLElement>('button')) el.setAttribute('aria-label', this.names[el.className]());
   }
-  show(on: boolean): void {
+  show(on: boolean, missiles = true): void {
+    this.root.querySelector<HTMLElement>('.missile')!.hidden = !missiles;
     if (this.root.hidden !== on) return;
     this.root.hidden = !on;
     if (!on) {

@@ -47,7 +47,7 @@
       .credits { margin: 0; padding: 5px var(--pad); font-size: 11px; color: #c0ccd8; background: rgba(10,16,22,0.72); cursor: default; }
       #step-battle, #step-plane { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); } #step-battle .panel { overflow: auto; padding: 16px var(--pad); box-sizing: border-box; width: min(100%, 860px); scrollbar-color: #4a5c6d transparent; }
       #menu .foot { margin: 0; padding: 12px var(--pad); gap: 14px; } #step-battle .foot { justify-content: space-between; background: linear-gradient(0deg, rgba(10,16,22,0.8), rgba(10,16,22,0.4)); } #menu .go { font-size: 19px; padding: 13px 34px; }
-      #modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } #modes button { padding: 10px 14px; background: rgba(28,40,52,0.88); } #modes b { font-size: 17px; display: block; } #modes small { color: #c0ccd8; } #menu button[aria-pressed=true], #menu button[aria-checked=true] { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166; background-color: #3a3524; }
+      #modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } @media (max-width: 760px) and (orientation: portrait) { #modes { grid-template-columns: repeat(3, minmax(0, 1fr)); } } #modes button { padding: 10px 14px; background: rgba(28,40,52,0.88); } #modes b { font-size: 17px; display: block; } #modes small { color: #c0ccd8; } #menu button[aria-pressed=true], #menu button[aria-checked=true] { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166; background-color: #3a3524; }
       #places { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
       #places button { position: relative; padding: 0; height: 168px; overflow: hidden; border: 2px solid rgba(255,255,255,0.25); border-radius: 9px; background: #22303d center / cover; } #places button::before { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8,13,18,0.85), transparent 55%); }
       #places span { position: absolute; left: 13px; bottom: 9px; right: 13px; font-size: 20px; font-weight: 650; line-height: 1.2; } #places small { display: block; font-size: 12.5px; font-weight: 400; color: #dbe4ec; } #places button:hover { border-color: #fff; } #places .four button, #places button.small-one { height: 128px; }
@@ -178,7 +178,7 @@
           </footer>
         </div>
       </main>
-      <p class="credits"><span data-t>Ground photos: PNOA, CC BY 4.0 scne.es (IGN Spain). 3D city of Barcelona: © ICGC. Elevation: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>, corrected in a few places with © ICGC (CC BY 4.0).</span></p>
+      <p class="credits"><span data-t>Ground photos: PNOA and the 1956–57 aerial survey, CC BY 4.0 scne.es (IGN Spain). 3D city of Barcelona: © ICGC. Elevation: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>, corrected in a few places with © ICGC (CC BY 4.0).</span></p>
     </div>
     <div id="pause" class="screen" hidden>
       <div class="sheet">

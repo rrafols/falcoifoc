@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, BOSSES, handling, QUICK, quickTypes, waveTypes } from './arcade';
+import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, BOSSES, handling, HISTORIC, QUICK, quickTypes, waveTypes } from './arcade';
 import { Audio } from './audio';
 import { BATTLES, type Battle } from './battles';
 import { lite, touch } from './device';
@@ -68,21 +68,24 @@ const save = () => {
   }
 };
 const params = new URLSearchParams(location.search);
-// The historical battles are off the menu for now; ?battle=madrid etc. still opens them.
+// The first historical battles (battles.ts), with a flight model closer to the real one, are off the menu; ?battle=madrid etc. still opens them.
 /** ?wave=10 starts at that wave (arcade); such games set no record. */
 const firstWave = Math.max(1, Math.floor(Number(params.get('wave'))) || 1);
 /** ?planes=90: massive fights, that many aircraft in each wave (arcade); no record either. */
 const massive = Math.min(200, Math.max(0, Math.floor(Number(params.get('planes'))) || 0));
 let daily = dailyFor(today());
 // The battle whose ground is loaded: `openBattle` changes them all.
-let battle: Battle = [...ARENAS, ...QUICK, ...BATTLES, daily.battle].find((b) => b.id === params.get('battle')) ?? ARENAS[0];
+let battle: Battle = [...ARENAS, ...QUICK, ...HISTORIC, ...BATTLES, daily.battle].find((b) => b.id === params.get('battle')) ?? ARENAS[0];
 let arcade = false, quick = false;
 /** Full games, not started halfway nor made larger from the address. */
 const whole = firstWave === 1 && !massive;
 const ranked = () => whole && !quick;
 const isDaily = () => battle === daily.battle;
 /** The daily challenge chooses the aircraft, the weather and the enemy's skill. */
-const myPlane = () => (isDaily() ? daily.plane : settings.plane) as PlaneId;
+const myPlane = (): PlaneId => {
+  const only = battle.arcade?.planes, mine = settings.plane as PlaneId;
+  return isDaily() ? daily.plane : only && !only.includes(mine) ? only[0] : mine;
+};
 const myWeather = () => (isDaily() ? daily.weather : settings.weather);
 const mySkill = () => (isDaily() ? '0.5' : settings.skill);
 const bestKey = () => (isDaily() ? `daily ${daily.day}` : battle.id);
@@ -157,7 +160,7 @@ function openGround(): void {
   cities?.removeFromParent();
   cities?.dispose();
   setZone(battle.zone);
-  useModernPhotos(arcade);
+  useModernPhotos(arcade && !battle.arcade!.old);
   origin = toUTM(...battle.centre);
   terrain = new Terrain(renderer, origin, battle.zone, battle.centre);
   scene.add(terrain);
@@ -172,9 +175,9 @@ function openGround(): void {
     void town.load().catch((err) => console.warn('3D city unavailable', err));
   }
   setDetail();
-  hud.loadMap(battle.centre, arcade);
+  hud.loadMap(battle.centre, arcade && !battle.arcade!.old);
 }
-const groundOf = (b: Battle) => `${b.zone} ${b.centre} ${b.arcade?.city} ${!!b.arcade}`;
+const groundOf = (b: Battle) => `${b.zone} ${b.centre} ${b.arcade?.city} ${!!b.arcade && !b.arcade.old}`;
 let ground = '';
 /** Chooses a battle; only a different place has to be loaded. */
 function openBattle(b: Battle): void {
@@ -419,7 +422,7 @@ function show(m: Mode): void {
 }
 
 // ---------- Menu ----------
-const options = (side: Side) => isDaily() ? [daily.plane] : arcade ? ARCADE_PLANES : [...new Set(battle.groups.filter((g) => g.side === side && SPECS[g.plane].guns.length && !g.delay).map((g) => g.plane))];
+const options = (side: Side) => isDaily() ? [daily.plane] : arcade ? battle.arcade!.planes ?? ARCADE_PLANES : [...new Set(battle.groups.filter((g) => g.side === side && SPECS[g.plane].guns.length && !g.delay).map((g) => g.plane))];
 type Step = 'battle' | 'plane';
 let step: Step = 'battle', rest = 0;
 const picture = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.webp`;
@@ -427,11 +430,12 @@ const picture = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.webp`
 const MODES = [
   { of: () => ARENAS.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Six waves and something to protect' },
   { of: () => ARENAS.filter((b) => b.arcade!.mode === 'endless'), name: 'Endless', about: 'As long as you last' },
+  { of: () => HISTORIC, name: 'Historical', about: 'Real battles over Catalonia, 1938–39' },
   { of: () => QUICK, name: 'Quick fight', about: 'One fight, your way' },
   { of: () => [daily.battle], name: 'Daily challenge', about: 'The same for everyone, new every day' },
 ];
-const placeOf = (b: Battle) => b === daily.battle ? daily.place : b.id.replace(/^quick-|-endless$/, '');
-const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria' };
+const placeOf = (b: Battle) => b === daily.battle ? daily.place : b.id.replace(/^(quick|hist)-|-endless$/, '');
+const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria', penedes: 'Penedès', ebro: 'Ebre', vilajuiga: 'Vilajuïga' };
 const goTo = (b: Battle) => {
   if (b === battle) return;
   const before = ground;
@@ -567,7 +571,7 @@ function drawPlanes(): void {
   $('p-about').textContent = arcade ? t(ARCADE_ABOUT[mine]!) : SPECS[mine].about;
   const h = handling(mine), bar = (name: string, v: number) => `<span>${name}</span><i style="--v:${Math.round(14 + v * 86)}%"></i>`;
   $('p-stats').hidden = !arcade;
-  $('p-stats').innerHTML = `<span>${t('Top speed')}</span><b>${number(h.kmh)} km/h</b>${bar(t('Speed'), h.speed)}${bar(t('Turning'), h.turn)}${bar(t('Rolling'), h.roll)}${bar(t('Firepower'), h.fire)}${bar(t('Toughness'), h.strength)}<span>${t('Missiles')}</span><b>${h.missiles}</b>`;
+  $('p-stats').innerHTML = `<span>${t('Top speed')}</span><b>${number(h.kmh)} km/h</b>${bar(t('Speed'), h.speed)}${bar(t('Turning'), h.turn)}${bar(t('Rolling'), h.roll)}${bar(t('Firepower'), h.fire)}${bar(t('Toughness'), h.strength)}${battle.arcade?.gunsOnly ? '' : `<span>${t('Missiles')}</span><b>${h.missiles}</b>`}`;
   drawFly();
   drawPaints();
 }
@@ -591,8 +595,8 @@ function drawMenu(): void {
   $('b-daily').hidden = !isDaily();
   $('enemy').hidden = isDaily();
   $('b-history').textContent = tb(battle.history);
-  $('b-simple').textContent = battle.simplified;
-  $('b-sources').innerHTML = !battle.sources.length ? '' : 'Read more: ' + battle.sources.map(([label, u]) => `<a href="${u}" target="_blank" rel="noopener">${label}</a>`).join(' · ');
+  $('b-simple').textContent = tb(battle.simplified);
+  $('b-sources').innerHTML = !battle.sources.length ? '' : `${t('Read more')}: ` + battle.sources.map(([label, u]) => `<a href="${u}" target="_blank" rel="noopener">${label}</a>`).join(' · ');
   const choice = (title: string, text: string, on: boolean, pick: () => void) => option(`${title}<small>${text}</small>`, on, changed(pick));
   fill('sides', (['rep', 'nat'] as const).map((s) => choice(SIDE_NAME[s], battle.orders[s], settings.side === s, () => {
     settings.side = s;
@@ -647,7 +651,7 @@ function drawMenu(): void {
   const about: Record<WeatherId | 'changing', [string, string]> = {
     sunny: [t('Sunny'), t('Clear air and a calm flight.')],
     cloudy: [t('Cloudy'), t('Softer light, some haze and light gusts.')],
-    rain: [t('Rain'), t('You see less than 3 km and there are gusts. Missiles lock from closer, but guns cool faster.')],
+    rain: [t('Rain'), battle.arcade?.gunsOnly ? t('You see less than 3 km and there are gusts, but guns cool faster.') : t('You see less than 3 km and there are gusts. Missiles lock from closer, but guns cool faster.')],
     storm: [t('Thunderstorm'), t('Strong gusts and about 2 km of sight. Lightning strikes those who fly high.')],
     snow: [t('Snow'), t('Less than 2 km of sight. Ice builds up and makes you slow and clumsy: boost to melt it.')],
     changing: [t('Changing'), quick ? t('A different one every so often.') : t('A different one in every wave.')],
@@ -1214,7 +1218,7 @@ function tick(now: number): void {
   auto.frame(ms);
   const dt = Math.min(0.1, ms / 1000);
   const running = mode === 'flying' && world && !choosing && !upright();
-  screenPad?.show(mode === 'flying' && !choosing);
+  screenPad?.show(mode === 'flying' && !choosing, !battle.arcade?.gunsOnly);
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
   if (mode !== 'flying') workMenu(input.menuPad());

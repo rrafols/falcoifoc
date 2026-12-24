@@ -48,7 +48,7 @@ export interface ArcadeRules {
   radius: number;
   ceiling: number;
   /** What the bombers go for, and where (m east and north of the centre). */
-  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'none';
+  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'bridges' | 'none';
   /** Where each of the three is: m east and north of the centre, and heading (radians). Otherwise around `at`. */
   sites?: [east: number, north: number, heading: number][];
   at: [number, number];
@@ -60,6 +60,15 @@ export interface ArcadeRules {
   /** Missions: these waves instead of the usual ones, and upgrades that are the same for this seed (daily.ts). */
   waves?: Wave[];
   seed?: string;
+  /** Historical missions: the only aircraft to choose from, and how many friends fly along (5 if not given). */
+  planes?: PlaneId[];
+  /** No missiles. */
+  gunsOnly?: boolean;
+  friends?: number;
+  /** The aerial photos of 1956-57 instead of today's. */
+  old?: boolean;
+  /** Friendly aircraft lined up on the ground, only to be seen: m from the centre, and the direction of the row (radians). */
+  parked?: [east: number, north: number, along: number];
   /** Show the 3D model of the city. */
   city?: boolean;
 }

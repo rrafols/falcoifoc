@@ -30,7 +30,7 @@ each('src/upgrades.ts', /\b(?:name|text): '((?:[^'\\]|\\.)*)'/g);
 each('src/progress.ts', /\b(?:name|text): '((?:[^'\\]|\\.)*)'/g);
 each('src/daily.ts', /\bhistory: '((?:[^'\\]|\\.)*)'/g);
 const arcade = read('src/arcade.ts');
-for (const re of [/\b(?:history|date): '((?:[^'\\]|\\.)*)'/g, /\bname: '((?:[^'\\]|\\.)*)'/g, /\brep: '((?:[^'\\]|\\.)*)', nat/g]) for (const m of arcade.matchAll(re)) if (m[1]) used.add(plain(m[1]));
+for (const re of [/\b(?:history|date|simplified): '((?:[^'\\]|\\.)*)'/g, /\bname: '((?:[^'\\]|\\.)*)'/g, /\brep: '((?:[^'\\]|\\.)*)', nat/g]) for (const m of arcade.matchAll(re)) if (m[1]) used.add(plain(m[1]));
 for (const m of arcade.matchAll(/quickAt\('[^']+', '([^']+)'/g)) used.add(m[1]);
 for (const m of /ARCADE_ABOUT[^{]*\{([\s\S]*?)\n\}/.exec(arcade)[1].matchAll(STRING)) used.add(plain(m[1]));
 for (const m of /BOSS_ABOUT[^{]*\{([\s\S]*?)\n\}/.exec(arcade)[1].matchAll(STRING)) used.add(plain(m[1]));

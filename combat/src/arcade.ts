@@ -123,6 +123,82 @@ export const ARENAS: Battle[] = [
   },
 ];
 
+/** Real raids and battles over Catalonia, flown with the rules of the game: only aircraft of the time. */
+const REPUBLIC: PlaneId[] = ['i15', 'i16'];
+export const HISTORIC: Battle[] = [
+  {
+    ...common, id: 'hist-barcelona', name: 'Barcelona, March 1938', date: '16–18 March 1938 · 5 waves', centre: [41.376, 2.194],
+    history: 'Italian bombers based in Mallorca raided Barcelona many times between 1937 and 1939. In the worst raids, from 16 to 18 March 1938, SM.79s and SM.81s came every few hours for three days and killed around a thousand people. They came in fast from the sea, and the I-15s and I-16s often arrived too late. This time, be there before them.',
+    simplified: 'The bombs fell on the city itself; here you defend three ships off the port. The fighters that escort the bombers are added for the game, and the city is today’s.',
+    sources: [['Wikipedia: Bombing of Barcelona', 'https://en.wikipedia.org/wiki/Bombing_of_Barcelona'], ['Il Post: Quando gli italiani bombardarono Barcellona', 'https://www.ilpost.it/2013/03/17/quando-gli-italiani-bombardarono-barcellona/']],
+    orders: { rep: 'Stop the bombers from Mallorca.', nat: '' },
+    flak: [{ side: BLUE, at: [-1.4, 0.2] }, { side: BLUE, at: [-0.6, 1.1] }, { side: BLUE, at: [0.5, 1.6] }],
+    arcade: {
+      ...BARCELONA, planes: REPUBLIC, gunsOnly: true,
+      waves: [
+        { fighters: [['cr32', 3]], bombers: ['sm81', 3] },
+        { fighters: [['cr32', 4]], bombers: ['sm79', 4] },
+        { fighters: [['cr32', 5]], bombers: ['sm81', 6] },
+        { fighters: [['cr32', 5], ['cr32', 1, true]], bombers: ['sm79', 6] },
+        { fighters: [['cr32', 6], ['cr32', 2, true]], bombers: ['sm79', 8] },
+      ],
+    },
+  },
+  {
+    ...common, id: 'hist-penedes', name: 'Penedès, November 1938', date: '5 November 1938 · 5 waves', centre: [41.322, 1.665],
+    history: 'Four Republican airfields around Vilafranca, Els Monjos, Santa Oliva, Sabanell and Pacs, were so close together that they were known as the Vesper de la Gloriosa, the wasps’ nest of the Republican air force. Their fighters defended the coast and flew to the Ebro. On 5 November 1938, with the battle of the Ebro nearly lost, a large raid came for the nest itself.',
+    simplified: 'One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft came in each wave is invented.',
+    sources: [['femturisme: El Vesper de la Gloriosa', 'https://femturisme.cat/ca/rutes/el-vesper-de-la-gloriosa'], ['Diari de Tarragona: Santa Oliva', 'https://www.diaridetarragona.com/costa/160110/82-anos-del-ataque-al-campo-de-aviacion-de-santa-oliva-20201105-0021-fidt202011050021.html']],
+    orders: { rep: 'Defend the wasps’ nest.', nat: '' },
+    flak: [{ side: BLUE, at: [-0.7, 0.5] }],
+    arcade: {
+      mode: 'mission', radius: 3300, ceiling: 2000, assets: 'airfield', at: [-1030, 180], sites: [[-1100, 480, 0.5], [-950, 180, 0.3], [-1050, -130, -0.3]], parked: [-800, 60, 1.4], from: [170, 235], bombersAt: 720, level: 780, planes: REPUBLIC, gunsOnly: true, old: true,
+      waves: [
+        { fighters: [['cr32', 7]] },
+        { fighters: [['cr32', 4], ['bf109', 3]], bombers: ['sm79', 4] },
+        { fighters: [['bf109', 7], ['bf109', 1, true]] },
+        { fighters: [['cr32', 6], ['bf109', 3]], bombers: ['he111', 5] },
+        { fighters: [['bf109', 7], ['bf109', 2, true]], bombers: ['sm79', 6] },
+      ],
+    },
+  },
+  {
+    ...common, id: 'hist-ebro', name: 'The Ebro, summer 1938', date: 'July–November 1938 · 5 waves', centre: [41.105, 0.64],
+    history: 'On the night of 25 July 1938 the Republican army crossed the Ebro. Everything it needed came over pontoon bridges, bombed day after day and repaired by night. Above them the war’s largest air battles were fought, sometimes with a hundred aircraft or more: I-15s and I-16s against Fiat CR.32s and Bf 109s.',
+    simplified: 'A day like many others by Móra d’Ebre, not a recorded action. The places of the bridges are approximate.',
+    sources: [['Wikipedia: Battle of the Ebro', 'https://en.wikipedia.org/wiki/Battle_of_the_Ebro'], ['HistoryNet: Messerschmitt Bf 109', 'https://www.historynet.com/messerschmitt-bf-109.htm']],
+    orders: { rep: 'Keep the bridges standing.', nat: '' },
+    flak: [{ side: BLUE, at: [-0.1, 1.5] }, { side: BLUE, at: [0.5, -0.9] }],
+    arcade: {
+      mode: 'mission', radius: 3500, ceiling: 2000, assets: 'bridges', at: [-190, 730], sites: [[-320, 2000, -0.2], [-420, 1200, 0], [170, -1000, 0.35]], from: [145, 215], bombersAt: 620, level: 720, planes: REPUBLIC, gunsOnly: true, friends: 11, old: true,
+      waves: [
+        { fighters: [['cr32', 14]] },
+        { fighters: [['cr32', 9], ['bf109', 5]], bombers: ['ju87', 4] },
+        { fighters: [['bf109', 12], ['bf109', 2, true]], ground: 6 },
+        { fighters: [['cr32', 10], ['bf109', 7]], bombers: ['he111', 6] },
+        { fighters: [['cr32', 11], ['bf109', 8], ['bf109', 3, true]], bombers: ['sm79', 6] },
+      ],
+    },
+  },
+  {
+    ...common, id: 'hist-vilajuiga', name: 'Vilajuïga, February 1939', date: '6 February 1939 · 4 waves', centre: [42.333, 3.078],
+    history: 'Barcelona has fallen and the last Republican aircraft in Catalonia, some thirty of them, are at Vilajuïga, ready to leave for France. At dawn on 6 February 1939 Bf 109s surprise them on the ground. Only four get into the air. One of the pilots, José Falcó, is credited with two of the attackers. It was one of the last air combats of the war in Catalonia.',
+    simplified: 'You take off with three friends, as few as there were. The bombers of the third wave are invented, and the airfield’s exact place is approximate.',
+    sources: [['Wikipedia: José Falcó Sanmartín', 'https://en.wikipedia.org/wiki/Jos%C3%A9_Falc%C3%B3_Sanmart%C3%ADn'], ['Gran Enciclopèdia Catalana: Josep Maria Falcó', 'https://www.enciclopedia.cat/gran-enciclopedia-catalana/josep-maria-falco-i-sanmarti']],
+    orders: { rep: 'Four against the Condor Legion: hold the airfield.', nat: '' },
+    flak: [],
+    arcade: {
+      mode: 'mission', radius: 3300, ceiling: 1900, assets: 'airfield', at: [-740, -870], sites: [[-600, -620, 0.4], [-930, -900, 0.2], [-600, -1090, -0.2]], parked: [-560, -900, 1.5], from: [215, 285], bombersAt: 560, level: 640, planes: REPUBLIC, gunsOnly: true, friends: 3, old: true,
+      waves: [
+        { fighters: [['bf109', 4]] },
+        { fighters: [['bf109', 5], ['bf109', 1, true]] },
+        { fighters: [['bf109', 5]], bombers: ['he111', 4] },
+        { fighters: [['bf109', 6], ['bf109', 2, true]] },
+      ],
+    },
+  },
+];
+
 /** Quick fights: only the place is fixed; the menu asks for the rest. */
 const quickAt = (id: string, name: string, centre: [number, number], area: Pick<ArcadeRules, 'radius' | 'ceiling' | 'level' | 'city'>): Battle => ({
   ...common, id: `quick-${id}`, name, date: 'Quick fight', centre,
@@ -373,6 +449,7 @@ export class ArcadeWorld extends World {
     this.flying = new Missiles(effects, (x, y) => this.ground(x, y), (p, by, dir, at) => this.struckByMissile(p, by, dir, at), () => this.loadout.mods.seeker, (at, dir) => this.marks?.blast(at, dir, 9, 8));
     this.fence = makeFence(this.rules);
     this.add(this.flying, this.debris, this.fence);
+    if (this.rules.parked) this.park(this.rules.parked, teams[BLUE].get(choice.plane)!, SPECS[choice.plane].span);
     this.takeOver(this.newPlayer());
   }
 
@@ -425,7 +502,7 @@ export class ArcadeWorld extends World {
   }
   /** Missiles the player's aircraft carries. */
   get magazine(): number {
-    return this.ownRack + this.loadout.mods.rack;
+    return this.rules.gunsOnly ? 0 : this.ownRack + this.loadout.mods.rack;
   }
   private get ownRack(): number {
     return heavy(this.choice.plane) ? HEAVY : MISSILES;
@@ -563,7 +640,7 @@ export class ArcadeWorld extends World {
     if (u.id === 'crews') for (const a of this.assets) if (a.hp > 0) a.hp = Math.min(100, a.hp + 40);
   }
   private pickFrom(): Upgrade[] {
-    return this.loadout.offer(CHOICES, (u) => (u.id !== 'crews' || this.assets.length > 0) && (u.id !== 'proof' || this.choice.weather.gust > 0.2));
+    return this.loadout.offer(CHOICES, (u) => (u.id !== 'crews' || this.assets.length > 0) && (u.kind !== 'missiles' || !this.rules.gunsOnly) && (u.id !== 'proof' || this.choice.weather.gust > 0.2));
   }
   /** Games that start at a later wave: some upgrades picked at random, one per wave skipped. */
   catchUp(waves: number): void {
@@ -638,7 +715,7 @@ export class ArcadeWorld extends World {
   /** Friends flying with the player. */
   private get squadron(): number {
     if (this.quick) return this.freeForAll ? 0 : (this.choice.blue ?? Math.floor(this.choice.planes! / 2)) - 1;
-    return (this.choice.planes ? Math.max(SQUADRON, Math.round(this.choice.planes / 3) - 1) : SQUADRON) + this.loadout.mods.wingmen;
+    return (this.choice.planes ? Math.max(SQUADRON, Math.round(this.choice.planes / 3) - 1) : (this.rules.friends ?? SQUADRON)) + this.loadout.mods.wingmen;
   }
   /** Massive fights: the same types in the same proportion, in groups at different heights. */
   private enlarge(w: Wave): Wave {
@@ -909,7 +986,7 @@ export class ArcadeWorld extends World {
   protected override judge(): void {
     if (this.outcome !== 'running') return;
     if (this.assets.length && this.assets.every((a) => a.hp <= 0)) {
-      this.ending = this.rules.assets === 'ships' ? t('All the ships have been sunk.') : this.rules.assets === 'airfield' ? t('The airfield has been destroyed.') : this.rules.assets === 'station' ? t('The radar station has been destroyed.') : t('The camp has been destroyed.');
+      this.ending = this.rules.assets === 'ships' ? t('All the ships have been sunk.') : this.rules.assets === 'airfield' ? t('The airfield has been destroyed.') : this.rules.assets === 'station' ? t('The radar station has been destroyed.') : this.rules.assets === 'bridges' ? t('All the bridges have been cut.') : t('The camp has been destroyed.');
       this.outcome = 'lost';
       return;
     }
@@ -1463,7 +1540,7 @@ export class ArcadeWorld extends World {
 
     this.queueUp(dt);
     if (this.fighting && !this.quick && (this.relief -= dt) <= 0) {
-      this.relief = (RELIEF * SQUADRON) / this.squadron;
+      this.relief = (RELIEF * SQUADRON) / Math.max(SQUADRON, this.squadron);
       if (this.friends < this.squadron) {
         const from = me.pos.clone().addScaledVector(me.fwd, -350).clampLength(0, this.rules.radius * 0.9).setZ(Math.min(me.pos.z + 60, this.rules.ceiling - 200));
         this.send('wingman', BLUE, this.choice.plane, 1, from, me.pos);
@@ -1556,7 +1633,22 @@ export class ArcadeWorld extends World {
   }
 
   /** Ships and camp: on the ground, smoking when hit, sinking when lost. */
+  /** Aircraft that didn't get into the air: two rows of them beside the airfield. */
+  private parked: THREE.Object3D[] = [];
+  private park([x, y, along]: [number, number, number], make: ModelFactory, span: number): void {
+    for (let i = 0; i < (lite ? 4 : 8); i++) {
+      const o = new THREE.Group(), { root } = make(), k = (i >> 1) * span * 1.5, side = i % 2 ? 1 : -1;
+      root.rotation.y = -0.17; // tail on the ground
+      o.add(root);
+      o.position.set(x + Math.cos(along) * k - Math.sin(along) * side * 9, y + Math.sin(along) * k + Math.cos(along) * side * 9, 0);
+      o.rotation.z = along + (side * Math.PI) / 2 + Math.sin(i * 5) * 0.08;
+      this.parked.push(o);
+      this.add(o);
+    }
+  }
+
   private keepAssets(dt: number): void {
+    for (const o of this.parked) o.position.z = (this.terrainAt(o.position.x, o.position.y) ?? o.position.z - 1.5) + 1.5;
     for (const a of this.assets) {
       const g = a.afloat ? 0 : this.terrainAt(a.pos.x, a.pos.y);
       if (g !== null) a.pos.z = g;
@@ -1566,6 +1658,10 @@ export class ArcadeWorld extends World {
       if (a.afloat) {
         a.object.position.z += Math.sin(this.time * 0.7 + a.heading * 20) * 0.25 - Math.min(26, sunk * 0.8);
         a.object.rotateX(Math.sin(this.time * 0.5 + a.heading * 9) * 0.012 + Math.min(0.5, sunk * 0.02)).rotateY(Math.min(0.3, sunk * 0.012));
+      } else if (this.rules.assets === 'bridges') {
+        // The middle of it gone.
+        const bays = a.object.children, n = bays.length;
+        bays.forEach((bay, i) => (bay.visible = a.hp > 0 || Math.abs(i - n / 2) > n * 0.17));
       } else a.object.scale.z = a.hp <= 0 ? 0.35 : 1;
       if (a.hp < 75 && sunk < 30 && Math.random() < dt * 12) {
         const bad = 1 - a.hp / 100;

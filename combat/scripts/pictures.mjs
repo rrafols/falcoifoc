@@ -12,7 +12,9 @@ const args = process.argv.slice(2), at = args.indexOf('--url'), url = at >= 0 ? 
 const out = fileURLToPath(new URL('../public/menu/', import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
 /** Where the camera is: degrees round the centre, distance and height in metres. */
-const PLACES = { barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000] };
+const PLACES = { barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520] };
+/** Places that only a historical mission has. */
+const HISTORIC = ['penedes', 'ebro', 'vilajuiga'];
 const wanted = (names) => names.filter((n) => !args.length || args.includes(n));
 
 mkdirSync(out, { recursive: true });
@@ -67,7 +69,7 @@ try {
   }
   for (const name of wanted(Object.keys(PLACES))) {
     const [angle, radius, height] = PLACES[name];
-    await go(`/?battle=quick-${name}`, `window.combat && location.search.includes('${name}')`);
+    await go(`/?battle=${HISTORIC.includes(name) ? 'hist' : 'quick'}-${name}`, `window.combat && location.search.includes('${name}')`);
     await run(`document.getElementById('menu').style.visibility = 'hidden'; combat.auto.enabled = false; combat.auto.reset(); Object.assign(combat.orbit, { angle: ${(angle * Math.PI) / 180}, radius: ${radius}, height: ${height} })`);
     await sleep(6000);
     for (let i = 0; i < 80 && (await run('return combat.cities ? combat.cities.progress < 0.99 || combat.cities.stats.loading > 0 : false')); i++) await sleep(500);

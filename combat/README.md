@@ -20,6 +20,7 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 | Pedraforca | `pedraforca` | Six waves. Keep the bombers off a camp at the foot of the mountain |
 | Montserrat | `montserrat` | Six waves. Keep the bombers off an airfield on the plain below the mountain; dive bombers come early |
 | Vall de Núria | `nuria` | Six waves. Keep the bombers off three radars at the bottom of a deep valley; faster fighters from the start |
+| Historical | `hist-barcelona`, `hist-penedes`, `hist-ebro`, `hist-vilajuiga` | Barcelona in March 1938, the Penedès airfields, the bridges of the Ebro and the last fight at Vilajuïga (`HISTORIC` in `src/arcade.ts`). Only the I-15 and I-16 to fly, guns and no missiles, enemies of the time, and the 1956–57 aerial photos except in Barcelona. What is simplified is said in the menu |
 | Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
 | Endless, in the four places | `barcelona-endless`, `pedraforca-endless`, `montserrat-endless`, `nuria-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
