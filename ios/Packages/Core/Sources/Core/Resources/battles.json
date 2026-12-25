@@ -1,0 +1,5421 @@
+{
+ "arenas": [
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "barcelona",
+   "name": "Battle of Barcelona",
+   "date": "Mission · 6 waves",
+   "centre": [
+    41.376,
+    2.194
+   ],
+   "arcade": {
+    "lights": [
+     [
+      -1900,
+      -500
+     ],
+     [
+      -1200,
+      600
+     ],
+     [
+      -500,
+      1200
+     ],
+     [
+      300,
+      1700
+     ],
+     [
+      900,
+      2400
+     ],
+     [
+      -900,
+      1900
+     ]
+    ],
+    "mode": "mission",
+    "radius": 3600,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     900,
+     -900
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 620,
+    "level": 450,
+    "city": true
+   },
+   "history": "Red bombers are coming in from the sea for three supply ships anchored off Barcelona. Shoot them down before they reach the ships, over the real city in 3D. Lose all three ships, or your three aircraft, and it’s over.",
+   "orders": {
+    "rep": "Protect the supply ships.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "pedraforca",
+   "name": "Pedraforca",
+   "date": "Mission · 6 waves",
+   "centre": [
+    42.2395,
+    1.7055
+   ],
+   "arcade": {
+    "mode": "mission",
+    "radius": 2900,
+    "ceiling": 3300,
+    "assets": "camp",
+    "at": [
+     1100,
+     -1500
+    ],
+    "from": [
+     -140,
+     -30
+    ],
+    "bombersAt": 2250,
+    "level": 2250
+   },
+   "history": "Hold the sky around the twin peaks and keep the bombers off the camp at the foot of the mountain. Fly low between the ridges for extra points.",
+   "orders": {
+    "rep": "Protect the camp.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "montserrat",
+   "name": "Montserrat",
+   "date": "Mission · 6 waves",
+   "centre": [
+    41.602,
+    1.815
+   ],
+   "arcade": {
+    "mode": "mission",
+    "radius": 3200,
+    "ceiling": 2300,
+    "assets": "airfield",
+    "at": [
+     -1160,
+     -2010
+    ],
+    "sites": [
+     [
+      -1520,
+      -1750,
+      0.6
+     ],
+     [
+      -1160,
+      -2060,
+      -0.5
+     ],
+     [
+      -800,
+      -2180,
+      0.2
+     ]
+    ],
+    "from": [
+     -165,
+     -75
+    ],
+    "bombersAt": 1150,
+    "level": 1300,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "i16",
+        5
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "i16",
+        5
+       ],
+       [
+        "zero",
+        4
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "zero",
+        7
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "bf109g",
+        8
+       ],
+       [
+        "zero",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "yak3",
+        7
+       ],
+       [
+        "f4u",
+        5
+       ],
+       [
+        "f4u",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "p38",
+        5
+       ],
+       [
+        "f4u",
+        4
+       ],
+       [
+        "ho229",
+        3,
+        true
+       ]
+      ],
+      "bombers": [
+       "b17",
+       5
+      ]
+     }
+    ]
+   },
+   "history": "The squadron’s airfield lies on the plain below the mountain, and the red bombers know it. Dive bombers come early, so be quick. The needles of rock are a good place to shake off whoever is behind you.",
+   "orders": {
+    "rep": "Protect the airfield.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "nuria",
+   "name": "Vall de Núria",
+   "date": "Mission · 6 waves",
+   "centre": [
+    42.397,
+    2.153
+   ],
+   "arcade": {
+    "mode": "mission",
+    "radius": 3400,
+    "ceiling": 4000,
+    "assets": "station",
+    "at": [
+     40,
+     90
+    ],
+    "sites": [
+     [
+      110,
+      -50,
+      0.3
+     ],
+     [
+      -130,
+      180,
+      2.4
+     ],
+     [
+      180,
+      185,
+      1.2
+     ]
+    ],
+    "from": [
+     -150,
+     -30
+    ],
+    "bombersAt": 3050,
+    "level": 2850,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "i16",
+        6
+       ],
+       [
+        "bf109",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        9
+       ]
+      ],
+      "bombers": [
+       "ju52",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "yak3",
+        7
+       ],
+       [
+        "bf109g",
+        3
+       ],
+       [
+        "p38",
+        2,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "fw190",
+        7
+       ],
+       [
+        "yak3",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "p51",
+        7
+       ],
+       [
+        "do335",
+        3
+       ],
+       [
+        "me262",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "do335",
+        4
+       ],
+       [
+        "ho229",
+        3
+       ],
+       [
+        "me262",
+        3,
+        true
+       ]
+      ],
+      "boss": "me323"
+     }
+    ]
+   },
+   "history": "Three radars at the bottom of a deep valley, almost 2,000 m up and ringed by peaks of 2,900. The fighters are faster here from the start, and a giant transport comes last.",
+   "orders": {
+    "rep": "Protect the radar station.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "costabrava",
+   "name": "Costa Brava",
+   "date": "Mission · 6 waves",
+   "centre": [
+    42.055,
+    3.205
+   ],
+   "arcade": {
+    "mode": "mission",
+    "radius": 3500,
+    "ceiling": 1700,
+    "assets": "ships",
+    "at": [
+     550,
+     -1450
+    ],
+    "from": [
+     -70,
+     40
+    ],
+    "bombersAt": 620,
+    "level": 480,
+    "coast": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "i15",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "i15",
+        4
+       ],
+       [
+        "bf109",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "zero",
+        8
+       ],
+       [
+        "hurricane",
+        2,
+        true
+       ]
+      ],
+      "ground": 4
+     },
+     {
+      "fighters": [
+       [
+        "f4u",
+        6
+       ],
+       [
+        "zero",
+        5
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "spitfire",
+        7
+       ],
+       [
+        "bf110",
+        4
+       ],
+       [
+        "p47",
+        2,
+        true
+       ]
+      ],
+      "ground": 5
+     },
+     {
+      "fighters": [
+       [
+        "p47",
+        5
+       ],
+       [
+        "he162",
+        4
+       ],
+       [
+        "he162",
+        2,
+        true
+       ]
+      ],
+      "boss": "zeppelin"
+     }
+    ]
+   },
+   "history": "Three ships lie at anchor in the bay of l’Estartit, between the long beach and the Medes Islands. To the north, the cliffs of the Montgrí drop straight into the sea: hug them, and few will follow you. A Zeppelin comes last.",
+   "orders": {
+    "rep": "Protect the supply ships.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "delta",
+   "name": "Ebro Delta",
+   "date": "Mission · 6 waves",
+   "centre": [
+    40.72,
+    0.862
+   ],
+   "arcade": {
+    "mode": "mission",
+    "radius": 3500,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     1750,
+     300
+    ],
+    "from": [
+     -55,
+     50
+    ],
+    "bombersAt": 540,
+    "level": 380,
+    "coast": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "i16",
+        5
+       ],
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "ground": 3
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        8
+       ]
+      ],
+      "bombers": [
+       "ju52",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "hurricane",
+        6
+       ],
+       [
+        "bf110",
+        3
+       ],
+       [
+        "bf110",
+        1,
+        true
+       ]
+      ],
+      "ground": 5
+     },
+     {
+      "fighters": [
+       [
+        "fw190",
+        6
+       ],
+       [
+        "yak3",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "p38",
+        5
+       ],
+       [
+        "p51",
+        5
+       ],
+       [
+        "do335",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "me262",
+        5
+       ],
+       [
+        "p51",
+        4
+       ],
+       [
+        "ho229",
+        3,
+        true
+       ]
+      ],
+      "bombers": [
+       "b17",
+       6
+      ]
+     }
+    ]
+   },
+   "history": "Rice fields, lagoons and beaches, and not a hill to hide behind. The ships wait off the mouth of the Ebro, and gunboats come for them from the first wave. The lower you fly, the better.",
+   "orders": {
+    "rep": "Protect the supply ships.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "barcelona-endless",
+   "name": "Endless · Barcelona",
+   "date": "As long as you last",
+   "centre": [
+    41.376,
+    2.194
+   ],
+   "arcade": {
+    "lights": [
+     [
+      -1900,
+      -500
+     ],
+     [
+      -1200,
+      600
+     ],
+     [
+      -500,
+      1200
+     ],
+     [
+      300,
+      1700
+     ],
+     [
+      900,
+      2400
+     ],
+     [
+      -900,
+      1900
+     ]
+    ],
+    "mode": "endless",
+    "radius": 3600,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     900,
+     -900
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 620,
+    "level": 450,
+    "city": true
+   },
+   "history": "Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and a new ship.",
+   "orders": {
+    "rep": "Survive, and keep the ships afloat.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "pedraforca-endless",
+   "name": "Endless · Pedraforca",
+   "date": "As long as you last",
+   "centre": [
+    42.2395,
+    1.7055
+   ],
+   "arcade": {
+    "mode": "endless",
+    "radius": 2900,
+    "ceiling": 3300,
+    "assets": "camp",
+    "at": [
+     1100,
+     -1500
+    ],
+    "from": [
+     -140,
+     -30
+    ],
+    "bombersAt": 2250,
+    "level": 2250
+   },
+   "history": "Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and rebuilds part of the camp.",
+   "orders": {
+    "rep": "Survive, and keep the camp standing.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "montserrat-endless",
+   "name": "Endless · Montserrat",
+   "date": "As long as you last",
+   "centre": [
+    41.602,
+    1.815
+   ],
+   "arcade": {
+    "mode": "endless",
+    "radius": 3200,
+    "ceiling": 2300,
+    "assets": "airfield",
+    "at": [
+     -1160,
+     -2010
+    ],
+    "sites": [
+     [
+      -1520,
+      -1750,
+      0.6
+     ],
+     [
+      -1160,
+      -2060,
+      -0.5
+     ],
+     [
+      -800,
+      -2180,
+      0.2
+     ]
+    ],
+    "from": [
+     -165,
+     -75
+    ],
+    "bombersAt": 1150,
+    "level": 1300,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "i16",
+        5
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "i16",
+        5
+       ],
+       [
+        "zero",
+        4
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "zero",
+        7
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "bf109g",
+        8
+       ],
+       [
+        "zero",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "yak3",
+        7
+       ],
+       [
+        "f4u",
+        5
+       ],
+       [
+        "f4u",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "p38",
+        5
+       ],
+       [
+        "f4u",
+        4
+       ],
+       [
+        "ho229",
+        3,
+        true
+       ]
+      ],
+      "bombers": [
+       "b17",
+       5
+      ]
+     }
+    ]
+   },
+   "history": "Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and rebuilds part of the airfield.",
+   "orders": {
+    "rep": "Survive, and keep the airfield standing.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "nuria-endless",
+   "name": "Endless · Vall de Núria",
+   "date": "As long as you last",
+   "centre": [
+    42.397,
+    2.153
+   ],
+   "arcade": {
+    "mode": "endless",
+    "radius": 3400,
+    "ceiling": 4000,
+    "assets": "station",
+    "at": [
+     40,
+     90
+    ],
+    "sites": [
+     [
+      110,
+      -50,
+      0.3
+     ],
+     [
+      -130,
+      180,
+      2.4
+     ],
+     [
+      180,
+      185,
+      1.2
+     ]
+    ],
+    "from": [
+     -150,
+     -30
+    ],
+    "bombersAt": 3050,
+    "level": 2850,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "i16",
+        6
+       ],
+       [
+        "bf109",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        9
+       ]
+      ],
+      "bombers": [
+       "ju52",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "yak3",
+        7
+       ],
+       [
+        "bf109g",
+        3
+       ],
+       [
+        "p38",
+        2,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "fw190",
+        7
+       ],
+       [
+        "yak3",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "p51",
+        7
+       ],
+       [
+        "do335",
+        3
+       ],
+       [
+        "me262",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "do335",
+        4
+       ],
+       [
+        "ho229",
+        3
+       ],
+       [
+        "me262",
+        3,
+        true
+       ]
+      ],
+      "boss": "me323"
+     }
+    ]
+   },
+   "history": "Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and rebuilds part of the radar station.",
+   "orders": {
+    "rep": "Survive, and keep the radars standing.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "costabrava-endless",
+   "name": "Endless · Costa Brava",
+   "date": "As long as you last",
+   "centre": [
+    42.055,
+    3.205
+   ],
+   "arcade": {
+    "mode": "endless",
+    "radius": 3500,
+    "ceiling": 1700,
+    "assets": "ships",
+    "at": [
+     550,
+     -1450
+    ],
+    "from": [
+     -70,
+     40
+    ],
+    "bombersAt": 620,
+    "level": 480,
+    "coast": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "i15",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "i15",
+        4
+       ],
+       [
+        "bf109",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "zero",
+        8
+       ],
+       [
+        "hurricane",
+        2,
+        true
+       ]
+      ],
+      "ground": 4
+     },
+     {
+      "fighters": [
+       [
+        "f4u",
+        6
+       ],
+       [
+        "zero",
+        5
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "spitfire",
+        7
+       ],
+       [
+        "bf110",
+        4
+       ],
+       [
+        "p47",
+        2,
+        true
+       ]
+      ],
+      "ground": 5
+     },
+     {
+      "fighters": [
+       [
+        "p47",
+        5
+       ],
+       [
+        "he162",
+        4
+       ],
+       [
+        "he162",
+        2,
+        true
+       ]
+      ],
+      "boss": "zeppelin"
+     }
+    ]
+   },
+   "history": "Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and a new ship.",
+   "orders": {
+    "rep": "Survive, and keep the ships afloat.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "delta-endless",
+   "name": "Endless · Ebro Delta",
+   "date": "As long as you last",
+   "centre": [
+    40.72,
+    0.862
+   ],
+   "arcade": {
+    "mode": "endless",
+    "radius": 3500,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     1750,
+     300
+    ],
+    "from": [
+     -55,
+     50
+    ],
+    "bombersAt": 540,
+    "level": 380,
+    "coast": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "i16",
+        5
+       ],
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "ground": 3
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        8
+       ]
+      ],
+      "bombers": [
+       "ju52",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "hurricane",
+        6
+       ],
+       [
+        "bf110",
+        3
+       ],
+       [
+        "bf110",
+        1,
+        true
+       ]
+      ],
+      "ground": 5
+     },
+     {
+      "fighters": [
+       [
+        "fw190",
+        6
+       ],
+       [
+        "yak3",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "p38",
+        5
+       ],
+       [
+        "p51",
+        5
+       ],
+       [
+        "do335",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "me262",
+        5
+       ],
+       [
+        "p51",
+        4
+       ],
+       [
+        "ho229",
+        3,
+        true
+       ]
+      ],
+      "bombers": [
+       "b17",
+       6
+      ]
+     }
+    ]
+   },
+   "history": "Wave after wave, each harder: from biplanes to monoplanes, cannon fighters and jets, with bigger and bigger bombers. Every fifth wave brings an extra aircraft and a new ship.",
+   "orders": {
+    "rep": "Survive, and keep the ships afloat.",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "rovira-endless",
+   "name": "Endless · Turó de la Rovira",
+   "date": "As long as you last",
+   "centre": [
+    41.411,
+    2.172
+   ],
+   "arcade": {
+    "mode": "endless",
+    "radius": 3700,
+    "ceiling": 1500,
+    "assets": "yards",
+    "at": [
+     1000,
+     100
+    ],
+    "sites": [
+     [
+      1600,
+      1262,
+      0.9
+     ],
+     [
+      1419,
+      -180,
+      0.9
+     ],
+     [
+      1246,
+      -845,
+      0.9
+     ]
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 700,
+    "level": 620,
+    "city": true,
+    "post": [
+     -852,
+     941
+    ],
+    "planes": [
+     "sb2"
+    ],
+    "gunsOnly": true,
+    "friends": 0,
+    "lights": [
+     [
+      -577,
+      -5246
+     ],
+     [
+      900,
+      1900
+     ],
+     [
+      2300,
+      600
+     ],
+     [
+      1900,
+      -1200
+     ],
+     [
+      200,
+      300
+     ],
+     [
+      -300,
+      1900
+     ]
+    ]
+   },
+   "history": "Four big guns and a machine gun on the hill with the best view of Barcelona, and wave after wave of aircraft. You don’t fly here: turn, aim ahead of them, and fire.",
+   "orders": {
+    "rep": "Man the guns.",
+    "nat": ""
+   }
+  }
+ ],
+ "historic": [
+  {
+   "zone": 31,
+   "simplified": "We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships.",
+   "sources": [
+    [
+     "Arxiu Municipal de Sant Feliu de Guíxols: la Guerra Civil",
+     "https://www.arxiumunicipal.guixols.cat/attachments/arxiu_guixols_jimenez_guerra_civil.pdf"
+    ],
+    [
+     "Estudis del Baix Empordà",
+     "https://raco.cat/index.php/EBE/article/download/365012/497485/588274"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.35,
+      -0.55
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.45,
+      0.3
+     ]
+    }
+   ],
+   "id": "hist-guixols",
+   "name": "Sant Feliu de Guíxols, winter 1938",
+   "date": "January–February 1938 · 4 waves",
+   "centre": [
+    41.777,
+    3.035
+   ],
+   "history": "Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was sunk in the port.",
+   "orders": {
+    "rep": "Defend the port of Sant Feliu.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1700,
+    "assets": "ships",
+    "at": [
+     150,
+     -200
+    ],
+    "sites": [
+     [
+      20,
+      170,
+      0.32
+     ],
+     [
+      110,
+      -260,
+      0.6
+     ],
+     [
+      440,
+      -480,
+      0.95
+     ]
+    ],
+    "from": [
+     -110,
+     -40
+    ],
+    "bombersAt": 560,
+    "level": 520,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 4,
+    "old": true,
+    "coast": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "ground": 3
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "We don’t know whether anyone defended it from the air that day: the fighters on both sides are invented. The bridge is drawn from its measurements; the photos, of 1956, show the one that was rebuilt.",
+   "sources": [
+    [
+     "Wikipedia: Puente colgante de Amposta",
+     "https://es.wikipedia.org/wiki/Puente_colgante_de_Amposta"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.35,
+      0.35
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.4,
+      -0.3
+     ]
+    }
+   ],
+   "id": "hist-amposta",
+   "name": "Amposta, March 1938",
+   "date": "10 March 1938 · 4 waves",
+   "centre": [
+    40.7147,
+    0.581
+   ],
+   "history": "The suspension bridge of Amposta, 134 metres long between two stone arches, carried the coast road over the Ebro. Italian aircraft attacked it, and on 10 March 1938 incendiary bombs destroyed it. It opened again in October 1939, and still stands.",
+   "orders": {
+    "rep": "Save the bridge.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1600,
+    "assets": "suspension",
+    "at": [
+     60,
+     22
+    ],
+    "sites": [
+     [
+      60,
+      22,
+      0.958
+     ]
+    ],
+    "from": [
+     -50,
+     30
+    ],
+    "bombersAt": 520,
+    "level": 460,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "inland": 6000,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "The bombs fell on the city itself; here you defend three ships off the port. The fighters that escort the bombers are added for the game, and the city is today’s.",
+   "sources": [
+    [
+     "Wikipedia: Bombing of Barcelona",
+     "https://en.wikipedia.org/wiki/Bombing_of_Barcelona"
+    ],
+    [
+     "Il Post: Quando gli italiani bombardarono Barcellona",
+     "https://www.ilpost.it/2013/03/17/quando-gli-italiani-bombardarono-barcellona/"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -1.4,
+      0.2
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      -0.6,
+      1.1
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      1.6
+     ]
+    }
+   ],
+   "id": "hist-barcelona",
+   "name": "Barcelona, March 1938",
+   "date": "16–18 March 1938 · 5 waves",
+   "centre": [
+    41.376,
+    2.194
+   ],
+   "history": "Italian bombers based in Mallorca raided Barcelona many times between 1937 and 1939. In the worst raids, from 16 to 18 March 1938, SM.79s and SM.81s came every few hours for three days and killed around a thousand people. They came in fast from the sea, and the I-15s and I-16s often arrived too late. This time, be there before them.",
+   "orders": {
+    "rep": "Stop the bombers from Mallorca.",
+    "nat": ""
+   },
+   "arcade": {
+    "lights": [
+     [
+      -1900,
+      -500
+     ],
+     [
+      -1200,
+      600
+     ],
+     [
+      -500,
+      1200
+     ],
+     [
+      300,
+      1700
+     ],
+     [
+      900,
+      2400
+     ],
+     [
+      -900,
+      1900
+     ]
+    ],
+    "mode": "mission",
+    "radius": 3600,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     900,
+     -900
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 620,
+    "level": 450,
+    "city": true,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       8
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "Not a recorded raid: the railway targets, the escort and the number of aircraft are invented. The real guns reached much higher, against bombers that flew at thousands of metres; here everything happens closer. The city is today’s.",
+   "sources": [
+    [
+     "MUHBA: the anti-aircraft battery of the Turó de la Rovira",
+     "https://barcelona.cat/museuhistoria/en/muhba-turo-de-la-rovira/51-active-defence-civil-war-anti-aircraft-battery"
+    ],
+    [
+     "MUHBA: guide to the defence of Barcelona",
+     "https://ajuntament.barcelona.cat/museuhistoria/sites/default/files/guiadefensa.pdf"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "hist-rovira",
+   "name": "Turó de la Rovira, 1938",
+   "date": "Spring of 1938 · 5 waves",
+   "centre": [
+    41.411,
+    2.172
+   ],
+   "history": "After the first raids, an anti-aircraft battery was built on the highest hill of the Carmel, 262 metres up, with the whole city at its feet. It was ready in early 1938, with four Vickers 105 mm guns and a machine gun. It fired until the end of the war in Barcelona, in January 1939. People later lived among its walls, and today everyone goes up there for the view.",
+   "orders": {
+    "rep": "Man the guns: keep the bombers off the railways.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3700,
+    "ceiling": 1500,
+    "assets": "yards",
+    "at": [
+     1000,
+     100
+    ],
+    "sites": [
+     [
+      1600,
+      1262,
+      0.9
+     ],
+     [
+      1419,
+      -180,
+      0.9
+     ],
+     [
+      1246,
+      -845,
+      0.9
+     ]
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 700,
+    "level": 620,
+    "city": true,
+    "post": [
+     -852,
+     941
+    ],
+    "planes": [
+     "sb2"
+    ],
+    "gunsOnly": true,
+    "friends": 0,
+    "lights": [
+     [
+      -577,
+      -5246
+     ],
+     [
+      900,
+      1900
+     ],
+     [
+      2300,
+      600
+     ],
+     [
+      1900,
+      -1200
+     ],
+     [
+      200,
+      300
+     ],
+     [
+      -300,
+      1900
+     ]
+    ],
+    "time": "dusk",
+    "passes": 200,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        2
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        7
+       ],
+       [
+        "cr32",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       8
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "You carry four small bombs, and new ones are ready every few seconds. We found no record of this attack on a column: the offensive is real, the lorries are invented. The road is the one seen in the photos of 1956.",
+   "sources": [
+    [
+     "Wikipedia: Balaguer Offensive",
+     "https://en.wikipedia.org/wiki/Balaguer_Offensive"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "nat",
+     "at": [
+      1.3,
+      1.6
+     ]
+    }
+   ],
+   "id": "hist-segre",
+   "name": "Balaguer, May 1938",
+   "date": "22–29 May 1938 · 4 waves",
+   "centre": [
+    41.7687,
+    0.7858
+   ],
+   "history": "In April 1938 Franco’s troops crossed the Segre and held on to a bridgehead at Balaguer, on the way to Barcelona. On 22 May the Republican army attacked to throw them back, with tanks and some eighty aircraft. It failed after a week, but the road that fed the bridgehead was worth fighting for.",
+   "orders": {
+    "rep": "Destroy the lorries before they reach Balaguer.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1900,
+    "assets": "none",
+    "at": [
+     300,
+     100
+    ],
+    "from": [
+     150,
+     220
+    ],
+    "bombersAt": 650,
+    "level": 620,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "bombs": 4,
+    "leak": 12,
+    "road": [
+     [
+      -1640,
+      -1990
+     ],
+     [
+      -1270,
+      -1340
+     ],
+     [
+      -838,
+      -845
+     ],
+     [
+      -282,
+      -474
+     ],
+     [
+      274,
+      20
+     ],
+     [
+      460,
+      175
+     ],
+     [
+      830,
+      453
+     ],
+     [
+      1140,
+      670
+     ],
+     [
+      1290,
+      978
+     ],
+     [
+      1450,
+      1500
+     ],
+     [
+      1480,
+      2000
+     ]
+    ],
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "column": 6
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ]
+      ],
+      "column": 8,
+      "ground": 3
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ],
+       [
+        "bf109",
+        4
+       ]
+      ],
+      "column": 9
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        7
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ],
+      "column": 12,
+      "ground": 3
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "We found no record of a raid like this one, only that a Katiuska was shot down over La Sénia. The field is in its real place, still to be seen in the photos of 1956; the buildings are not.",
+   "sources": [
+    [
+     "Diari de Tarragona: el Túpolev SB-2 a la Sénia",
+     "https://www.diaridetarragona.com/ebre/57401/el-tupolev-sb-2-cobra-forma-a-la-senia-20181206-0010-drdt201812060010.html"
+    ],
+    [
+     "Wikipedia: Tupolev SB",
+     "https://en.wikipedia.org/wiki/Tupolev_SB"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "nat",
+     "at": [
+      0.6,
+      0.6
+     ]
+    },
+    {
+     "side": "nat",
+     "at": [
+      -0.5,
+      -0.4
+     ]
+    }
+   ],
+   "id": "hist-senia",
+   "name": "La Sénia, summer 1938",
+   "date": "Summer of 1938 · 5 waves",
+   "centre": [
+    40.6255,
+    0.3083
+   ],
+   "history": "Franco’s troops took the airfield of La Sénia in April 1938 and it became a main base of the Condor Legion, with its Bf 109s, He 111s and the first Stukas. The Republic’s fast bombers were the Tupolev SB-2s, known as Katiuskas. By 1938 the Bf 109s could catch them, and they needed an escort.",
+   "orders": {
+    "rep": "Help the Katiuskas destroy the airfield: escort them, or be a gunner in one.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 2100,
+    "assets": "airfield",
+    "at": [
+     0,
+     0
+    ],
+    "sites": [
+     [
+      -280,
+      -150,
+      0.8
+     ],
+     [
+      100,
+      300,
+      0.8
+     ],
+     [
+      200,
+      -300,
+      0.8
+     ]
+    ],
+    "from": [
+     15,
+     75
+    ],
+    "bombersAt": 860,
+    "level": 880,
+    "planes": [
+     "i15",
+     "i16",
+     "sb2"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "strike": 4,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        6
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        5
+       ],
+       [
+        "cr32",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        8
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        9
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "We found nothing about aircraft at this crossing, nor about bridges like these: both are invented. The night, the dawn and the place are real.",
+   "sources": [
+    [
+     "Wikipedia: Battle of the Ebro",
+     "https://en.wikipedia.org/wiki/Battle_of_the_Ebro"
+    ],
+    [
+     "Ebre Digital",
+     "https://ebredigital.cat/?p=53787"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      0.4
+     ]
+    }
+   ],
+   "id": "hist-campredo",
+   "name": "Campredó, 25 July 1938",
+   "date": "25 July 1938 · 5 waves",
+   "centre": [
+    40.737,
+    0.5725
+   ],
+   "history": "While the Republican army crossed the Ebro farther up, the XIV International Brigade, most of them French and Belgian, tried to cross here, near Amposta, to draw troops away. They started in the dark. After eighteen hours the attempt had failed, with huge losses: more than 1,600 dead, according to local sources.",
+   "orders": {
+    "rep": "Cover the crossing until daylight.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3400,
+    "ceiling": 1700,
+    "assets": "bridges",
+    "at": [
+     -95,
+     0
+    ],
+    "sites": [
+     [
+      -285,
+      900,
+      0.19
+     ],
+     [
+      -95,
+      0,
+      0.19
+     ],
+     [
+      62,
+      -900,
+      0.19
+     ]
+    ],
+    "from": [
+     150,
+     230
+    ],
+    "bombersAt": 560,
+    "level": 520,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 6,
+    "old": true,
+    "inland": 6000,
+    "time": "night",
+    "passes": 170,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ]
+      ],
+      "ground": 4
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "bf109",
+        2
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        6
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "bf109",
+        4
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "he111",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "A day like many others by Móra d’Ebre, not a recorded action. The places of the bridges are approximate.",
+   "sources": [
+    [
+     "Wikipedia: Battle of the Ebro",
+     "https://en.wikipedia.org/wiki/Battle_of_the_Ebro"
+    ],
+    [
+     "HistoryNet: Messerschmitt Bf 109",
+     "https://www.historynet.com/messerschmitt-bf-109.htm"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.1,
+      1.5
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      -0.9
+     ]
+    }
+   ],
+   "id": "hist-ebro",
+   "name": "The Ebro, summer 1938",
+   "date": "July–November 1938 · 5 waves",
+   "centre": [
+    41.105,
+    0.64
+   ],
+   "history": "On the night of 25 July 1938 the Republican army crossed the Ebro. Everything it needed came over pontoon bridges, bombed day after day and repaired by night. Above them the war’s largest air battles were fought, sometimes with a hundred aircraft or more: I-15s and I-16s against Fiat CR.32s and Bf 109s.",
+   "orders": {
+    "rep": "Keep the bridges standing.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3500,
+    "ceiling": 2000,
+    "assets": "bridges",
+    "at": [
+     -190,
+     730
+    ],
+    "sites": [
+     [
+      -320,
+      2000,
+      -0.2
+     ],
+     [
+      -420,
+      1200,
+      0
+     ],
+     [
+      170,
+      -1000,
+      0.35
+     ]
+    ],
+    "from": [
+     145,
+     215
+    ],
+    "bombersAt": 620,
+    "level": 720,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 11,
+    "old": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        14
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        9
+       ],
+       [
+        "bf109",
+        5
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        12
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        10
+       ],
+       [
+        "bf109",
+        7
+       ]
+      ],
+      "bombers": [
+       "he111",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        11
+       ],
+       [
+        "bf109",
+        8
+       ],
+       [
+        "bf109",
+        3,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft came in each wave is invented.",
+   "sources": [
+    [
+     "femturisme: El Vesper de la Gloriosa",
+     "https://femturisme.cat/ca/rutes/el-vesper-de-la-gloriosa"
+    ],
+    [
+     "Diari de Tarragona: Santa Oliva",
+     "https://www.diaridetarragona.com/costa/160110/82-anos-del-ataque-al-campo-de-aviacion-de-santa-oliva-20201105-0021-fidt202011050021.html"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.7,
+      0.5
+     ]
+    }
+   ],
+   "id": "hist-penedes",
+   "name": "Penedès, November 1938",
+   "date": "5 November 1938 · 5 waves",
+   "centre": [
+    41.322,
+    1.665
+   ],
+   "history": "Four Republican airfields around Vilafranca, Els Monjos, Santa Oliva, Sabanell and Pacs, were so close together that they were known as the Vesper de la Gloriosa, the wasps’ nest of the Republican air force. Their fighters defended the coast and flew to the Ebro. On 5 November 1938, with the battle of the Ebro nearly lost, a large raid came for the nest itself.",
+   "orders": {
+    "rep": "Defend the wasps’ nest.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 2000,
+    "assets": "airfield",
+    "at": [
+     -1030,
+     180
+    ],
+    "sites": [
+     [
+      -1100,
+      480,
+      0.5
+     ],
+     [
+      -950,
+      180,
+      0.3
+     ],
+     [
+      -1050,
+      -130,
+      -0.3
+     ]
+    ],
+    "parked": [
+     -800,
+     60,
+     1.4
+    ],
+    "from": [
+     170,
+     235
+    ],
+    "bombersAt": 720,
+    "level": 780,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        7
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ],
+       [
+        "bf109",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        7
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "bf109",
+        3
+       ]
+      ],
+      "bombers": [
+       "he111",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        7
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "Not a recorded night. The night fighters flew alone or in pairs, and here you have three friends; the bombers had no escort. As in March, you defend ships, and the city is today’s, with its lights on; then it was blacked out.",
+   "sources": [
+    [
+     "Wikipedia: José Falcó Sanmartín",
+     "https://en.wikipedia.org/wiki/Jos%C3%A9_Falc%C3%B3_Sanmart%C3%ADn"
+    ],
+    [
+     "Wikipedia: Bombing of Barcelona",
+     "https://en.wikipedia.org/wiki/Bombing_of_Barcelona"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -1.4,
+      0.2
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      -0.6,
+      1.1
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      1.6
+     ]
+    }
+   ],
+   "id": "hist-nit",
+   "name": "Barcelona by night, winter 1938",
+   "date": "December 1938 · 4 waves",
+   "centre": [
+    41.376,
+    2.194
+   ],
+   "history": "Many raids on Barcelona came at night, when there was little to stop them: the city went dark, searchlights looked for the bombers and a few I-15s went up to find them. From November 1938 the night fighters were led by José Falcó, after Walter Katz, their leader until then, was shot down.",
+   "orders": {
+    "rep": "Follow the searchlights and stop the bombers.",
+    "nat": ""
+   },
+   "arcade": {
+    "lights": [
+     [
+      -1900,
+      -500
+     ],
+     [
+      -1200,
+      600
+     ],
+     [
+      -500,
+      1200
+     ],
+     [
+      300,
+      1700
+     ],
+     [
+      900,
+      2400
+     ],
+     [
+      -900,
+      1900
+     ]
+    ],
+    "mode": "mission",
+    "radius": 3600,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     900,
+     -900
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 620,
+    "level": 450,
+    "city": true,
+    "planes": [
+     "i15"
+    ],
+    "gunsOnly": true,
+    "friends": 3,
+    "time": "night",
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        2
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "You take off with three friends, as few as there were. The bombers of the third wave are invented, and the airfield’s exact place is approximate.",
+   "sources": [
+    [
+     "Wikipedia: José Falcó Sanmartín",
+     "https://en.wikipedia.org/wiki/Jos%C3%A9_Falc%C3%B3_Sanmart%C3%ADn"
+    ],
+    [
+     "Gran Enciclopèdia Catalana: Josep Maria Falcó",
+     "https://www.enciclopedia.cat/gran-enciclopedia-catalana/josep-maria-falco-i-sanmarti"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "hist-vilajuiga",
+   "name": "Vilajuïga, February 1939",
+   "date": "6 February 1939 · 4 waves",
+   "centre": [
+    42.333,
+    3.078
+   ],
+   "history": "Barcelona has fallen and the last Republican aircraft in Catalonia, some thirty of them, are at Vilajuïga, ready to leave for France. At dawn on 6 February 1939 Bf 109s surprise them on the ground. Only four get into the air. One of the pilots, José Falcó, is credited with two of the attackers. It was one of the last air combats of the war in Catalonia.",
+   "orders": {
+    "rep": "Four against the Condor Legion: hold the airfield.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1900,
+    "assets": "airfield",
+    "at": [
+     -740,
+     -870
+    ],
+    "sites": [
+     [
+      -600,
+      -620,
+      0.4
+     ],
+     [
+      -930,
+      -900,
+      0.2
+     ],
+     [
+      -600,
+      -1090,
+      -0.2
+     ]
+    ],
+    "parked": [
+     -560,
+     -900,
+     1.5
+    ],
+    "from": [
+     215,
+     285
+    ],
+    "bombersAt": 560,
+    "level": 640,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 3,
+    "old": true,
+    "time": "dawn",
+    "waves": [
+     {
+      "fighters": [
+       [
+        "bf109",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        5
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        6
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "campaign": [
+  {
+   "zone": 31,
+   "simplified": "We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships.",
+   "sources": [
+    [
+     "Arxiu Municipal de Sant Feliu de Guíxols: la Guerra Civil",
+     "https://www.arxiumunicipal.guixols.cat/attachments/arxiu_guixols_jimenez_guerra_civil.pdf"
+    ],
+    [
+     "Estudis del Baix Empordà",
+     "https://raco.cat/index.php/EBE/article/download/365012/497485/588274"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.35,
+      -0.55
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.45,
+      0.3
+     ]
+    }
+   ],
+   "id": "camp-guixols",
+   "name": "Sant Feliu de Guíxols, winter 1938",
+   "date": "January–February 1938 · 4 waves",
+   "centre": [
+    41.777,
+    3.035
+   ],
+   "history": "Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was sunk in the port.",
+   "orders": {
+    "rep": "Defend the port of Sant Feliu.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1700,
+    "assets": "ships",
+    "at": [
+     150,
+     -200
+    ],
+    "sites": [
+     [
+      20,
+      170,
+      0.32
+     ],
+     [
+      110,
+      -260,
+      0.6
+     ],
+     [
+      440,
+      -480,
+      0.95
+     ]
+    ],
+    "from": [
+     -110,
+     -40
+    ],
+    "bombersAt": 560,
+    "level": 520,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 4,
+    "old": true,
+    "coast": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "ground": 3
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "We don’t know whether anyone defended it from the air that day: the fighters on both sides are invented. The bridge is drawn from its measurements; the photos, of 1956, show the one that was rebuilt.",
+   "sources": [
+    [
+     "Wikipedia: Puente colgante de Amposta",
+     "https://es.wikipedia.org/wiki/Puente_colgante_de_Amposta"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.35,
+      0.35
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.4,
+      -0.3
+     ]
+    }
+   ],
+   "id": "camp-amposta",
+   "name": "Amposta, March 1938",
+   "date": "10 March 1938 · 4 waves",
+   "centre": [
+    40.7147,
+    0.581
+   ],
+   "history": "The suspension bridge of Amposta, 134 metres long between two stone arches, carried the coast road over the Ebro. Italian aircraft attacked it, and on 10 March 1938 incendiary bombs destroyed it. It opened again in October 1939, and still stands.",
+   "orders": {
+    "rep": "Save the bridge.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1600,
+    "assets": "suspension",
+    "at": [
+     60,
+     22
+    ],
+    "sites": [
+     [
+      60,
+      22,
+      0.958
+     ]
+    ],
+    "from": [
+     -50,
+     30
+    ],
+    "bombersAt": 520,
+    "level": 460,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "inland": 6000,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       5
+      ]
+     }
+    ],
+    "friends": 5
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "The bombs fell on the city itself; here you defend three ships off the port. The fighters that escort the bombers are added for the game, and the city is today’s.",
+   "sources": [
+    [
+     "Wikipedia: Bombing of Barcelona",
+     "https://en.wikipedia.org/wiki/Bombing_of_Barcelona"
+    ],
+    [
+     "Il Post: Quando gli italiani bombardarono Barcellona",
+     "https://www.ilpost.it/2013/03/17/quando-gli-italiani-bombardarono-barcellona/"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -1.4,
+      0.2
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      -0.6,
+      1.1
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      1.6
+     ]
+    }
+   ],
+   "id": "camp-barcelona",
+   "name": "Barcelona, March 1938",
+   "date": "16–18 March 1938 · 5 waves",
+   "centre": [
+    41.376,
+    2.194
+   ],
+   "history": "Italian bombers based in Mallorca raided Barcelona many times between 1937 and 1939. In the worst raids, from 16 to 18 March 1938, SM.79s and SM.81s came every few hours for three days and killed around a thousand people. They came in fast from the sea, and the I-15s and I-16s often arrived too late. This time, be there before them.",
+   "orders": {
+    "rep": "Stop the bombers from Mallorca.",
+    "nat": ""
+   },
+   "arcade": {
+    "lights": [
+     [
+      -1900,
+      -500
+     ],
+     [
+      -1200,
+      600
+     ],
+     [
+      -500,
+      1200
+     ],
+     [
+      300,
+      1700
+     ],
+     [
+      900,
+      2400
+     ],
+     [
+      -900,
+      1900
+     ]
+    ],
+    "mode": "mission",
+    "radius": 3600,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     900,
+     -900
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 620,
+    "level": 450,
+    "city": true,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       8
+      ]
+     }
+    ],
+    "friends": 5
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "Not a recorded raid: the railway targets, the escort and the number of aircraft are invented. The real guns reached much higher, against bombers that flew at thousands of metres; here everything happens closer. The city is today’s.",
+   "sources": [
+    [
+     "MUHBA: the anti-aircraft battery of the Turó de la Rovira",
+     "https://barcelona.cat/museuhistoria/en/muhba-turo-de-la-rovira/51-active-defence-civil-war-anti-aircraft-battery"
+    ],
+    [
+     "MUHBA: guide to the defence of Barcelona",
+     "https://ajuntament.barcelona.cat/museuhistoria/sites/default/files/guiadefensa.pdf"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "camp-rovira",
+   "name": "Turó de la Rovira, 1938",
+   "date": "Spring of 1938 · 5 waves",
+   "centre": [
+    41.411,
+    2.172
+   ],
+   "history": "After the first raids, an anti-aircraft battery was built on the highest hill of the Carmel, 262 metres up, with the whole city at its feet. It was ready in early 1938, with four Vickers 105 mm guns and a machine gun. It fired until the end of the war in Barcelona, in January 1939. People later lived among its walls, and today everyone goes up there for the view.",
+   "orders": {
+    "rep": "Man the guns: keep the bombers off the railways.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3700,
+    "ceiling": 1500,
+    "assets": "yards",
+    "at": [
+     1000,
+     100
+    ],
+    "sites": [
+     [
+      1600,
+      1262,
+      0.9
+     ],
+     [
+      1419,
+      -180,
+      0.9
+     ],
+     [
+      1246,
+      -845,
+      0.9
+     ]
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 700,
+    "level": 620,
+    "city": true,
+    "post": [
+     -852,
+     941
+    ],
+    "planes": [
+     "sb2"
+    ],
+    "gunsOnly": true,
+    "friends": 0,
+    "lights": [
+     [
+      -577,
+      -5246
+     ],
+     [
+      900,
+      1900
+     ],
+     [
+      2300,
+      600
+     ],
+     [
+      1900,
+      -1200
+     ],
+     [
+      200,
+      300
+     ],
+     [
+      -300,
+      1900
+     ]
+    ],
+    "time": "dusk",
+    "passes": 200,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        2
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        7
+       ],
+       [
+        "cr32",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       8
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "You carry four small bombs, and new ones are ready every few seconds. We found no record of this attack on a column: the offensive is real, the lorries are invented. The road is the one seen in the photos of 1956.",
+   "sources": [
+    [
+     "Wikipedia: Balaguer Offensive",
+     "https://en.wikipedia.org/wiki/Balaguer_Offensive"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "nat",
+     "at": [
+      1.3,
+      1.6
+     ]
+    }
+   ],
+   "id": "camp-segre",
+   "name": "Balaguer, May 1938",
+   "date": "22–29 May 1938 · 4 waves",
+   "centre": [
+    41.7687,
+    0.7858
+   ],
+   "history": "In April 1938 Franco’s troops crossed the Segre and held on to a bridgehead at Balaguer, on the way to Barcelona. On 22 May the Republican army attacked to throw them back, with tanks and some eighty aircraft. It failed after a week, but the road that fed the bridgehead was worth fighting for.",
+   "orders": {
+    "rep": "Destroy the lorries before they reach Balaguer.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1900,
+    "assets": "none",
+    "at": [
+     300,
+     100
+    ],
+    "from": [
+     150,
+     220
+    ],
+    "bombersAt": 650,
+    "level": 620,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "bombs": 4,
+    "leak": 12,
+    "road": [
+     [
+      -1640,
+      -1990
+     ],
+     [
+      -1270,
+      -1340
+     ],
+     [
+      -838,
+      -845
+     ],
+     [
+      -282,
+      -474
+     ],
+     [
+      274,
+      20
+     ],
+     [
+      460,
+      175
+     ],
+     [
+      830,
+      453
+     ],
+     [
+      1140,
+      670
+     ],
+     [
+      1290,
+      978
+     ],
+     [
+      1450,
+      1500
+     ],
+     [
+      1480,
+      2000
+     ]
+    ],
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "column": 6
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ]
+      ],
+      "column": 8,
+      "ground": 3
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ],
+       [
+        "bf109",
+        4
+       ]
+      ],
+      "column": 9
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        7
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ],
+      "column": 12,
+      "ground": 3
+     }
+    ],
+    "friends": 5
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "We found no record of a raid like this one, only that a Katiuska was shot down over La Sénia. The field is in its real place, still to be seen in the photos of 1956; the buildings are not.",
+   "sources": [
+    [
+     "Diari de Tarragona: el Túpolev SB-2 a la Sénia",
+     "https://www.diaridetarragona.com/ebre/57401/el-tupolev-sb-2-cobra-forma-a-la-senia-20181206-0010-drdt201812060010.html"
+    ],
+    [
+     "Wikipedia: Tupolev SB",
+     "https://en.wikipedia.org/wiki/Tupolev_SB"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "nat",
+     "at": [
+      0.6,
+      0.6
+     ]
+    },
+    {
+     "side": "nat",
+     "at": [
+      -0.5,
+      -0.4
+     ]
+    }
+   ],
+   "id": "camp-senia",
+   "name": "La Sénia, summer 1938",
+   "date": "Summer of 1938 · 5 waves",
+   "centre": [
+    40.6255,
+    0.3083
+   ],
+   "history": "Franco’s troops took the airfield of La Sénia in April 1938 and it became a main base of the Condor Legion, with its Bf 109s, He 111s and the first Stukas. The Republic’s fast bombers were the Tupolev SB-2s, known as Katiuskas. By 1938 the Bf 109s could catch them, and they needed an escort.",
+   "orders": {
+    "rep": "Help the Katiuskas destroy the airfield: escort them, or be a gunner in one.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 2100,
+    "assets": "airfield",
+    "at": [
+     0,
+     0
+    ],
+    "sites": [
+     [
+      -280,
+      -150,
+      0.8
+     ],
+     [
+      100,
+      300,
+      0.8
+     ],
+     [
+      200,
+      -300,
+      0.8
+     ]
+    ],
+    "from": [
+     15,
+     75
+    ],
+    "bombersAt": 860,
+    "level": 880,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "strike": 4,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        6
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        5
+       ],
+       [
+        "cr32",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        8
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        9
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ]
+     }
+    ],
+    "friends": 5
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "A day like many others by Móra d’Ebre, not a recorded action. The places of the bridges are approximate.",
+   "sources": [
+    [
+     "Wikipedia: Battle of the Ebro",
+     "https://en.wikipedia.org/wiki/Battle_of_the_Ebro"
+    ],
+    [
+     "HistoryNet: Messerschmitt Bf 109",
+     "https://www.historynet.com/messerschmitt-bf-109.htm"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.1,
+      1.5
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      -0.9
+     ]
+    }
+   ],
+   "id": "camp-ebro",
+   "name": "The Ebro, summer 1938",
+   "date": "July–November 1938 · 5 waves",
+   "centre": [
+    41.105,
+    0.64
+   ],
+   "history": "On the night of 25 July 1938 the Republican army crossed the Ebro. Everything it needed came over pontoon bridges, bombed day after day and repaired by night. Above them the war’s largest air battles were fought, sometimes with a hundred aircraft or more: I-15s and I-16s against Fiat CR.32s and Bf 109s.",
+   "orders": {
+    "rep": "Keep the bridges standing.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3500,
+    "ceiling": 2000,
+    "assets": "bridges",
+    "at": [
+     -190,
+     730
+    ],
+    "sites": [
+     [
+      -320,
+      2000,
+      -0.2
+     ],
+     [
+      -420,
+      1200,
+      0
+     ],
+     [
+      170,
+      -1000,
+      0.35
+     ]
+    ],
+    "from": [
+     145,
+     215
+    ],
+    "bombersAt": 620,
+    "level": 720,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 8,
+    "old": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        10
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "bf109",
+        4
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        8
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        7
+       ],
+       [
+        "bf109",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       6
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        8
+       ],
+       [
+        "bf109",
+        6
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "We found nothing about aircraft at this crossing, nor about bridges like these: both are invented. The night, the dawn and the place are real.",
+   "sources": [
+    [
+     "Wikipedia: Battle of the Ebro",
+     "https://en.wikipedia.org/wiki/Battle_of_the_Ebro"
+    ],
+    [
+     "Ebre Digital",
+     "https://ebredigital.cat/?p=53787"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      0.4
+     ]
+    }
+   ],
+   "id": "camp-campredo",
+   "name": "Campredó, 25 July 1938",
+   "date": "25 July 1938 · 5 waves",
+   "centre": [
+    40.737,
+    0.5725
+   ],
+   "history": "While the Republican army crossed the Ebro farther up, the XIV International Brigade, most of them French and Belgian, tried to cross here, near Amposta, to draw troops away. They started in the dark. After eighteen hours the attempt had failed, with huge losses: more than 1,600 dead, according to local sources.",
+   "orders": {
+    "rep": "Cover the crossing until daylight.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3400,
+    "ceiling": 1700,
+    "assets": "bridges",
+    "at": [
+     -95,
+     0
+    ],
+    "sites": [
+     [
+      -285,
+      900,
+      0.19
+     ],
+     [
+      -95,
+      0,
+      0.19
+     ],
+     [
+      62,
+      -900,
+      0.19
+     ]
+    ],
+    "from": [
+     150,
+     230
+    ],
+    "bombersAt": 560,
+    "level": 520,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 6,
+    "old": true,
+    "inland": 6000,
+    "time": "night",
+    "passes": 170,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ]
+      ],
+      "ground": 4
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        5
+       ],
+       [
+        "bf109",
+        2
+       ]
+      ],
+      "bombers": [
+       "ju87",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        6
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ],
+      "ground": 6
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "bf109",
+        4
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "he111",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft came in each wave is invented.",
+   "sources": [
+    [
+     "femturisme: El Vesper de la Gloriosa",
+     "https://femturisme.cat/ca/rutes/el-vesper-de-la-gloriosa"
+    ],
+    [
+     "Diari de Tarragona: Santa Oliva",
+     "https://www.diaridetarragona.com/costa/160110/82-anos-del-ataque-al-campo-de-aviacion-de-santa-oliva-20201105-0021-fidt202011050021.html"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -0.7,
+      0.5
+     ]
+    }
+   ],
+   "id": "camp-penedes",
+   "name": "Penedès, November 1938",
+   "date": "5 November 1938 · 5 waves",
+   "centre": [
+    41.322,
+    1.665
+   ],
+   "history": "Four Republican airfields around Vilafranca, Els Monjos, Santa Oliva, Sabanell and Pacs, were so close together that they were known as the Vesper de la Gloriosa, the wasps’ nest of the Republican air force. Their fighters defended the coast and flew to the Ebro. On 5 November 1938, with the battle of the Ebro nearly lost, a large raid came for the nest itself.",
+   "orders": {
+    "rep": "Defend the wasps’ nest.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 2000,
+    "assets": "airfield",
+    "at": [
+     -1030,
+     180
+    ],
+    "sites": [
+     [
+      -1100,
+      480,
+      0.5
+     ],
+     [
+      -950,
+      180,
+      0.3
+     ],
+     [
+      -1050,
+      -130,
+      -0.3
+     ]
+    ],
+    "parked": [
+     -800,
+     60,
+     1.4
+    ],
+    "from": [
+     170,
+     235
+    ],
+    "bombersAt": 720,
+    "level": 780,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "old": true,
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        7
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ],
+       [
+        "bf109",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        7
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        6
+       ],
+       [
+        "bf109",
+        3
+       ]
+      ],
+      "bombers": [
+       "he111",
+       5
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        7
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       6
+      ]
+     }
+    ],
+    "friends": 5
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "Not a recorded night. The night fighters flew alone or in pairs, and here you have three friends; the bombers had no escort. As in March, you defend ships, and the city is today’s, with its lights on; then it was blacked out.",
+   "sources": [
+    [
+     "Wikipedia: José Falcó Sanmartín",
+     "https://en.wikipedia.org/wiki/Jos%C3%A9_Falc%C3%B3_Sanmart%C3%ADn"
+    ],
+    [
+     "Wikipedia: Bombing of Barcelona",
+     "https://en.wikipedia.org/wiki/Bombing_of_Barcelona"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [
+    {
+     "side": "rep",
+     "at": [
+      -1.4,
+      0.2
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      -0.6,
+      1.1
+     ]
+    },
+    {
+     "side": "rep",
+     "at": [
+      0.5,
+      1.6
+     ]
+    }
+   ],
+   "id": "camp-nit",
+   "name": "Barcelona by night, winter 1938",
+   "date": "December 1938 · 4 waves",
+   "centre": [
+    41.376,
+    2.194
+   ],
+   "history": "Many raids on Barcelona came at night, when there was little to stop them: the city went dark, searchlights looked for the bombers and a few I-15s went up to find them. From November 1938 the night fighters were led by José Falcó, after Walter Katz, their leader until then, was shot down.",
+   "orders": {
+    "rep": "Follow the searchlights and stop the bombers.",
+    "nat": ""
+   },
+   "arcade": {
+    "lights": [
+     [
+      -1900,
+      -500
+     ],
+     [
+      -1200,
+      600
+     ],
+     [
+      -500,
+      1200
+     ],
+     [
+      300,
+      1700
+     ],
+     [
+      900,
+      2400
+     ],
+     [
+      -900,
+      1900
+     ]
+    ],
+    "mode": "mission",
+    "radius": 3600,
+    "ceiling": 1500,
+    "assets": "ships",
+    "at": [
+     900,
+     -900
+    ],
+    "from": [
+     -75,
+     10
+    ],
+    "bombersAt": 620,
+    "level": 450,
+    "city": true,
+    "planes": [
+     "i15"
+    ],
+    "gunsOnly": true,
+    "friends": 3,
+    "time": "night",
+    "waves": [
+     {
+      "fighters": [
+       [
+        "cr32",
+        2
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       3
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        3
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ]
+      ],
+      "bombers": [
+       "sm79",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "cr32",
+        4
+       ],
+       [
+        "cr32",
+        1,
+        true
+       ]
+      ],
+      "bombers": [
+       "sm81",
+       6
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "You take off with three friends, as few as there were. The bombers of the third wave are invented, and the airfield’s exact place is approximate.",
+   "sources": [
+    [
+     "Wikipedia: José Falcó Sanmartín",
+     "https://en.wikipedia.org/wiki/Jos%C3%A9_Falc%C3%B3_Sanmart%C3%ADn"
+    ],
+    [
+     "Gran Enciclopèdia Catalana: Josep Maria Falcó",
+     "https://www.enciclopedia.cat/gran-enciclopedia-catalana/josep-maria-falco-i-sanmarti"
+    ]
+   ],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "camp-vilajuiga",
+   "name": "Vilajuïga, February 1939",
+   "date": "6 February 1939 · 4 waves",
+   "centre": [
+    42.333,
+    3.078
+   ],
+   "history": "Barcelona has fallen and the last Republican aircraft in Catalonia, some thirty of them, are at Vilajuïga, ready to leave for France. At dawn on 6 February 1939 Bf 109s surprise them on the ground. Only four get into the air. One of the pilots, José Falcó, is credited with two of the attackers. It was one of the last air combats of the war in Catalonia.",
+   "orders": {
+    "rep": "Four against the Condor Legion: hold the airfield.",
+    "nat": ""
+   },
+   "arcade": {
+    "mode": "mission",
+    "radius": 3300,
+    "ceiling": 1900,
+    "assets": "airfield",
+    "at": [
+     -740,
+     -870
+    ],
+    "sites": [
+     [
+      -600,
+      -620,
+      0.4
+     ],
+     [
+      -930,
+      -900,
+      0.2
+     ],
+     [
+      -600,
+      -1090,
+      -0.2
+     ]
+    ],
+    "parked": [
+     -560,
+     -900,
+     1.5
+    ],
+    "from": [
+     215,
+     285
+    ],
+    "bombersAt": 560,
+    "level": 640,
+    "planes": [
+     "i15",
+     "i16"
+    ],
+    "gunsOnly": true,
+    "friends": 3,
+    "old": true,
+    "time": "dawn",
+    "waves": [
+     {
+      "fighters": [
+       [
+        "bf109",
+        4
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        5
+       ],
+       [
+        "bf109",
+        1,
+        true
+       ]
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        5
+       ]
+      ],
+      "bombers": [
+       "he111",
+       4
+      ]
+     },
+     {
+      "fighters": [
+       [
+        "bf109",
+        6
+       ],
+       [
+        "bf109",
+        2,
+        true
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "quick": [
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "quick-barcelona",
+   "name": "Barcelona",
+   "date": "Quick fight",
+   "centre": [
+    41.386,
+    2.18
+   ],
+   "arcade": {
+    "mode": "quick",
+    "assets": "none",
+    "at": [
+     0,
+     0
+    ],
+    "from": [
+     0,
+     0
+    ],
+    "bombersAt": 450,
+    "radius": 3600,
+    "ceiling": 1500,
+    "level": 450,
+    "city": true
+   },
+   "history": "No waves and nothing to protect: everyone is in the air from the start. You have three aircraft.",
+   "orders": {
+    "rep": "",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "quick-pedraforca",
+   "name": "Pedraforca",
+   "date": "Quick fight",
+   "centre": [
+    42.2395,
+    1.7055
+   ],
+   "arcade": {
+    "mode": "quick",
+    "assets": "none",
+    "at": [
+     0,
+     0
+    ],
+    "from": [
+     0,
+     0
+    ],
+    "bombersAt": 2250,
+    "radius": 2900,
+    "ceiling": 3300,
+    "level": 2250
+   },
+   "history": "No waves and nothing to protect: everyone is in the air from the start. You have three aircraft.",
+   "orders": {
+    "rep": "",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "quick-montserrat",
+   "name": "Montserrat",
+   "date": "Quick fight",
+   "centre": [
+    41.602,
+    1.815
+   ],
+   "arcade": {
+    "mode": "quick",
+    "assets": "none",
+    "at": [
+     0,
+     0
+    ],
+    "from": [
+     0,
+     0
+    ],
+    "bombersAt": 1300,
+    "radius": 3200,
+    "ceiling": 2300,
+    "level": 1300
+   },
+   "history": "No waves and nothing to protect: everyone is in the air from the start. You have three aircraft.",
+   "orders": {
+    "rep": "",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "quick-nuria",
+   "name": "Vall de Núria",
+   "date": "Quick fight",
+   "centre": [
+    42.397,
+    2.153
+   ],
+   "arcade": {
+    "mode": "quick",
+    "assets": "none",
+    "at": [
+     0,
+     0
+    ],
+    "from": [
+     0,
+     0
+    ],
+    "bombersAt": 2850,
+    "radius": 3400,
+    "ceiling": 4000,
+    "level": 2850
+   },
+   "history": "No waves and nothing to protect: everyone is in the air from the start. You have three aircraft.",
+   "orders": {
+    "rep": "",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "quick-costabrava",
+   "name": "Costa Brava",
+   "date": "Quick fight",
+   "centre": [
+    42.055,
+    3.205
+   ],
+   "arcade": {
+    "mode": "quick",
+    "assets": "none",
+    "at": [
+     0,
+     0
+    ],
+    "from": [
+     0,
+     0
+    ],
+    "bombersAt": 480,
+    "radius": 3500,
+    "ceiling": 1700,
+    "level": 480,
+    "coast": true
+   },
+   "history": "No waves and nothing to protect: everyone is in the air from the start. You have three aircraft.",
+   "orders": {
+    "rep": "",
+    "nat": ""
+   }
+  },
+  {
+   "zone": 31,
+   "simplified": "",
+   "sources": [],
+   "attacker": "rep",
+   "goal": {
+    "kind": "destroy",
+    "need": 1,
+    "what": "waves cleared",
+    "minutes": 60
+   },
+   "target": [
+    0,
+    0
+   ],
+   "groups": [],
+   "ground": [],
+   "flak": [],
+   "id": "quick-delta",
+   "name": "Ebro Delta",
+   "date": "Quick fight",
+   "centre": [
+    40.72,
+    0.862
+   ],
+   "arcade": {
+    "mode": "quick",
+    "assets": "none",
+    "at": [
+     0,
+     0
+    ],
+    "from": [
+     0,
+     0
+    ],
+    "bombersAt": 380,
+    "radius": 3500,
+    "ceiling": 1500,
+    "level": 380,
+    "coast": true
+   },
+   "history": "No waves and nothing to protect: everyone is in the air from the start. You have three aircraft.",
+   "orders": {
+    "rep": "",
+    "nat": ""
+   }
+  }
+ ]
+}

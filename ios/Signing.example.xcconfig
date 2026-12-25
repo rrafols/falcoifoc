@@ -1,0 +1,4 @@
+// Copy to Signing.xcconfig. The team is shown in Xcode > Settings > Accounts, or in the certificate's name.
+DEVELOPMENT_TEAM = ABCDE12345
+// Only if Apple says that the identifier is taken:
+// BUNDLE_ID = org.example.combat

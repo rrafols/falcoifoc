@@ -1,0 +1,2071 @@
+{
+ "i15": {
+  "id": "i15",
+  "name": "Polikarpov I-15",
+  "nick": "Chato",
+  "side": "rep",
+  "about": "Biplane. Turns inside everything, four machine guns, slow in a chase.",
+  "span": 9.75,
+  "length": 6.1,
+  "mass": 1370,
+  "area": 21.9,
+  "power": 480000,
+  "vmax": 88,
+  "vne": 135,
+  "clMax": 1.35,
+  "gMax": 7,
+  "rollRate": 2.6,
+  "hp": 34,
+  "guns": [
+   {
+    "at": [
+     1.6,
+     0.25,
+     0.42
+    ],
+    "rate": 12.5,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     1.6,
+     -0.25,
+     0.42
+    ],
+    "rate": 12.5,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     1.6,
+     0.25,
+     0.1
+    ],
+    "rate": 12.5,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     1.6,
+     -0.25,
+     0.1
+    ],
+    "rate": 12.5,
+    "damage": 1,
+    "speed": 850
+   }
+  ],
+  "ammo": 650,
+  "turrets": []
+ },
+ "i16": {
+  "id": "i16",
+  "name": "Polikarpov I-16",
+  "nick": "Mosca",
+  "side": "rep",
+  "about": "Stubby monoplane with retractable gear. Fast, rolls quickly, needs speed to turn.",
+  "span": 9,
+  "length": 5.99,
+  "mass": 1600,
+  "area": 14.54,
+  "power": 540000,
+  "vmax": 112,
+  "vne": 165,
+  "clMax": 1.2,
+  "gMax": 7.5,
+  "rollRate": 3.8,
+  "hp": 34,
+  "guns": [
+   {
+    "at": [
+     1.5,
+     1.52,
+     -0.26
+    ],
+    "rate": 28,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     1.5,
+     -1.52,
+     -0.26
+    ],
+    "rate": 28,
+    "damage": 1,
+    "speed": 850
+   }
+  ],
+  "ammo": 900,
+  "turrets": []
+ },
+ "cr32": {
+  "id": "cr32",
+  "name": "Fiat CR.32",
+  "nick": "Chirri",
+  "side": "nat",
+  "about": "Strong biplane. Nimble, dives well, two heavy 12.7 mm guns.",
+  "span": 9.5,
+  "length": 7.47,
+  "mass": 1865,
+  "area": 22.1,
+  "power": 447000,
+  "vmax": 92,
+  "vne": 160,
+  "clMax": 1.35,
+  "gMax": 7.5,
+  "rollRate": 2.7,
+  "hp": 38,
+  "guns": [
+   {
+    "at": [
+     1.9,
+     0.15,
+     0.53
+    ],
+    "rate": 11.5,
+    "damage": 2.6,
+    "speed": 760
+   },
+   {
+    "at": [
+     1.9,
+     -0.15,
+     0.53
+    ],
+    "rate": 11.5,
+    "damage": 2.6,
+    "speed": 760
+   }
+  ],
+  "ammo": 350,
+  "turrets": []
+ },
+ "bf109": {
+  "id": "bf109",
+  "name": "Messerschmitt Bf 109 B",
+  "nick": "Bf 109",
+  "side": "nat",
+  "about": "The most modern fighter of the war. Fast, dives and climbs away; avoid slow turning fights.",
+  "span": 9.9,
+  "length": 8.55,
+  "mass": 2150,
+  "area": 16.4,
+  "power": 520000,
+  "vmax": 119,
+  "vne": 190,
+  "clMax": 1.35,
+  "gMax": 7.5,
+  "rollRate": 3,
+  "hp": 38,
+  "guns": [
+   {
+    "at": [
+     2.02,
+     0.12,
+     0.55
+    ],
+    "rate": 18,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     2.02,
+     -0.12,
+     0.55
+    ],
+    "rate": 18,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     3.24,
+     0,
+     0.02
+    ],
+    "rate": 18,
+    "damage": 1,
+    "speed": 850
+   }
+  ],
+  "ammo": 700,
+  "turrets": []
+ },
+ "ju52": {
+  "id": "ju52",
+  "name": "Junkers Ju 52/3m",
+  "nick": "Ju 52",
+  "side": "nat",
+  "about": "Three-engined transport used as a bomber.",
+  "span": 29.25,
+  "length": 18.9,
+  "mass": 9500,
+  "area": 110.5,
+  "power": 1500000,
+  "vmax": 72,
+  "vne": 95,
+  "clMax": 1.5,
+  "gMax": 2.5,
+  "rollRate": 0.5,
+  "hp": 150,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     -4.55,
+     0,
+     1.6
+    ],
+    "dir": [
+     -0.8,
+     0,
+     0.6
+    ],
+    "cone": 65
+   },
+   {
+    "at": [
+     -1.6,
+     0,
+     -1.75
+    ],
+    "dir": [
+     -0.7,
+     0,
+     -0.7
+    ],
+    "cone": 45
+   }
+  ]
+ },
+ "he111": {
+  "id": "he111",
+  "name": "Heinkel He 111 B",
+  "nick": "He 111",
+  "side": "nat",
+  "about": "Fast twin-engined bomber of the Condor Legion.",
+  "span": 22.6,
+  "length": 17.5,
+  "mass": 9300,
+  "area": 87.6,
+  "power": 1400000,
+  "vmax": 98,
+  "vne": 135,
+  "clMax": 1.4,
+  "gMax": 3,
+  "rollRate": 0.7,
+  "hp": 160,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     -1.3,
+     0,
+     1.4
+    ],
+    "dir": [
+     -0.8,
+     0,
+     0.6
+    ],
+    "cone": 60
+   },
+   {
+    "at": [
+     -1.7,
+     0,
+     -0.95
+    ],
+    "dir": [
+     -0.75,
+     0,
+     -0.66
+    ],
+    "cone": 50
+   }
+  ]
+ },
+ "spitfire": {
+  "id": "spitfire",
+  "name": "Supermarine Spitfire IX",
+  "nick": "Spitfire",
+  "side": "rep",
+  "about": "",
+  "span": 11.23,
+  "length": 9.47,
+  "mass": 3350,
+  "area": 22.5,
+  "power": 1250000,
+  "vmax": 150,
+  "vne": 200,
+  "clMax": 1.4,
+  "gMax": 8,
+  "rollRate": 3.4,
+  "hp": 42,
+  "guns": [
+   {
+    "at": [
+     2.6,
+     2.15,
+     -0.52
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   },
+   {
+    "at": [
+     2.6,
+     -2.15,
+     -0.52
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   }
+  ],
+  "ammo": 500,
+  "turrets": []
+ },
+ "fw190": {
+  "id": "fw190",
+  "name": "Focke-Wulf Fw 190 A",
+  "nick": "Fw 190",
+  "side": "nat",
+  "about": "",
+  "span": 10.5,
+  "length": 8.95,
+  "mass": 3900,
+  "area": 18.3,
+  "power": 1270000,
+  "vmax": 156,
+  "vne": 215,
+  "clMax": 1.35,
+  "gMax": 8,
+  "rollRate": 4.4,
+  "hp": 48,
+  "guns": [
+   {
+    "at": [
+     1.83,
+     0.91,
+     -0.29
+    ],
+    "rate": 11,
+    "damage": 2.6,
+    "speed": 780
+   },
+   {
+    "at": [
+     1.83,
+     -0.91,
+     -0.29
+    ],
+    "rate": 11,
+    "damage": 2.6,
+    "speed": 780
+   },
+   {
+    "at": [
+     1.62,
+     2.44,
+     -0.19
+    ],
+    "rate": 11,
+    "damage": 2.6,
+    "speed": 780
+   },
+   {
+    "at": [
+     1.62,
+     -2.44,
+     -0.19
+    ],
+    "rate": 11,
+    "damage": 2.6,
+    "speed": 780
+   }
+  ],
+  "ammo": 500,
+  "turrets": []
+ },
+ "me262": {
+  "id": "me262",
+  "name": "Messerschmitt Me 262",
+  "nick": "Me 262",
+  "side": "nat",
+  "about": "",
+  "span": 12.6,
+  "length": 10.6,
+  "mass": 6000,
+  "area": 21.7,
+  "power": 3000000,
+  "vmax": 195,
+  "vne": 260,
+  "clMax": 1.3,
+  "gMax": 7.5,
+  "rollRate": 3.2,
+  "hp": 55,
+  "guns": [
+   {
+    "at": [
+     4.14,
+     0.15,
+     0.34
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 700
+   },
+   {
+    "at": [
+     4.14,
+     -0.15,
+     0.34
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 700
+   }
+  ],
+  "ammo": 300,
+  "turrets": []
+ },
+ "b17": {
+  "id": "b17",
+  "name": "Boeing B-17 Flying Fortress",
+  "nick": "B-17",
+  "side": "rep",
+  "about": "",
+  "span": 31.6,
+  "length": 22.7,
+  "mass": 24000,
+  "area": 131.9,
+  "power": 3600000,
+  "vmax": 105,
+  "vne": 140,
+  "clMax": 1.5,
+  "gMax": 2.5,
+  "rollRate": 0.5,
+  "hp": 330,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     2.75,
+     0,
+     1.9
+    ],
+    "dir": [
+     -0.5,
+     0,
+     0.8
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     -3.5,
+     0,
+     -1.6
+    ],
+    "dir": [
+     -0.4,
+     0,
+     -0.9
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     -14.8,
+     0,
+     0.32
+    ],
+    "dir": [
+     -1,
+     0,
+     0.1
+    ],
+    "cone": 45
+   }
+  ]
+ },
+ "ju87": {
+  "id": "ju87",
+  "name": "Junkers Ju 87 Stuka",
+  "nick": "Stuka",
+  "side": "nat",
+  "about": "",
+  "span": 13.8,
+  "length": 11,
+  "mass": 4300,
+  "area": 31.9,
+  "power": 890000,
+  "vmax": 98,
+  "vne": 170,
+  "clMax": 1.4,
+  "gMax": 5,
+  "rollRate": 1.6,
+  "hp": 80,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     -2.1,
+     0,
+     1
+    ],
+    "dir": [
+     -0.9,
+     0,
+     0.25
+    ],
+    "cone": 50
+   }
+  ]
+ },
+ "mosquito": {
+  "id": "mosquito",
+  "name": "de Havilland Mosquito",
+  "nick": "Mosquito",
+  "side": "rep",
+  "about": "",
+  "span": 16.5,
+  "length": 12.5,
+  "mass": 9500,
+  "area": 42.2,
+  "power": 2400000,
+  "vmax": 165,
+  "vne": 215,
+  "clMax": 1.35,
+  "gMax": 7,
+  "rollRate": 2.4,
+  "hp": 90,
+  "guns": [
+   {
+    "at": [
+     4.27,
+     0.12,
+     -0.6
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   },
+   {
+    "at": [
+     4.27,
+     -0.12,
+     -0.6
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   },
+   {
+    "at": [
+     4.16,
+     0.32,
+     -0.58
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   },
+   {
+    "at": [
+     4.16,
+     -0.32,
+     -0.58
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   }
+  ],
+  "ammo": 500,
+  "turrets": []
+ },
+ "me163": {
+  "id": "me163",
+  "name": "Messerschmitt Me 163 Komet",
+  "nick": "Komet",
+  "side": "nat",
+  "about": "",
+  "span": 9.3,
+  "length": 5.7,
+  "mass": 3500,
+  "area": 18.5,
+  "power": 6000000,
+  "vmax": 255,
+  "vne": 290,
+  "clMax": 1.3,
+  "gMax": 8,
+  "rollRate": 3.6,
+  "hp": 40,
+  "guns": [
+   {
+    "at": [
+     1.4,
+     0.71,
+     0.06
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 700
+   },
+   {
+    "at": [
+     1.4,
+     -0.71,
+     0.06
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 700
+   }
+  ],
+  "ammo": 300,
+  "turrets": []
+ },
+ "p51": {
+  "id": "p51",
+  "name": "North American P-51D Mustang",
+  "nick": "Mustang",
+  "side": "rep",
+  "about": "",
+  "span": 11.28,
+  "length": 9.83,
+  "mass": 4300,
+  "area": 21.9,
+  "power": 1280000,
+  "vmax": 165,
+  "vne": 225,
+  "clMax": 1.35,
+  "gMax": 8,
+  "rollRate": 3.6,
+  "hp": 44,
+  "guns": [
+   {
+    "at": [
+     1.15,
+     1.99,
+     -0.39
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.15,
+     2.18,
+     -0.39
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.15,
+     2.37,
+     -0.39
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.15,
+     -1.99,
+     -0.39
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.15,
+     -2.18,
+     -0.39
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.15,
+     -2.37,
+     -0.39
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   }
+  ],
+  "ammo": 600,
+  "turrets": []
+ },
+ "p38": {
+  "id": "p38",
+  "name": "Lockheed P-38 Lightning",
+  "nick": "Lightning",
+  "side": "rep",
+  "about": "",
+  "span": 15.85,
+  "length": 11.53,
+  "mass": 7900,
+  "area": 30.4,
+  "power": 2100000,
+  "vmax": 158,
+  "vne": 205,
+  "clMax": 1.4,
+  "gMax": 7.5,
+  "rollRate": 2.8,
+  "hp": 65,
+  "guns": [
+   {
+    "at": [
+     4.42,
+     0.15,
+     0.14
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     4.42,
+     -0.15,
+     0.14
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     4.42,
+     0.27,
+     0.01
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     4.42,
+     -0.27,
+     0.01
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     4.45,
+     0,
+     0.04
+    ],
+    "rate": 10,
+    "damage": 5,
+    "speed": 840
+   }
+  ],
+  "ammo": 500,
+  "turrets": []
+ },
+ "bf109g": {
+  "id": "bf109g",
+  "name": "Messerschmitt Bf 109 G",
+  "nick": "Bf 109 G",
+  "side": "nat",
+  "about": "",
+  "span": 9.92,
+  "length": 8.95,
+  "mass": 3150,
+  "area": 16.1,
+  "power": 1085000,
+  "vmax": 150,
+  "vne": 208,
+  "clMax": 1.35,
+  "gMax": 8,
+  "rollRate": 3.2,
+  "hp": 42,
+  "guns": [
+   {
+    "at": [
+     3.6,
+     0,
+     0.02
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 780
+   },
+   {
+    "at": [
+     2.06,
+     0.12,
+     0.51
+    ],
+    "rate": 15,
+    "damage": 1.5,
+    "speed": 750
+   },
+   {
+    "at": [
+     2.06,
+     -0.12,
+     0.51
+    ],
+    "rate": 15,
+    "damage": 1.5,
+    "speed": 750
+   }
+  ],
+  "ammo": 450,
+  "turrets": []
+ },
+ "yak3": {
+  "id": "yak3",
+  "name": "Yakovlev Yak-3",
+  "nick": "Yak-3",
+  "side": "rep",
+  "about": "",
+  "span": 9.2,
+  "length": 8.5,
+  "mass": 2690,
+  "area": 14.85,
+  "power": 970000,
+  "vmax": 154,
+  "vne": 195,
+  "clMax": 1.4,
+  "gMax": 8.5,
+  "rollRate": 3.9,
+  "hp": 36,
+  "guns": [
+   {
+    "at": [
+     3.6,
+     0,
+     0
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 790
+   },
+   {
+    "at": [
+     2.42,
+     0.19,
+     0.36
+    ],
+    "rate": 14,
+    "damage": 1.4,
+    "speed": 840
+   },
+   {
+    "at": [
+     2.42,
+     -0.19,
+     0.36
+    ],
+    "rate": 14,
+    "damage": 1.4,
+    "speed": 840
+   }
+  ],
+  "ammo": 450,
+  "turrets": []
+ },
+ "zero": {
+  "id": "zero",
+  "name": "Mitsubishi A6M5 Zero",
+  "nick": "Zero",
+  "side": "nat",
+  "about": "",
+  "span": 11,
+  "length": 9.12,
+  "mass": 2740,
+  "area": 21.3,
+  "power": 843000,
+  "vmax": 132,
+  "vne": 180,
+  "clMax": 1.45,
+  "gMax": 7.5,
+  "rollRate": 3,
+  "hp": 30,
+  "guns": [
+   {
+    "at": [
+     1.72,
+     2.2,
+     -0.23
+    ],
+    "rate": 8.5,
+    "damage": 4.5,
+    "speed": 700
+   },
+   {
+    "at": [
+     1.72,
+     -2.2,
+     -0.23
+    ],
+    "rate": 8.5,
+    "damage": 4.5,
+    "speed": 700
+   },
+   {
+    "at": [
+     1.7,
+     0.18,
+     0.5
+    ],
+    "rate": 12.5,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     1.7,
+     -0.18,
+     0.5
+    ],
+    "rate": 12.5,
+    "damage": 1,
+    "speed": 850
+   }
+  ],
+  "ammo": 450,
+  "turrets": []
+ },
+ "do335": {
+  "id": "do335",
+  "name": "Dornier Do 335 Pfeil",
+  "nick": "Pfeil",
+  "side": "nat",
+  "about": "",
+  "span": 13.8,
+  "length": 13.85,
+  "mass": 9600,
+  "area": 38.5,
+  "power": 2650000,
+  "vmax": 178,
+  "vne": 235,
+  "clMax": 1.35,
+  "gMax": 7,
+  "rollRate": 2.6,
+  "hp": 75,
+  "guns": [
+   {
+    "at": [
+     6.46,
+     0,
+     0
+    ],
+    "rate": 8,
+    "damage": 9,
+    "speed": 720
+   },
+   {
+    "at": [
+     5.2,
+     0.19,
+     0.57
+    ],
+    "rate": 11,
+    "damage": 2.6,
+    "speed": 780
+   },
+   {
+    "at": [
+     5.2,
+     -0.19,
+     0.57
+    ],
+    "rate": 11,
+    "damage": 2.6,
+    "speed": 780
+   }
+  ],
+  "ammo": 350,
+  "turrets": []
+ },
+ "f4u": {
+  "id": "f4u",
+  "name": "Vought F4U Corsair",
+  "nick": "Corsair",
+  "side": "rep",
+  "about": "",
+  "span": 12.5,
+  "length": 10.2,
+  "mass": 5600,
+  "area": 29.2,
+  "power": 1490000,
+  "vmax": 162,
+  "vne": 220,
+  "clMax": 1.35,
+  "gMax": 7.5,
+  "rollRate": 3.5,
+  "hp": 62,
+  "guns": [
+   {
+    "at": [
+     1.53,
+     2.48,
+     -0.74
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.53,
+     2.65,
+     -0.74
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.53,
+     2.83,
+     -0.74
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.53,
+     -2.48,
+     -0.74
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.53,
+     -2.65,
+     -0.74
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.53,
+     -2.83,
+     -0.74
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   }
+  ],
+  "ammo": 600,
+  "turrets": []
+ },
+ "ho229": {
+  "id": "ho229",
+  "name": "Horten Ho 229",
+  "nick": "Horten",
+  "side": "nat",
+  "about": "",
+  "span": 16.8,
+  "length": 7.5,
+  "mass": 7500,
+  "area": 52.8,
+  "power": 3100000,
+  "vmax": 188,
+  "vne": 255,
+  "clMax": 1.35,
+  "gMax": 7.5,
+  "rollRate": 2.8,
+  "hp": 56,
+  "guns": [
+   {
+    "at": [
+     2.16,
+     1.35,
+     -0.03
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 700
+   },
+   {
+    "at": [
+     2.16,
+     -1.35,
+     -0.03
+    ],
+    "rate": 11,
+    "damage": 5,
+    "speed": 700
+   }
+  ],
+  "ammo": 300,
+  "turrets": []
+ },
+ "hurricane": {
+  "id": "hurricane",
+  "name": "Hawker Hurricane",
+  "nick": "Hurricane",
+  "side": "rep",
+  "about": "",
+  "span": 12.19,
+  "length": 9.58,
+  "mass": 3000,
+  "area": 23.9,
+  "power": 830000,
+  "vmax": 126,
+  "vne": 185,
+  "clMax": 1.45,
+  "gMax": 7.5,
+  "rollRate": 2.9,
+  "hp": 46,
+  "guns": [
+   {
+    "at": [
+     1.13,
+     1.88,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     2.05,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     2.24,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     2.41,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     -1.88,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     -2.05,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     -2.24,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   },
+   {
+    "at": [
+     1.13,
+     -2.41,
+     -0.565
+    ],
+    "rate": 12,
+    "damage": 0.8,
+    "speed": 750
+   }
+  ],
+  "ammo": 500,
+  "turrets": []
+ },
+ "p47": {
+  "id": "p47",
+  "name": "Republic P-47 Thunderbolt",
+  "nick": "Thunderbolt",
+  "side": "rep",
+  "about": "",
+  "span": 12.43,
+  "length": 10.99,
+  "mass": 6100,
+  "area": 27.9,
+  "power": 1490000,
+  "vmax": 156,
+  "vne": 245,
+  "clMax": 1.3,
+  "gMax": 7.5,
+  "rollRate": 3.2,
+  "hp": 78,
+  "guns": [
+   {
+    "at": [
+     1.63,
+     2.74,
+     -0.33
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.63,
+     -2.74,
+     -0.33
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.57,
+     2.895,
+     -0.315
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.57,
+     -2.895,
+     -0.315
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.5,
+     3.04,
+     -0.3
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.5,
+     -3.04,
+     -0.3
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.38,
+     3.19,
+     -0.285
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   },
+   {
+    "at": [
+     1.38,
+     -3.19,
+     -0.285
+    ],
+    "rate": 13,
+    "damage": 1.3,
+    "speed": 880
+   }
+  ],
+  "ammo": 420,
+  "turrets": []
+ },
+ "bf110": {
+  "id": "bf110",
+  "name": "Messerschmitt Bf 110",
+  "nick": "Bf 110",
+  "side": "nat",
+  "about": "",
+  "span": 16.2,
+  "length": 12.1,
+  "mass": 6700,
+  "area": 38.4,
+  "power": 1620000,
+  "vmax": 133,
+  "vne": 195,
+  "clMax": 1.35,
+  "gMax": 6,
+  "rollRate": 1.9,
+  "hp": 82,
+  "guns": [
+   {
+    "at": [
+     3.56,
+     0.11,
+     -0.55
+    ],
+    "rate": 10,
+    "damage": 4,
+    "speed": 650
+   },
+   {
+    "at": [
+     3.56,
+     -0.11,
+     -0.55
+    ],
+    "rate": 10,
+    "damage": 4,
+    "speed": 650
+   },
+   {
+    "at": [
+     3.76,
+     0.1,
+     0.09
+    ],
+    "rate": 10,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     3.76,
+     -0.1,
+     0.09
+    ],
+    "rate": 10,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     3.72,
+     0.225,
+     0
+    ],
+    "rate": 10,
+    "damage": 1,
+    "speed": 850
+   },
+   {
+    "at": [
+     3.72,
+     -0.225,
+     0
+    ],
+    "rate": 10,
+    "damage": 1,
+    "speed": 850
+   }
+  ],
+  "ammo": 500,
+  "turrets": [
+   {
+    "at": [
+     -0.75,
+     0,
+     0.72
+    ],
+    "dir": [
+     -0.93,
+     0,
+     0.36
+    ],
+    "cone": 55
+   }
+  ]
+ },
+ "he162": {
+  "id": "he162",
+  "name": "Heinkel He 162",
+  "nick": "He 162",
+  "side": "nat",
+  "about": "",
+  "span": 7.2,
+  "length": 9.05,
+  "mass": 2800,
+  "area": 11.2,
+  "power": 1450000,
+  "vmax": 190,
+  "vne": 250,
+  "clMax": 1.25,
+  "gMax": 7.5,
+  "rollRate": 4.2,
+  "hp": 32,
+  "guns": [
+   {
+    "at": [
+     3.52,
+     0.37,
+     -0.42
+    ],
+    "rate": 11,
+    "damage": 4,
+    "speed": 780
+   },
+   {
+    "at": [
+     3.52,
+     -0.37,
+     -0.42
+    ],
+    "rate": 11,
+    "damage": 4,
+    "speed": 780
+   }
+  ],
+  "ammo": 300,
+  "turrets": []
+ },
+ "sm79": {
+  "id": "sm79",
+  "name": "Savoia-Marchetti SM.79 Sparviero",
+  "nick": "SM.79",
+  "side": "nat",
+  "about": "",
+  "span": 21.2,
+  "length": 16.2,
+  "mass": 10500,
+  "area": 61.7,
+  "power": 1750000,
+  "vmax": 100,
+  "vne": 135,
+  "clMax": 1.45,
+  "gMax": 3,
+  "rollRate": 0.7,
+  "hp": 165,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     -1.3,
+     0,
+     1.45
+    ],
+    "dir": [
+     -0.8,
+     0,
+     0.6
+    ],
+    "cone": 65
+   },
+   {
+    "at": [
+     -3.6,
+     0,
+     -1.05
+    ],
+    "dir": [
+     -0.8,
+     0,
+     -0.6
+    ],
+    "cone": 55
+   }
+  ]
+ },
+ "sb2": {
+  "id": "sb2",
+  "name": "Tupolev SB-2 Katiuska",
+  "nick": "SB-2",
+  "side": "rep",
+  "about": "",
+  "span": 20.3,
+  "length": 12.3,
+  "mass": 5700,
+  "area": 56.7,
+  "power": 1270000,
+  "vmax": 117,
+  "vne": 160,
+  "clMax": 1.3,
+  "gMax": 3.5,
+  "rollRate": 1,
+  "hp": 130,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     -2.2,
+     0,
+     1.1
+    ],
+    "dir": [
+     -0.8,
+     0,
+     0.6
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     -2.6,
+     0,
+     -0.8
+    ],
+    "dir": [
+     -0.75,
+     0,
+     -0.66
+    ],
+    "cone": 50
+   },
+   {
+    "at": [
+     5.2,
+     0,
+     0
+    ],
+    "dir": [
+     1,
+     0,
+     0
+    ],
+    "cone": 35
+   }
+  ]
+ },
+ "sm81": {
+  "id": "sm81",
+  "name": "Savoia-Marchetti SM.81 Pipistrello",
+  "nick": "SM.81",
+  "side": "nat",
+  "about": "",
+  "span": 24,
+  "length": 17.8,
+  "mass": 9300,
+  "area": 93,
+  "power": 1450000,
+  "vmax": 88,
+  "vne": 115,
+  "clMax": 1.45,
+  "gMax": 2.8,
+  "rollRate": 0.6,
+  "hp": 155,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     1.2,
+     0,
+     1.75
+    ],
+    "dir": [
+     -0.6,
+     0,
+     0.8
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     -3.95,
+     0,
+     -1.15
+    ],
+    "dir": [
+     -0.8,
+     0,
+     -0.6
+    ],
+    "cone": 55
+   }
+  ]
+ },
+ "me323": {
+  "id": "me323",
+  "name": "Messerschmitt Me 323 Gigant",
+  "nick": "Gigant",
+  "side": "nat",
+  "about": "",
+  "span": 55.2,
+  "length": 28.2,
+  "mass": 43000,
+  "area": 300,
+  "power": 5000000,
+  "vmax": 62,
+  "vne": 90,
+  "clMax": 1.5,
+  "gMax": 2,
+  "rollRate": 0.5,
+  "hp": 420,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     7.9,
+     0,
+     1
+    ],
+    "dir": [
+     0.6,
+     0,
+     0.8
+    ],
+    "cone": 65
+   },
+   {
+    "at": [
+     -6,
+     -0.7,
+     0.75
+    ],
+    "dir": [
+     -0.6,
+     0,
+     0.8
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     -1,
+     1.7,
+     0.2
+    ],
+    "dir": [
+     -0.35,
+     0.9,
+     0
+    ],
+    "cone": 60
+   },
+   {
+    "at": [
+     -1,
+     -1.7,
+     0.2
+    ],
+    "dir": [
+     -0.35,
+     -0.9,
+     0
+    ],
+    "cone": 60
+   },
+   {
+    "at": [
+     -6.8,
+     0,
+     -2
+    ],
+    "dir": [
+     -0.6,
+     0,
+     -0.8
+    ],
+    "cone": 65
+   }
+  ]
+ },
+ "zeppelin": {
+  "id": "zeppelin",
+  "name": "Armoured airship",
+  "nick": "Zeppelin",
+  "side": "nat",
+  "about": "",
+  "span": 34,
+  "length": 190,
+  "mass": 200000,
+  "area": 60,
+  "power": 4000000,
+  "vmax": 30,
+  "vne": 60,
+  "clMax": 1,
+  "gMax": 0.35,
+  "rollRate": 0.1,
+  "hp": 660,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     58,
+     0,
+     11.6
+    ],
+    "dir": [
+     0.3,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     0,
+     0,
+     14.4
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     -50,
+     0,
+     10.6
+    ],
+    "dir": [
+     -0.3,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     44,
+     0,
+     -18.6
+    ],
+    "dir": [
+     0.5,
+     0,
+     -0.85
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     -20,
+     0,
+     -14.4
+    ],
+    "dir": [
+     -0.2,
+     0,
+     -1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     10,
+     14.2,
+     0
+    ],
+    "dir": [
+     0,
+     1,
+     0
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     10,
+     -14.2,
+     0
+    ],
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "cone": 70
+   }
+  ],
+  "hull": {
+   "half": 95,
+   "radius": 14
+  }
+ },
+ "hydra": {
+  "id": "hydra",
+  "name": "Hydra carrier airship",
+  "nick": "Hydra",
+  "side": "nat",
+  "about": "",
+  "span": 34,
+  "length": 190,
+  "mass": 200000,
+  "area": 60,
+  "power": 4000000,
+  "vmax": 30,
+  "vne": 60,
+  "clMax": 1,
+  "gMax": 0.35,
+  "rollRate": 0.1,
+  "hp": 660,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     58,
+     0,
+     11.6
+    ],
+    "dir": [
+     0.3,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     0,
+     0,
+     14.4
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     -50,
+     0,
+     10.6
+    ],
+    "dir": [
+     -0.3,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     44,
+     0,
+     -18.6
+    ],
+    "dir": [
+     0.5,
+     0,
+     -0.85
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     -20,
+     0,
+     -14.4
+    ],
+    "dir": [
+     -0.2,
+     0,
+     -1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     10,
+     14.2,
+     0
+    ],
+    "dir": [
+     0,
+     1,
+     0
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     10,
+     -14.2,
+     0
+    ],
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "cone": 70
+   }
+  ],
+  "hull": {
+   "half": 95,
+   "radius": 14
+  }
+ },
+ "titan": {
+  "id": "titan",
+  "name": "Titan giant fortress",
+  "nick": "Titan",
+  "side": "nat",
+  "about": "",
+  "span": 63.2,
+  "length": 45.4,
+  "mass": 90000,
+  "area": 527,
+  "power": 12000000,
+  "vmax": 80,
+  "vne": 110,
+  "clMax": 1.5,
+  "gMax": 2,
+  "rollRate": 0.4,
+  "hp": 480,
+  "guns": [],
+  "ammo": 0,
+  "turrets": [
+   {
+    "at": [
+     5.5,
+     0,
+     3.8
+    ],
+    "dir": [
+     0.3,
+     0,
+     1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     -6,
+     0,
+     2.7
+    ],
+    "dir": [
+     -0.5,
+     0,
+     0.85
+    ],
+    "cone": 70
+   },
+   {
+    "at": [
+     -7,
+     0,
+     -3.2
+    ],
+    "dir": [
+     -0.2,
+     0,
+     -1
+    ],
+    "cone": 75
+   },
+   {
+    "at": [
+     13.6,
+     0,
+     -2.1
+    ],
+    "dir": [
+     0.7,
+     0,
+     -0.7
+    ],
+    "cone": 65
+   },
+   {
+    "at": [
+     -29.6,
+     0,
+     0.65
+    ],
+    "dir": [
+     -1,
+     0,
+     0.1
+    ],
+    "cone": 55
+   },
+   {
+    "at": [
+     -12.6,
+     1.8,
+     0.75
+    ],
+    "dir": [
+     -0.2,
+     1,
+     0
+    ],
+    "cone": 65
+   },
+   {
+    "at": [
+     -12.6,
+     -1.8,
+     0.75
+    ],
+    "dir": [
+     -0.2,
+     -1,
+     0
+    ],
+    "cone": 65
+   }
+  ]
+ }
+}

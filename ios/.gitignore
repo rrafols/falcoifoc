@@ -1,0 +1,8 @@
+.build/
+build/
+DerivedData/
+Combat.xcodeproj/
+xcuserdata/
+.swiftpm/
+Package.resolved
+Signing.xcconfig

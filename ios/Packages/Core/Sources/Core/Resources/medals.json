@@ -1,0 +1,92 @@
+[
+ {
+  "id": "ace",
+  "icon": "🎖️",
+  "name": "Ace",
+  "text": "Shoot down 5 aircraft in one game.",
+  "paint": "silver"
+ },
+ {
+  "id": "terror",
+  "icon": "🔥",
+  "name": "Terror of the skies",
+  "text": "Shoot down 25 aircraft in one game.",
+  "paint": "night"
+ },
+ {
+  "id": "hundred",
+  "icon": "💯",
+  "name": "Centurion",
+  "text": "Shoot down 100 aircraft in all."
+ },
+ {
+  "id": "combo",
+  "icon": "⚡",
+  "name": "Unstoppable",
+  "text": "Reach a combo of ×5."
+ },
+ {
+  "id": "clean",
+  "icon": "🕊️",
+  "name": "Untouchable",
+  "text": "Win without losing an aircraft.",
+  "paint": "sea"
+ },
+ {
+  "id": "guard",
+  "icon": "🛡️",
+  "name": "Guardian",
+  "text": "Finish a mission with everything you defend still standing.",
+  "paint": "forest"
+ },
+ {
+  "id": "giant",
+  "icon": "🏆",
+  "name": "Giant killer",
+  "text": "Bring down a super boss."
+ },
+ {
+  "id": "zoo",
+  "icon": "👑",
+  "name": "Big game",
+  "text": "Bring down each of the four super bosses.",
+  "paint": "gold"
+ },
+ {
+  "id": "ground",
+  "icon": "💥",
+  "name": "Low blow",
+  "text": "Destroy 10 targets on the ground or at sea in one game.",
+  "paint": "desert"
+ },
+ {
+  "id": "ten",
+  "icon": "🌊",
+  "name": "Tenth wave",
+  "text": "Clear ten waves in the endless mode."
+ },
+ {
+  "id": "twenty",
+  "icon": "🌋",
+  "name": "Twentieth wave",
+  "text": "Clear twenty waves in the endless mode."
+ },
+ {
+  "id": "storm",
+  "icon": "⛈️",
+  "name": "Storm rider",
+  "text": "Win in a thunderstorm."
+ },
+ {
+  "id": "last",
+  "icon": "🦅",
+  "name": "Lone eagle",
+  "text": "Win a free for all of 40 aircraft or more."
+ },
+ {
+  "id": "daily",
+  "icon": "📅",
+  "name": "Regular",
+  "text": "Fly the daily challenge on five different days."
+ }
+]

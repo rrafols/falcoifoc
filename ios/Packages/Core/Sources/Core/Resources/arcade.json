@@ -1,0 +1,559 @@
+{
+ "planes": [
+  "i15",
+  "cr32",
+  "i16",
+  "bf109",
+  "spitfire",
+  "fw190",
+  "me262",
+  "mosquito",
+  "zero",
+  "yak3",
+  "bf109g",
+  "p51",
+  "p38",
+  "do335",
+  "f4u",
+  "ho229",
+  "hurricane",
+  "bf110",
+  "p47",
+  "he162"
+ ],
+ "about": {
+  "i15": "Biplane. Tightest turns, slowest.",
+  "sb2": "Bomber. The pilot flies: you are the gunner, and look after its tail.",
+  "cr32": "Biplane. Turns well, two heavy guns.",
+  "i16": "Quick roll, very fast-firing guns.",
+  "bf109": "Fast and steady.",
+  "spitfire": "Good at everything. Cannons.",
+  "fw190": "Tough, four cannons.",
+  "me262": "Jet. Fastest, widest turns, hits hardest.",
+  "mosquito": "Heavy fighter. Four cannons, eight missiles, two engines.",
+  "zero": "Light and very nimble. Cannons, but it can’t take many hits.",
+  "yak3": "Small, quick to roll and turns tightly.",
+  "bf109g": "Faster and better armed than the B. A cannon in the nose.",
+  "p51": "Very fast, six heavy machine guns.",
+  "p38": "Two engines, and all its guns together in the nose.",
+  "do335": "A propeller at each end. Almost as fast as a jet, heavy in turns.",
+  "f4u": "Six heavy machine guns and eight rockets, twice as hard on targets on the ground.",
+  "hurricane": "Steady and tough. Eight machine guns, and tighter turns than the Spitfire.",
+  "bf110": "Two engines, all its guns in the nose, and a gunner who guards your tail.",
+  "p47": "The toughest fighter. Eight heavy machine guns, wide turns.",
+  "he162": "Tiny jet with the engine on its back. Rolls fast, breaks easily.",
+  "ho229": "Flying wing with two jets. Almost as fast as the Me 262, and turns better."
+ },
+ "bosses": [
+  "zeppelin",
+  "me323",
+  "titan",
+  "hydra"
+ ],
+ "bossAbout": {
+  "zeppelin": "Airship. Six gas cells to burn, one after another.",
+  "me323": "Giant transport. Six engines and five gunners.",
+  "titan": "Giant fortress. Faster, six engines and seven gunners.",
+  "hydra": "Carrier airship. Launches fighters until you bring it down."
+ },
+ "needs": {
+  "bf109g": 5000,
+  "bf110": 10000,
+  "yak3": 15000,
+  "p38": 30000,
+  "fw190": 50000,
+  "mosquito": 75000,
+  "p47": 90000,
+  "p51": 110000,
+  "f4u": 150000,
+  "do335": 210000,
+  "me262": 280000,
+  "he162": 320000,
+  "ho229": 360000
+ },
+ "stages": [
+  [
+   {
+    "id": "camp-guixols",
+    "reward": {
+     "i15": 4
+    }
+   },
+   {
+    "id": "camp-amposta",
+    "reward": {
+     "i16": 3
+    }
+   }
+  ],
+  [
+   {
+    "id": "camp-barcelona",
+    "reward": {
+     "i16": 5,
+     "pilots": 1
+    }
+   },
+   {
+    "id": "camp-rovira",
+    "reward": {
+     "i15": 2,
+     "rest": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "camp-segre",
+    "reward": {
+     "i15": 3,
+     "pilots": 1
+    }
+   },
+   {
+    "id": "camp-senia",
+    "reward": {
+     "i16": 6
+    }
+   }
+  ],
+  [
+   {
+    "id": "camp-ebro",
+    "reward": {
+     "i16": 5,
+     "pilots": 1
+    }
+   },
+   {
+    "id": "camp-campredo",
+    "reward": {
+     "i15": 6
+    }
+   }
+  ],
+  [
+   {
+    "id": "camp-penedes",
+    "reward": {
+     "i16": 4,
+     "rest": true
+    }
+   },
+   {
+    "id": "camp-nit",
+    "reward": {
+     "i15": 5
+    }
+   }
+  ],
+  [
+   {
+    "id": "camp-vilajuiga",
+    "reward": {}
+   }
+  ]
+ ],
+ "handling": {
+  "i15": {
+   "arcade": {
+    "kmh": 390,
+    "missiles": 4,
+    "speed": 0,
+    "turn": 1,
+    "roll": 0,
+    "fire": 0,
+    "strength": 0.09523809523809523
+   },
+   "realistic": {
+    "kmh": 315,
+    "missiles": 4,
+    "speed": 0,
+    "turn": 1,
+    "roll": 0.28,
+    "fire": 0,
+    "strength": 0.06666666666666667
+   }
+  },
+  "cr32": {
+   "arcade": {
+    "kmh": 400,
+    "missiles": 4,
+    "speed": 0.037383177570093455,
+    "turn": 0.8345372399426451,
+    "roll": 0,
+    "fire": 0.06533333333333337,
+    "strength": 0.19047619047619047
+   },
+   "realistic": {
+    "kmh": 330,
+    "missiles": 4,
+    "speed": 0.037383177570093455,
+    "turn": 0.6692282199912208,
+    "roll": 0.32000000000000006,
+    "fire": 0.06533333333333337,
+    "strength": 0.13333333333333333
+   }
+  },
+  "i16": {
+   "arcade": {
+    "kmh": 435,
+    "missiles": 4,
+    "speed": 0.22429906542056074,
+    "turn": 0.5653835653835654,
+    "roll": 0.571428571428571,
+    "fire": 0.04,
+    "strength": 0.09523809523809523
+   },
+   "realistic": {
+    "kmh": 405,
+    "missiles": 4,
+    "speed": 0.22429906542056074,
+    "turn": 0.36752598162204303,
+    "roll": 0.7599999999999998,
+    "fire": 0.04,
+    "strength": 0.06666666666666667
+   }
+  },
+  "bf109": {
+   "arcade": {
+    "kmh": 450,
+    "missiles": 4,
+    "speed": 0.2897196261682243,
+    "turn": 0.46404235560862067,
+    "roll": 0,
+    "fire": 0.02666666666666667,
+    "strength": 0.19047619047619047
+   },
+   "realistic": {
+    "kmh": 430,
+    "missiles": 4,
+    "speed": 0.2897196261682243,
+    "turn": 0.3315440476403391,
+    "roll": 0.43999999999999995,
+    "fire": 0.02666666666666667,
+    "strength": 0.13333333333333333
+   }
+  },
+  "spitfire": {
+   "arcade": {
+    "kmh": 505,
+    "missiles": 4,
+    "speed": 0.5794392523364486,
+    "turn": 0.45825825825825833,
+    "roll": 0.2857142857142855,
+    "fire": 0.3333333333333333,
+    "strength": 0.2619047619047619
+   },
+   "realistic": {
+    "kmh": 540,
+    "missiles": 4,
+    "speed": 0.5794392523364486,
+    "turn": 0.2785368075448715,
+    "roll": 0.5999999999999999,
+    "fire": 0.3333333333333333,
+    "strength": 0.2
+   }
+  },
+  "fw190": {
+   "arcade": {
+    "kmh": 515,
+    "missiles": 4,
+    "speed": 0.6355140186915887,
+    "turn": 0.3273273273273274,
+    "roll": 1,
+    "fire": 0.42933333333333334,
+    "strength": 0.38095238095238093
+   },
+   "realistic": {
+    "kmh": 560,
+    "missiles": 4,
+    "speed": 0.6355140186915887,
+    "turn": 0.09674654709874683,
+    "roll": 1,
+    "fire": 0.42933333333333334,
+    "strength": 0.3
+   }
+  },
+  "me262": {
+   "arcade": {
+    "kmh": 585,
+    "missiles": 4,
+    "speed": 1,
+    "turn": 0.125895125895126,
+    "roll": 0.14285714285714315,
+    "fire": 0.4,
+    "strength": 0.5
+   },
+   "realistic": {
+    "kmh": 700,
+    "missiles": 4,
+    "speed": 1,
+    "turn": 0,
+    "roll": 0.52,
+    "fire": 0.4,
+    "strength": 0.4166666666666667
+   }
+  },
+  "mosquito": {
+   "arcade": {
+    "kmh": 530,
+    "missiles": 8,
+    "speed": 0.719626168224299,
+    "turn": 0.0432737822568332,
+    "roll": 0,
+    "fire": 1,
+    "strength": 1
+   },
+   "realistic": {
+    "kmh": 595,
+    "missiles": 8,
+    "speed": 0.719626168224299,
+    "turn": 0.0767346519789795,
+    "roll": 0.19999999999999996,
+    "fire": 1,
+    "strength": 1
+   }
+  },
+  "zero": {
+   "arcade": {
+    "kmh": 470,
+    "missiles": 4,
+    "speed": 0.411214953271028,
+    "turn": 0.6671480640946289,
+    "roll": 0,
+    "fire": 0.3433333333333333,
+    "strength": 0
+   },
+   "realistic": {
+    "kmh": 475,
+    "missiles": 4,
+    "speed": 0.411214953271028,
+    "turn": 0.38926340416729427,
+    "roll": 0.43999999999999995,
+    "fire": 0.3433333333333333,
+    "strength": 0
+   }
+  },
+  "yak3": {
+   "arcade": {
+    "kmh": 510,
+    "missiles": 4,
+    "speed": 0.616822429906542,
+    "turn": 0.4886858689675591,
+    "roll": 0.6428571428571426,
+    "fire": 0.2946666666666666,
+    "strength": 0.14285714285714285
+   },
+   "realistic": {
+    "kmh": 555,
+    "missiles": 4,
+    "speed": 0.616822429906542,
+    "turn": 0.17933675368144678,
+    "roll": 0.7999999999999998,
+    "fire": 0.2946666666666666,
+    "strength": 0.1
+   }
+  },
+  "bf109g": {
+   "arcade": {
+    "kmh": 505,
+    "missiles": 4,
+    "speed": 0.5794392523364486,
+    "turn": 0.35538395538395545,
+    "roll": 0.14285714285714315,
+    "fire": 0.3333333333333333,
+    "strength": 0.2619047619047619
+   },
+   "realistic": {
+    "kmh": 540,
+    "missiles": 4,
+    "speed": 0.5794392523364486,
+    "turn": 0.1302436243308638,
+    "roll": 0.52,
+    "fire": 0.3333333333333333,
+    "strength": 0.2
+   }
+  },
+  "p51": {
+   "arcade": {
+    "kmh": 530,
+    "missiles": 4,
+    "speed": 0.719626168224299,
+    "turn": 0.23856059449279785,
+    "roll": 0.42857142857142866,
+    "fire": 0.3426666666666668,
+    "strength": 0.30952380952380953
+   },
+   "realistic": {
+    "kmh": 595,
+    "missiles": 4,
+    "speed": 0.719626168224299,
+    "turn": 0.1287969067095431,
+    "roll": 0.6799999999999999,
+    "fire": 0.3426666666666668,
+    "strength": 0.23333333333333334
+   }
+  },
+  "p38": {
+   "arcade": {
+    "kmh": 520,
+    "missiles": 4,
+    "speed": 0.6542056074766355,
+    "turn": 0.16820987654320982,
+    "roll": 0,
+    "fire": 0.4506666666666667,
+    "strength": 0.6666666666666666
+   },
+   "realistic": {
+    "kmh": 570,
+    "missiles": 4,
+    "speed": 0.6542056074766355,
+    "turn": 0.040623871501976,
+    "roll": 0.3599999999999999,
+    "fire": 0.4506666666666667,
+    "strength": 0.5833333333333334
+   }
+  },
+  "do335": {
+   "arcade": {
+    "kmh": 555,
+    "missiles": 4,
+    "speed": 0.8411214953271028,
+    "turn": 0,
+    "roll": 0,
+    "fire": 0.5279999999999999,
+    "strength": 0.7857142857142857
+   },
+   "realistic": {
+    "kmh": 640,
+    "missiles": 4,
+    "speed": 0.8411214953271028,
+    "turn": 0.042206981937015636,
+    "roll": 0.28,
+    "fire": 0.5279999999999999,
+    "strength": 0.75
+   }
+  },
+  "f4u": {
+   "arcade": {
+    "kmh": 525,
+    "missiles": 8,
+    "speed": 0.6915887850467289,
+    "turn": 0.2511004154839771,
+    "roll": 0.35714285714285704,
+    "fire": 0.3426666666666668,
+    "strength": 0.6190476190476191
+   },
+   "realistic": {
+    "kmh": 585,
+    "missiles": 8,
+    "speed": 0.6915887850467289,
+    "turn": 0.13849581974227454,
+    "roll": 0.6399999999999999,
+    "fire": 0.3426666666666668,
+    "strength": 0.5333333333333333
+   }
+  },
+  "ho229": {
+   "arcade": {
+    "kmh": 570,
+    "missiles": 4,
+    "speed": 0.9345794392523364,
+    "turn": 0.24086350501444836,
+    "roll": 0,
+    "fire": 0.4,
+    "strength": 0.5238095238095238
+   },
+   "realistic": {
+    "kmh": 675,
+    "missiles": 4,
+    "speed": 0.9345794392523364,
+    "turn": 0.2845215914684995,
+    "roll": 0.3599999999999999,
+    "fire": 0.4,
+    "strength": 0.43333333333333335
+   }
+  },
+  "hurricane": {
+   "arcade": {
+    "kmh": 460,
+    "missiles": 4,
+    "speed": 0.35514018691588783,
+    "turn": 0.6382882882882883,
+    "roll": 0,
+    "fire": 0.17866666666666675,
+    "strength": 0.3333333333333333
+   },
+   "realistic": {
+    "kmh": 455,
+    "missiles": 4,
+    "speed": 0.35514018691588783,
+    "turn": 0.4058387384380969,
+    "roll": 0.3999999999999999,
+    "fire": 0.17866666666666675,
+    "strength": 0.26666666666666666
+   }
+  },
+  "bf110": {
+   "arcade": {
+    "kmh": 475,
+    "missiles": 4,
+    "speed": 0.4205607476635514,
+    "turn": 0.20087692254992642,
+    "roll": 0,
+    "fire": 0.4666666666666667,
+    "strength": 0.8809523809523809
+   },
+   "realistic": {
+    "kmh": 480,
+    "missiles": 4,
+    "speed": 0.4205607476635514,
+    "turn": 0.17985154071909176,
+    "roll": 0,
+    "fire": 0.4666666666666667,
+    "strength": 0.8666666666666667
+   }
+  },
+  "p47": {
+   "arcade": {
+    "kmh": 515,
+    "missiles": 4,
+    "speed": 0.6355140186915887,
+    "turn": 0.16618156618156615,
+    "roll": 0.14285714285714315,
+    "fire": 0.5680000000000001,
+    "strength": 0.8333333333333334
+   },
+   "realistic": {
+    "kmh": 560,
+    "missiles": 4,
+    "speed": 0.6355140186915887,
+    "turn": 0.07371660607766939,
+    "roll": 0.52,
+    "fire": 0.5680000000000001,
+    "strength": 0.8
+   }
+  },
+  "he162": {
+   "arcade": {
+    "kmh": 575,
+    "missiles": 4,
+    "speed": 0.9532710280373832,
+    "turn": 0.17021021021021027,
+    "roll": 0.8571428571428573,
+    "fire": 0.25333333333333335,
+    "strength": 0.047619047619047616
+   },
+   "realistic": {
+    "kmh": 685,
+    "missiles": 4,
+    "speed": 0.9532710280373832,
+    "turn": 0.017675215129055823,
+    "roll": 0.9199999999999999,
+    "fire": 0.25333333333333335,
+    "strength": 0.03333333333333333
+   }
+  }
+ }
+}

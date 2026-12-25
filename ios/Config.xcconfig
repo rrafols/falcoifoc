@@ -1,0 +1,3 @@
+// Signing.xcconfig holds the developer team and is not in git.
+BUNDLE_ID = org.rafols.combat
+#include? "Signing.xcconfig"

@@ -1,0 +1,179 @@
+[
+ {
+  "id": "rounds",
+  "kind": "guns",
+  "name": "Heavy rounds",
+  "text": "Your guns do 20% more damage.",
+  "max": 4
+ },
+ {
+  "id": "rate",
+  "kind": "guns",
+  "name": "Quick bolts",
+  "text": "Your guns fire 18% faster.",
+  "max": 3
+ },
+ {
+  "id": "barrels",
+  "kind": "guns",
+  "name": "Cool barrels",
+  "text": "Guns take 35% longer to overheat.",
+  "max": 3
+ },
+ {
+  "id": "sight",
+  "kind": "guns",
+  "name": "Gyro sight",
+  "text": "Near misses with your guns become hits.",
+  "max": 2
+ },
+ {
+  "id": "fire",
+  "kind": "guns",
+  "name": "Incendiary rounds",
+  "text": "Each hit has a 5% chance of setting an engine on fire.",
+  "max": 2,
+  "rare": true
+ },
+ {
+  "id": "rack",
+  "kind": "missiles",
+  "name": "Longer racks",
+  "text": "You carry two more missiles.",
+  "max": 3
+ },
+ {
+  "id": "reload",
+  "kind": "missiles",
+  "name": "Fast reload",
+  "text": "Missiles come back 30% sooner.",
+  "max": 3
+ },
+ {
+  "id": "seeker",
+  "kind": "missiles",
+  "name": "Better seekers",
+  "text": "Missiles lock from 30% farther and turn harder.",
+  "max": 2
+ },
+ {
+  "id": "salvo",
+  "kind": "missiles",
+  "name": "Double launch",
+  "text": "Each launch sends a free second missile after another enemy.",
+  "max": 2,
+  "rare": true
+ },
+ {
+  "id": "armour",
+  "kind": "armour",
+  "name": "Armour plate",
+  "text": "You take 15% less damage.",
+  "max": 4
+ },
+ {
+  "id": "regen",
+  "kind": "armour",
+  "name": "Mechanic on board",
+  "text": "Your aircraft slowly mends when nobody has hit it for a while.",
+  "max": 2,
+  "rare": true
+ },
+ {
+  "id": "leech",
+  "kind": "armour",
+  "name": "Spare parts",
+  "text": "Each kill repairs 5% of your aircraft.",
+  "max": 3
+ },
+ {
+  "id": "speed",
+  "kind": "engine",
+  "name": "Tuned engine",
+  "text": "You fly 7% faster.",
+  "max": 3
+ },
+ {
+  "id": "turn",
+  "kind": "engine",
+  "name": "Light airframe",
+  "text": "You turn 12% tighter.",
+  "max": 3
+ },
+ {
+  "id": "boost",
+  "kind": "engine",
+  "name": "Bigger boost",
+  "text": "Boost lasts 40% longer.",
+  "max": 3
+ },
+ {
+  "id": "proof",
+  "kind": "engine",
+  "name": "All-weather kit",
+  "text": "Gusts, ice and bad visibility affect you half as much.",
+  "max": 2
+ },
+ {
+  "id": "wingman",
+  "kind": "team",
+  "name": "One more friend",
+  "text": "Another aircraft joins your squadron.",
+  "max": 3
+ },
+ {
+  "id": "crews",
+  "kind": "team",
+  "name": "Damage control",
+  "text": "What you defend takes 25% less damage, and is repaired now.",
+  "max": 3
+ },
+ {
+  "id": "life",
+  "kind": "team",
+  "name": "Reserve aircraft",
+  "text": "One extra aircraft.",
+  "max": 3,
+  "rare": true
+ },
+ {
+  "id": "combo",
+  "kind": "skill",
+  "name": "Hot streak",
+  "text": "Combos last 4 seconds longer and go one step higher.",
+  "max": 3
+ },
+ {
+  "id": "daring",
+  "kind": "skill",
+  "name": "Daredevil",
+  "text": "Near misses and low flying refill your boost and cool your guns.",
+  "max": 1,
+  "rare": true
+ },
+ {
+  "id": "fuses",
+  "kind": "missiles",
+  "name": "Better fuses",
+  "text": "Your shells burst 20% wider.",
+  "max": 3,
+  "post": true
+ },
+ {
+  "id": "loaders",
+  "kind": "team",
+  "name": "Drilled loaders",
+  "text": "The big guns fire 20% faster.",
+  "max": 3,
+  "post": true
+ },
+ {
+  "id": "gun",
+  "kind": "armour",
+  "name": "A gun from the reserve",
+  "text": "One extra gun for the battery.",
+  "max": 2,
+  "rare": true,
+  "post": true
+ }
+]
