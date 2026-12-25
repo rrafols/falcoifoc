@@ -20,6 +20,8 @@ export const terrainUniforms = {
   uCityMask: { value: null as THREE.Texture | null },
   /** Mask placement: centre x, y and half-size (m); half-size 0 = no mask. */
   uMaskRect: { value: new THREE.Vector3() },
+  /** No sea this near the centre (m), only rivers. */
+  uInland: { value: 0 },
 };
 
 /** Per-tile uniforms. */
@@ -72,7 +74,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       uniform vec3 uMaskRect;
       uniform float uTime;
       uniform float uMorph;
-      uniform float uNoPhoto;
+      uniform float uNoPhoto, uInland;
       uniform vec2 uQuadrant;
       uniform sampler2D uNormals;
       uniform sampler2D uParentMap;
@@ -102,7 +104,9 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       // Terrain models are noisy over shallow water, so
       // sea-coloured ground counts up to 2 m; anything greener only at sea level.
       float top = mix(0.7, 2.2, smoothstep(0.8, 1.0, smoothed.b / max(smoothed.g, 1e-3)));
-      float water = (1.0 - smoothstep(top * 0.5, top, vSurfaceZ)) * max(1.0 - smoothstep(darkest, darkest * 1.35, luma), uNoPhoto);`,
+      float water = (1.0 - smoothstep(top * 0.5, top, vSurfaceZ)) * max(1.0 - smoothstep(darkest, darkest * 1.35, luma), uNoPhoto);
+      // Rivers near the sea are nearly as low as it: there, only what the photo shows.
+      if (uInland > 0.0) water *= smoothstep(uInland, uInland * 1.2, length(vWorldPos.xy));`,
     )
     .replace(
       '#include <normal_fragment_begin>',

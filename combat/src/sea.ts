@@ -193,6 +193,9 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
     this.visible = false;
   }
 
+  /** No sea this near the centre (m), only rivers. */
+  inland = 0;
+
   isSea(x: number, y: number): boolean {
     const g = this.level(x, y);
     return g !== null && g < 0.35;
@@ -249,7 +252,8 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
       if (this.filled === 0) this.corner.set(Math.round(camera.x / CELL - CELLS / 2) * CELL, Math.round(camera.y / CELL - CELLS / 2) * CELL);
       for (const end = Math.min(CELLS * CELLS, this.filled + 200); this.filled < end; this.filled++) {
         const x = this.filled % CELLS, y = Math.floor(this.filled / CELLS);
-        this.filling[this.filled] = this.isSea(this.corner.x + (x + 0.5) * CELL, this.corner.y + (y + 0.5) * CELL) ? 255 : 0;
+        const [e, n] = [this.corner.x + (x + 0.5) * CELL, this.corner.y + (y + 0.5) * CELL];
+        this.filling[this.filled] = Math.hypot(e, n) >= this.inland * 1.2 && this.isSea(e, n) ? 255 : 0;
       }
       if (this.filled === CELLS * CELLS) {
         this.wet.set(this.filling);

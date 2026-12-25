@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import { Music } from './music';
 
-export type Sound = 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'gun';
+export type Sound = 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'gun' | 'cannon';
 
 export class Audio {
   private ctx: AudioContext | null = null;
@@ -165,7 +165,10 @@ export class Audio {
     }
     const pan = Math.max(-0.8, Math.min(0.8, (v.applyQuaternion(camera.quaternion.clone().invert()).x / Math.max(d, 1)) * 0.9));
     const near = 1 / (1 + d / 160), delay = Math.min(2.5, d / 340);
-    if (kind === 'boom') this.burst(900 * near + 120, 0.6, 1.6, 1.5 * near + 0.03, 'lowpass', pan, delay);
+    if (kind === 'cannon') {
+      this.burst(2600, 0.6, 0.12, 1.1 * near, 'lowpass', pan, delay);
+      this.burst(320 * near + 80, 0.7, 0.8, 1.8 * near, 'lowpass', pan, delay);
+    } else if (kind === 'boom') this.burst(900 * near + 120, 0.6, 1.6, 1.5 * near + 0.03, 'lowpass', pan, delay);
     else if (kind === 'bomb') this.burst(600 * near + 80, 0.7, 2.4, 2.2 * near + 0.05, 'lowpass', pan, delay);
     else if (kind === 'flak') this.burst(500 * near + 150, 0.8, 0.5, 0.9 * near, 'lowpass', pan, delay);
     else if (kind === 'struck') this.burst(1800, 2, 0.09, 0.5, 'bandpass', (Math.random() - 0.5) * 0.8);

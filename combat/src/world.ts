@@ -27,7 +27,7 @@ export type Outcome = 'running' | 'won' | 'lost';
 export interface WorldEvents {
   /** A line for the feed; `about` = whose loss it is. */
   news(text: string, about: Side | null): void;
-  sound(kind: 'boom' | 'flak' | 'hit' | 'struck' | 'bomb', at: THREE.Vector3): void;
+  sound(kind: 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'cannon', at: THREE.Vector3): void;
   playerDown(): void;
   /** Arcade: a big message, and the player bounced off the ground. */
   announce?(text: string, seconds: number): void;

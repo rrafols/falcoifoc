@@ -38,6 +38,7 @@ const SKINS: Record<Exclude<PlaneId, 'zeppelin' | 'hydra'>, Skin> = {
   spitfire: metal(GREY), p51: metal(ZINC), p38: metal(ZINC, { controls: 'metal' }), f4u: metal(ZINC),
   b17: metal(ZINC, { domed: true }), titan: metal(ZINC, { domed: true }), sb2: metal(GREY, { domed: true }), zero: metal('#7d5a48'),
   mosquito: metal(GREY, { wing: 'wood', nose: 'wood', tail: 'wood' }),
+  hurricane: metal(GREY, { tail: 'fabric', back: -1.5 }), p47: metal(ZINC), bf110: metal(RLM), he162: metal(RLM, { wing: 'wood', controls: 'metal' }),
   yak3: metal(GREY, { wing: 'wood', tail: 'wood', back: 0.4 }),
   sm79: metal('#8f9a80', { wing: 'wood', tail: 'fabric', back: 2.2, domed: true }), sm81: metal('#8f9a80', { wing: 'wood', tail: 'fabric', back: 2.4, domed: true }),
 };

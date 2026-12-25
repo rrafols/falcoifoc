@@ -8,25 +8,35 @@ import { Brush, type Sheet } from './paint-brush';
 import { H, PaintMap, W, type P2, type View, type Zone } from './paint-map';
 import { finsOf, SkinPainter } from './paint-skin';
 import { weather } from './paint-tiles';
+import { DIGITS, EMBLEMS, isOwn, parseOwn, type Emblem, type OwnName } from './own';
 import type { PlaneShape } from './shapes';
 import { SPECS } from './specs';
 
-export type Paint = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'blue' | 'red' | Scheme;
+type Known = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'blue' | 'red' | Scheme;
+export type Paint = Known | OwnName;
 /** Schemes the player can earn (progress.ts), with the colour of the bands. */
 export const SCHEMES = { silver: '#1f5fae', desert: '#f2f1ea', forest: '#ffd166', night: '#8ecbff', sea: '#f2f1ea', gold: '#14202b' };
 export type Scheme = keyof typeof SCHEMES;
-const BANDS: Partial<Record<Paint, string>> = { blue: '#f2f1ea', red: '#f2f1ea', ...SCHEMES };
+const BANDS: Partial<Record<Known, string>> = { blue: '#f2f1ea', red: '#f2f1ea', ...SCHEMES };
 /** CSS background with the colours of a scheme. */
 export const swatch = (p: Paint): string => {
-  const { top, blotches } = COLOURS[p], b = blotches[0] ?? top;
-  return `linear-gradient(115deg, ${top} 38%, ${BANDS[p] ?? top} 38% 54%, ${b} 54%)`;
+  const { top, blotches } = coloursOf(p), b = blotches[0] ?? top;
+  return `linear-gradient(115deg, ${top} 38%, ${bandOf(p) ?? top} 38% 54%, ${b} 54%)`;
 };
 /** Paints of the fictional squadrons: all alike but for the colours. */
-export const squadron = (p: Paint): boolean => p in BANDS;
+export const squadron = (p: Paint): boolean => isOwn(p) || p in BANDS;
+const bandOf = (p: Paint): string | undefined => (isOwn(p) ? parseOwn(p).bands : BANDS[p]);
 
 export { H, W, viewAt, type View } from './paint-map';
 
-const COLOURS: Record<Paint, { top: string; blotches: string[]; bottom: string; splinter?: boolean }> = {
+interface Coat {
+  top: string;
+  blotches: string[];
+  bottom: string;
+  splinter?: boolean;
+  tiger?: boolean;
+}
+const COLOURS: Record<Known, Coat> = {
   rep: { top: '#4a5a34', blotches: [], bottom: '#9fb2bd' },
   'nat-sand': { top: '#c2a878', blotches: ['#5f6b3c', '#7a5636'], bottom: '#b9c0c0' },
   'nat-grey': { top: '#737c78', blotches: ['#68726e'], bottom: '#a9bbc4' },
@@ -41,6 +51,14 @@ const COLOURS: Record<Paint, { top: string; blotches: string[]; bottom: string; 
   sea: { top: '#2f5b78', blotches: ['#4d7f98', '#244559'], bottom: '#c3d3da' },
   gold: { top: '#c79a2e', blotches: [], bottom: '#dcbf73' },
 };
+
+function coloursOf(p: Paint): Coat {
+  if (!isOwn(p)) return COLOURS[p];
+  const { top, second, bottom, pattern } = parseOwn(p);
+  if (pattern === 'plain') return { top, bottom, blotches: [] };
+  return { top, bottom, blotches: pattern === 'splinter' ? [second, blend(top, second, 0.5)] : [second], splinter: pattern === 'splinter', tiger: pattern === 'tiger' };
+}
+const blend = (a: string, b: string, k: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
 
 /** The finished sheets, W × H each (the surface half as wide and high); or compressed ones, ready for the graphics card. */
 export interface Packed {
@@ -81,7 +99,7 @@ export class Livery {
   }
 
   private draw(scale: number, withRelief: boolean): { g: Sheet; relief: Sheet; surf: Sheet } {
-    const { shape, map } = this, { zones } = map, spec = SPECS[shape.id], col = COLOURS[shape.paint];
+    const { shape, map } = this, { zones } = map, spec = SPECS[shape.id], col = coloursOf(shape.paint);
     // Always the same for a type, whatever its colours: the relief is shared.
     const first = 7 + shape.id.charCodeAt(0) * 31 + shape.id.charCodeAt(1);
     let seed = first;
@@ -90,13 +108,13 @@ export class Livery {
     g.fillStyle = col.bottom;
     g.fillRect(W / 2, 0, W / 2, zones.side.box[1] - 4);
 
-    const hard = !!col.splinter, big = map.x1 - map.x0 > 10.2;
-    const spots = camouflage(col.blotches, hard, rnd, map.x0, map.x1, map.z0, map.z1, big);
+    const hard = !!col.splinter || !!col.tiger, big = map.x1 - map.x0 > 10.2;
+    const spots = camouflage(col, rnd, map.x0, map.x1, map.z0, map.z1, big);
     if (spots.length) {
       // The tailplane and the lower wing have spots of their own, on the plain colour.
       for (const z of [zones.top, zones.tailTop, zones.lowTop]) within(g, z, () => {
         if (z !== zones.top) g.fillStyle = col.top, g.fillRect(...z.box);
-        for (const s of camouflage(col.blotches, hard, rnd, map.x0, map.x1, -map.half, map.half, big)) blot(g, z, s.colour, s.points.map(([x, y]) => [z.x(x), z.y(y)]), hard);
+        for (const s of camouflage(col, rnd, map.x0, map.x1, -map.half, map.half, big)) blot(g, z, s.colour, s.points.map(([x, y]) => [z.x(x), z.y(y)]), hard);
       });
       this.spine(g, zones.top, spots, col.top, hard);
     }
@@ -104,8 +122,10 @@ export class Livery {
       for (const s of spots) blot(g, zones.side, s.colour, s.points.map(([x, y]) => [zones.side.x(x), zones.side.y(y)]), hard);
       this.belly(g, zones.side, col.bottom);
     });
-    if (squadron(shape.paint)) this.squadron(g, shape, spec.span);
-    else if (shape.side === 'rep') this.republican(g, shape, spec.span);
+    if (squadron(shape.paint)) {
+      this.squadron(g, shape, spec.span);
+      if (isOwn(shape.paint)) this.stickers(g, shape, spec.span);
+    } else if (shape.side === 'rep') this.republican(g, shape, spec.span);
     else this.nationalist(g, shape, spec.span);
     // Paint that has been in the sun and the rain, markings and all.
     g.fillStyle = g.createPattern(weather(), 'repeat')!;
@@ -171,7 +191,7 @@ export class Livery {
   /** Bands on the wings, fuselage and rudder. */
   private squadron(g: Sheet, s: PlaneShape, span: number): void {
     const { top, bottom, side } = this.map.zones;
-    g.fillStyle = BANDS[s.paint]!;
+    g.fillStyle = bandOf(s.paint)!;
     for (const z of [top, bottom]) within(g, z, () => {
       for (const k of [-1, 1]) bar(g, z, this.wingBack(), this.map.x1, k * span * 0.36 - span * 0.035, k * span * 0.36 + span * 0.035);
       this.band(g, z, 0.45);
@@ -180,6 +200,39 @@ export class Livery {
       this.band(g, side, 0.45);
       if (!s.fin.hidden) for (const r of this.rudders()) g.fill(r.path);
     });
+  }
+
+  /** The player's own emblem, on the right wing and both sides, and the number on the left one. */
+  private stickers(g: Sheet, s: PlaneShape, span: number): void {
+    const { top, bottom, side } = this.map.zones, own = parseOwn((s.paint as OwnName)), emblem = EMBLEMS.find((e) => e.id === own.emblem);
+    const wing = this.map.wings[0], out = span * 0.225, r = Math.min(wing.chord(out) * 0.36, span * 0.085, 1.1), x = wing.lead(out) - wing.chord(out) * 0.47;
+    /** Seen from above or below, with the nose up. */
+    const flat = (z: Zone, y: number, right: number) => g.transform(0, (right * 2 * r * z.ky) / 100, (-2 * r * z.kx(x)) / 100, 0, z.x(x), z.y(y));
+    const on = (z: Zone, place: () => void, draw: () => void) => within(g, z, () => {
+      place();
+      g.translate(-50, -50);
+      draw();
+    });
+    if (emblem) {
+      on(top, () => flat(top, -out, -1), () => sticker(g, emblem));
+      on(bottom, () => flat(bottom, out, 1), () => sticker(g, emblem));
+      // On the sides, between the cockpit and the band, or behind it if there is no room.
+      const { map } = this, cabin = s.cockpit.x - s.cockpit.length / 2 - 0.1, room = cabin + 1.65;
+      let cx = -1.65 + room / 2, { mid, top: high, bottom: low } = map.hullAt(cx), size = Math.min((high - low) * 0.4, room / 2, 0.75);
+      if (size < 0.24) {
+        const back = map.hullAt(-2.6);
+        size = Math.min((back.top - back.bottom) * 0.4, 0.75);
+        cx = -2.25 - size;
+        ({ mid, top: high, bottom: low } = map.hullAt(cx));
+      }
+      const middle = (high + low) / 2 + (high - low) * 0.05;
+      if (mid > -90) on(side, () => g.transform((2 * size * side.kx(cx)) / 100, 0, 0, (-2 * size * side.ky) / 100, side.x(cx), side.y(middle)), () => sticker(g, emblem));
+    }
+    if (!own.number) return;
+    // In the colour of the bands, unless it would hardly be seen.
+    const seen = (paper: string) => (Math.abs(luminance(own.bands) - luminance(paper)) > 0.18 ? own.bands : luminance(paper) > 0.5 ? '#1c2128' : '#f2f1ea');
+    on(top, () => flat(top, out, -1), () => figures(g, own.number, seen(own.top), own.pattern === 'plain' ? null : own.top));
+    on(bottom, () => flat(bottom, -out, 1), () => figures(g, own.number, seen(own.bottom)));
   }
 
   private republican(g: Sheet, s: PlaneShape, span: number): void {
@@ -315,9 +368,50 @@ interface Spot {
   colour: string;
   points: P2[];
 }
+function sticker(g: Sheet, e: Emblem): void {
+  g.fillStyle = e.disc;
+  g.beginPath();
+  g.arc(50, 50, 50, 0, Math.PI * 2);
+  g.fill();
+  g.translate(13, 13);
+  g.scale(0.74, 0.74);
+  for (const [colour, path] of e.layers) {
+    g.fillStyle = colour;
+    g.fill(new Path2D(path));
+  }
+}
+/** `round`: colour of the edge, if they are on a pattern. */
+function figures(g: Sheet, n: number, colour: string, round: string | null = null): void {
+  const all = [...String(n)], k = all.length > 1 ? 0.78 : 0.95, wide = (all.length * 70 - 10) * k;
+  g.translate(50 - wide / 2, 50 - 50 * k);
+  g.scale(k, k);
+  for (const [paint, width] of [[round, 36], [colour, 15]] as const) {
+    if (!paint) continue;
+    g.save();
+    g.strokeStyle = paint;
+    g.lineWidth = width;
+    g.lineJoin = 'miter';
+    for (const d of all) {
+      g.stroke(new Path2D(DIGITS[Number(d)]));
+      g.translate(70, 0);
+    }
+    g.restore();
+  }
+}
+
 /** Spots of a camouflage over an area in metres. */
-function camouflage(colours: string[], splinter: boolean, rnd: () => number, x0: number, x1: number, y0: number, y1: number, big: boolean): Spot[] {
+function camouflage({ blotches: colours, splinter, tiger }: Coat, rnd: () => number, x0: number, x1: number, y0: number, y1: number, big: boolean): Spot[] {
   const size = splinter ? 1.7 : big ? 1 : 0.42, out: Spot[] = [];
+  if (tiger) {
+    // Crooked stripes across, pointed at both ends.
+    const gap = big ? 1.1 : 0.62;
+    for (let x = x0; x < x1; x += gap) for (let y = y0 - rnd(); y < y1; y += 1.1 + rnd() * 0.8) {
+      const long = 0.6 + rnd() * 0.9, wide = gap * (0.16 + rnd() * 0.14), cx = x + rnd() * gap * 0.5, lean = (rnd() - 0.5) * 0.5;
+      const at = (k: number, w: number): P2 => [cx + lean * k + w + Math.sin(k * 5) * wide * 0.5, y + k * long];
+      out.push({ colour: colours[0], points: [at(0, 0), at(0.25, wide), at(0.6, wide * 0.8), at(1, 0), at(0.6, -wide * 0.5), at(0.25, -wide * 0.9)] });
+    }
+    return out;
+  }
   for (const colour of colours) for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / (size * size * 5); i++) {
     const cx = x0 + rnd() * (x1 - x0), cy = y0 + rnd() * (y1 - y0), n = splinter ? 4 : 9, r = size * (0.6 + rnd());
     out.push({ colour, points: Array.from({ length: n }, (_, k): P2 => {

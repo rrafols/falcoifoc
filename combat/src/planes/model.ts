@@ -35,4 +35,6 @@ export interface ModelFactory {
   (): PlaneModel;
   /** Frees its memory; no instance may be drawn after that. Missing in models that always stay. */
   dispose?(): void;
+  /** For the others in the squadron, if the player's has something of its own (the number); they share everything else. */
+  mates?: ModelFactory;
 }

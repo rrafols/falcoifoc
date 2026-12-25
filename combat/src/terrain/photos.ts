@@ -46,6 +46,19 @@ export function useModernPhotos(on: boolean): void {
   modern = on;
 }
 
+const BLOCKS = 32, coarse = new OffscreenCanvas(BLOCKS, BLOCKS).getContext('2d', { willReadFrequently: true })!;
+/** Where the survey didn't reach, over the sea, its photos are pure white: as dark as the water round it. */
+function fillBlank(photo: ImageBitmap): void {
+  coarse.drawImage(photo, 0, 0, BLOCKS, BLOCKS);
+  const { data } = coarse.getImageData(0, 0, BLOCKS, BLOCKS), size = 256 / BLOCKS;
+  let blank = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] > 252) blank++;
+  if (blank < 20) return; // a few white roofs
+  ctx.fillStyle = '#2c2c2c';
+  // And half a block more, for the edges.
+  for (let i = 0; i < BLOCKS * BLOCKS; i++) if (data[i * 4] > 252) ctx.fillRect((i % BLOCKS) * size - 6, Math.floor(i / BLOCKS) * size - 6, size + 12, size + 12);
+}
+
 export async function loadPhoto(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {
   if (modern) return image(`${MODERN}&TileMatrix=${z}&TileCol=${x}&TileRow=${y}`, signal);
   const size = (2 * HALF) / 2 ** z;
@@ -56,6 +69,7 @@ export async function loadPhoto(z: number, x: number, y: number, signal: AbortSi
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   ctx.drawImage(photo, 0, 0);
+  fillBlank(photo);
   photo.close();
   if (colour) {
     const n = 256 >> up, sx = (x & ((1 << up) - 1)) * n, sy = (y & ((1 << up) - 1)) * n;

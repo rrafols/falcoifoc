@@ -77,6 +77,10 @@ export const MODELS: Record<PlaneId, ModelSource> = {
   sb2: coded('sb2'),
   f4u: coded('f4u'),
   ho229: coded('ho229'),
+  hurricane: coded('hurricane'),
+  p47: coded('p47'),
+  bf110: coded('bf110'),
+  he162: coded('he162'),
   me323: coded('me323'),
   zeppelin: { load: async (paint) => (await import('./zeppelin')).zeppelin(paint === 'blue' ? '#1f5fae' : '#a5251e') },
   hydra: { load: async () => (await import('./zeppelin')).zeppelin('#3b3034') },
@@ -102,9 +106,7 @@ export function loadModel(id: PlaneId, paint?: Paint): Promise<ModelFactory> {
 /** Frees a model's memory, if it can; `loadModel` builds it again. */
 export function unloadModel(id: PlaneId, paint?: Paint): void {
   const key = `${id}/${paint ?? ''}`, p = loaded.get(key);
-  void p?.then((make) => {
-    if (!make.dispose || loaded.get(key) !== p) return;
-    loaded.delete(key);
-    make.dispose();
-  });
+  if (!p) return;
+  loaded.delete(key); // at once: whoever asks for it from now on gets a new one
+  void p.then((make) => make.dispose?.());
 }

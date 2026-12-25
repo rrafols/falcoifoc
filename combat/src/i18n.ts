@@ -37,13 +37,15 @@ export function t(text: string, values?: Record<string, string | number>): strin
 export const number = (n: number): string => n.toLocaleString(lang === 'en' ? 'en' : 'es', { useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 
 /** Translates the page: elements with data-t have their English text (as HTML) as the key. */
+/** The game's name, the same in every language: “hawk and fire”. */
+export const NAME = 'Falcó & Foc';
 export function translatePage(): void {
   for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) {
     el.dataset.t ||= el.innerHTML.trim();
     el.innerHTML = t(el.dataset.t);
   }
   for (const el of document.querySelectorAll<HTMLElement>('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel!));
-  document.title = t('Air combat over Catalonia');
+  document.title = `${NAME} · ${t('Air combat over Catalonia')}`;
 }
 
 const stripes = (n: number, h: number, colour: string) => Array.from({ length: n }, (_, i) => `<path fill="${colour}" d="M0 ${(2 * i + 1) * h}h60v${h}H0z"/>`).join('');

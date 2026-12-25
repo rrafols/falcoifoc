@@ -1,11 +1,12 @@
 // The player's career, kept in this browser: points that open aircraft, and medals, some with a paint scheme.
 import type { ArcadeWorld } from './arcade';
 import type { Scheme } from './planes/livery';
+import { EMBLEMS, PATTERN_MEDALS, ownName, tidyOwn, type OwnName, type OwnPaint } from './planes/own';
 import type { PlaneId } from './planes/specs';
 import type { WeatherId } from './weather';
 
 /** Points each aircraft needs; the rest are there from the start. */
-export const NEEDS: Partial<Record<PlaneId, number>> = { bf109g: 5000, yak3: 15000, p38: 30000, fw190: 50000, mosquito: 75000, p51: 110000, f4u: 150000, do335: 210000, me262: 280000, ho229: 360000 };
+export const NEEDS: Partial<Record<PlaneId, number>> = { bf109g: 5000, bf110: 10000, yak3: 15000, p38: 30000, fw190: 50000, mosquito: 75000, p47: 90000, p51: 110000, f4u: 150000, do335: 210000, me262: 280000, he162: 320000, ho229: 360000 };
 /** Those that came with the medals: the only ones closed for whoever was already playing. */
 const LATER: PlaneId[] = ['f4u', 'ho229'];
 
@@ -18,6 +19,8 @@ interface Flight {
   day: string | null;
   planes: number;
 }
+/** `own`: the one the player has painted. */
+export type Chosen = Scheme | 'blue' | 'own';
 /* @saved */
 interface Saved {
   points: number;
@@ -25,7 +28,8 @@ interface Saved {
   bosses: PlaneId[];
   days: string[];
   medals: Record<string, string>;
-  paint: Scheme | 'blue';
+  paint: Chosen;
+  own: OwnPaint;
   /** Played before aircraft had to be earned. */
   veteran: boolean;
 }
@@ -63,7 +67,7 @@ export interface Gains {
 
 const KEY = 'combat-career';
 export class Career {
-  private c: Saved = { points: 0, kills: 0, bosses: [], days: [], medals: {}, paint: 'blue', veteran: false };
+  private c: Saved = { points: 0, kills: 0, bosses: [], days: [], medals: {}, paint: 'blue', own: tidyOwn(null), veteran: false };
   private counted = new WeakSet<ArcadeWorld>();
 
   /** `before`: whoever had already flown keeps the aircraft there were, and starts with these points. `open`: everything, for this visit. */
@@ -76,7 +80,7 @@ export class Career {
     }
     if (saved && typeof saved === 'object') {
       const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v : []), count = (v: unknown) => Math.max(0, Math.floor(Number(v)) || 0);
-      this.c = { points: count(saved.points), kills: count(saved.kills), bosses: list(saved.bosses), days: list(saved.days), medals: saved.medals && typeof saved.medals === 'object' ? saved.medals : {}, paint: saved.paint ?? 'blue', veteran: !!saved.veteran };
+      this.c = { points: count(saved.points), kills: count(saved.kills), bosses: list(saved.bosses), days: list(saved.days), medals: saved.medals && typeof saved.medals === 'object' ? saved.medals : {}, paint: saved.paint ?? 'blue', own: tidyOwn(saved.own), veteran: !!saved.veteran };
       if (!this.hasPaint(this.c.paint)) this.c.paint = 'blue';
     } else {
       this.c.veteran = before !== null;
@@ -118,15 +122,32 @@ export class Career {
   has(medal: string): boolean {
     return medal in this.c.medals;
   }
-  hasPaint(p: Scheme | 'blue'): boolean {
-    return p === 'blue' || this.open || MEDALS.some((m) => m.paint === p && this.has(m.id));
+  hasPaint(p: Chosen): boolean {
+    return p === 'blue' || p === 'own' || this.open || MEDALS.some((m) => m.paint === p && this.has(m.id));
   }
-  get paint(): Scheme | 'blue' {
+  get paint(): Chosen {
     return this.c.paint;
   }
-  set paint(p: Scheme | 'blue') {
+  set paint(p: Chosen) {
     this.c.paint = p;
     this.save();
+  }
+  /** What the squadron wears. */
+  get coat(): Scheme | 'blue' | OwnName {
+    return this.c.paint === 'own' ? ownName(this.c.own) : this.c.paint;
+  }
+  get own(): OwnPaint {
+    return this.c.own;
+  }
+  set own(o: OwnPaint) {
+    this.c.own = tidyOwn(o);
+    this.save();
+  }
+  /** Medals still missing for an emblem or a pattern of the player's own paint; 0 = it can be used. */
+  sticker(id: string): number {
+    if (this.open) return 0;
+    const need = PATTERN_MEDALS[id as OwnPaint['pattern']] ?? EMBLEMS.find((e) => e.id === id)?.medals ?? 0;
+    return Math.max(0, need - Object.keys(this.c.medals).length);
   }
 
   /** At the end of a game, or when leaving it: once for each. */

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Cities } from './cities';
 import { lite } from './device';
 import type { Effects } from './effects';
+import { LOWEST } from './ruins';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 
 const MAX_CHIPS = lite ? 200 : 800;
@@ -18,7 +19,8 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
   private rays = 0;
   private fires: { at: THREE.Vector3; size: number; left: number; whole: number }[] = [];
 
-  constructor(private effects: Effects, private city: () => Cities | null) {
+  /** `ground`: height of the ground under the buildings; `viewer`: where the camera is. */
+  constructor(private effects: Effects, private city: () => Cities | null, private ground: (x: number, y: number) => number | null, private viewer: THREE.Vector3) {
     super(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
       uniforms: { uAtm },
       vertexShader: /* glsl */ `
@@ -100,6 +102,8 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     if (!hit) return false;
     city.burn(hit.point, size);
     this.effects.rubble(hit.point, hit.normal, size);
+    // Not every small bomb brings a house down.
+    if (size >= 16 || (size >= 10 && burns && Math.random() < 0.45)) this.bringDown(city, hit.point, size);
     if (burns) {
       if (this.fires.length >= MAX_FIRES) this.fires.shift();
       this.fires.push({ at: hit.point.addScaledVector(hit.normal, 0.8), size: size * 0.28, left: burns, whole: burns });
@@ -107,8 +111,23 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     return true;
   }
 
+  private bringDown(city: Cities, at: THREE.Vector3, size: number): void {
+    const roof = city.roofAtPoint(at.x, at.y), ground = this.ground(at.x, at.y);
+    if (roof === null || ground === null || roof - ground < LOWEST) return;
+    const radius = THREE.MathUtils.clamp(size * 0.7 + 5 + Math.random() * 3, 12, 22);
+    if (city.ruins.collapse(at, radius, roof, ground, this.viewer)) city.burn(at.clone().setZ(roof), radius * 0.95);
+  }
+
   step(dt: number): void {
     this.rays = 0;
+    const ruins = this.city()?.ruins;
+    ruins?.step(dt);
+    for (const f of ruins?.falling ?? []) {
+      // Dust that rolls out into the streets, and more that rises.
+      const at = from.copy(f.at).setZ(f.top - 2), n = dt * (1 - f.down * 0.6);
+      if (Math.random() < n * 26) this.effects.puff(at, new THREE.Vector3(0, 0, 3), { size: f.radius * 0.42, grow: f.radius * 0.4, life: 2.6 + Math.random() * 2.4, color: [0.105, 0.09, 0.072], to: [0.15, 0.135, 0.115], alpha: 0.75, drag: 1.1, rise: 0.6 }, f.radius * 0.7, f.radius * 0.35);
+      if (Math.random() < n * 40) this.effects.puff(at, new THREE.Vector3(0, 0, 5), { size: 0.5 + Math.random() * 0.9, life: 1.6, color: [0.2, 0.16, 0.13], alpha: 0.95, rise: -9 }, f.radius * 0.6, f.radius * 0.5);
+    }
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
       if ((f.left -= dt) <= 0) this.fires.splice(i, 1);

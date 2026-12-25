@@ -10,6 +10,7 @@ import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
 import { BURN_GLSL, Burns } from './burns';
+import { RUIN_GLSL, Ruins } from './ruins';
 import { packTexture } from './citypack';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { lite } from './device';
@@ -179,12 +180,12 @@ const COVER_SIZE = 256; // ~31 m per texel
  * is pushed back further than any city tile.
  */
 export const CITY_MAX_BIAS = 25; // m; keep below the terrain's bias (terrain.ts)
-function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns): void {
+function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns, ruins: Ruins): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
     shader.uniforms.uSelf = { value: self };
-    Object.assign(shader.uniforms, floodUniforms, cloudUniforms);
+    Object.assign(shader.uniforms, floodUniforms, cloudUniforms, ruins.uniforms);
     shader.uniforms.uLamps = nearLamps;
     shader.uniforms.uBurns = burns.uniform;
     shader.uniforms.uBurnRow = burns.rowOf(material);
@@ -220,7 +221,8 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
       .replace('#include <common>', `#include <common>
 varying float vBias;
 varying vec3 vCity;
-${BURN_GLSL}`)
+${BURN_GLSL}
+${RUIN_GLSL}`)
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
 ${CITY_LIGHTS_GLSL}
 ${CLOUD_MAP_GLSL}
@@ -245,7 +247,7 @@ vec3 cityFace;`)
         normal = normalize(mix(normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz), normal, ${FACE_SHADING.toFixed(2)}));`)
       .replace(
         '#include <logdepthbuf_fragment>',
-        `if (vCity.z < ${SEA_CUT.toFixed(1)}) discard;
+        `if (vCity.z < ${SEA_CUT.toFixed(1)} || (uBurnRow >= 0 && ruined(vCity))) discard;
         #if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
         gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( vFragDepth + vBias ) * logDepthBufFC * 0.5;
         #endif`,
@@ -293,6 +295,7 @@ class PlacementPlugin {
     private wireframe: () => boolean,
     private renderer: THREE.WebGLRenderer,
     private burns: Burns,
+    private ruins: Ruins,
   ) {
     this.groupInverse = group.clone().invert();
   }
@@ -310,7 +313,7 @@ class PlacementPlugin {
         o.receiveShadow = true; // the aircraft's
         const map = (m as THREE.MeshBasicMaterial).map;
         if (map) map.anisotropy = 8; // streets and façades seen at low angles
-        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns);
+        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns, this.ruins);
       }
     });
     const maps = new Map<THREE.Texture, Promise<THREE.Texture>>(), waiting: Promise<void>[] = [];
@@ -351,6 +354,8 @@ export class Cities extends THREE.Group {
   }
   preload: Preload | null = null;
   private burns = new Burns();
+  /** Buildings that have come down; to be added to the scene by itself, as the city is drawn from above without it. */
+  readonly ruins: Ruins;
   private maskAt = 0;
   private raycaster = new THREE.Raycaster();
   private down = new THREE.Vector3(0, 0, -1);
@@ -419,6 +424,7 @@ export class Cities extends THREE.Group {
     private uniforms: CityUniforms,
   ) {
     super();
+    this.ruins = new Ruins(renderer, (camera, material, target) => this.drawFromAbove(camera, material, target));
     (this.raycaster as THREE.Raycaster & { firstHitOnly: boolean }).firstHitOnly = true;
     this.maskScene.overrideMaterial = new THREE.ShaderMaterial({
       vertexShader: 'varying float vZ;\nvoid main() { vec4 p = modelMatrix * vec4(position, 1.0); vZ = p.z; gl_Position = projectionMatrix * viewMatrix * p; }',
@@ -492,7 +498,7 @@ export class Cities extends THREE.Group {
     t.group.matrixWorldNeedsUpdate = true;
     // Barcelona's blocks are glTF with CESIUM_RTC centres.
     t.registerPlugin(new GLTFExtensionsPlugin({ rtc: true, metadata: false }));
-    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer, this.burns));
+    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer, this.burns, this.ruins));
     t.registerPlugin(new PreloadPlugin(g, () => this.preload, () => this.errorTarget));
     t.lruCache.maxBytesSize = CACHE_BYTES;
     t.lruCache.minBytesSize = CACHE_BYTES * 0.8;
@@ -531,6 +537,8 @@ export class Cities extends THREE.Group {
     this.coverQuad.dispose();
     this.roofMaterial.dispose();
     this.burns.dispose();
+    this.ruins.dispose();
+    this.ruins.removeFromParent();
     this.maskScene.overrideMaterial?.dispose();
     this.uniforms.uCityCount.value = 0;
     this.uniforms.uCityMask.value = null;
@@ -580,20 +588,25 @@ export class Cities extends THREE.Group {
     this.roofCentre.set(Math.round(cam.x / texel) * texel, Math.round(cam.y / texel) * texel);
     this.roofCam.position.set(this.roofCentre.x, this.roofCentre.y, 10_000);
     this.roofCam.updateMatrixWorld();
-    const { x, y } = this.roofCentre, r = this.renderer, parent = this.parent, target = r.getRenderTarget();
+    const { x, y } = this.roofCentre, r = this.renderer;
+    this.drawFromAbove(this.roofCam, this.roofMaterial, this.roofTarget);
+    r.readRenderTargetPixelsAsync(this.roofTarget, 0, 0, ROOF_SIZE, ROOF_SIZE, this.roofPixels)
+      .then(() => this.keepRoofs(x, y), () => (this.roofDirty = true))
+      .finally(() => (this.roofBusy = false));
+  }
+
+  private drawFromAbove(camera: THREE.Camera, material: THREE.Material, to: THREE.WebGLRenderTarget): void {
+    const r = this.renderer, parent = this.parent, target = r.getRenderTarget();
     const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), usual = this.maskScene.overrideMaterial;
     this.maskScene.add(this);
-    this.maskScene.overrideMaterial = this.roofMaterial;
+    this.maskScene.overrideMaterial = material;
     r.setClearColor(0x000000, 0);
-    r.setRenderTarget(this.roofTarget);
-    r.render(this.maskScene, this.roofCam);
+    r.setRenderTarget(to);
+    r.render(this.maskScene, camera);
     r.setRenderTarget(target);
     r.setClearColor(clear, alpha);
     this.maskScene.overrideMaterial = usual;
     parent?.add(this);
-    r.readRenderTargetPixelsAsync(this.roofTarget, 0, 0, ROOF_SIZE, ROOF_SIZE, this.roofPixels)
-      .then(() => this.keepRoofs(x, y), () => (this.roofDirty = true))
-      .finally(() => (this.roofBusy = false));
   }
 
   /** Tiles out of view aren't drawn: where the new map is empty, what was seen before still counts. */
@@ -619,7 +632,7 @@ export class Cities extends THREE.Group {
     let best: THREE.Intersection | null = null;
     for (const c of this.list) {
       if (!c.tiles || Math.hypot(from.x - c.x, from.y - c.y) > c.radius + far) continue;
-      for (const hit of r.intersectObject(c.tiles.group, true)) if (!best || hit.distance < best.distance) best = hit;
+      for (const hit of r.intersectObject(c.tiles.group, true)) if ((!best || hit.distance < best.distance) && !this.ruins.gone(hit.point)) best = hit;
     }
     r.far = Infinity;
     if (!best?.face) return null;
@@ -633,6 +646,7 @@ export class Cities extends THREE.Group {
   }
   clearBurns(): void {
     this.burns.clear();
+    this.ruins.rebuild();
   }
 
   /** Height of the city under a position near the camera, or null. */
@@ -642,7 +656,7 @@ export class Cities extends THREE.Group {
     const i = Math.floor(((x - m.x) / (2 * ROOF_HALF) + 0.5) * ROOF_SIZE), j = Math.floor(((y - m.y) / (2 * ROOF_HALF) + 0.5) * ROOF_SIZE);
     if (i < 0 || j < 0 || i >= ROOF_SIZE || j >= ROOF_SIZE) return null;
     const v = m.data[j * ROOF_SIZE + i];
-    return v ? (v / 255) * ROOF_MAX : null;
+    return v ? this.ruins.cut(x, y, (v / 255) * ROOF_MAX) : null;
   }
 
   /** Re-renders the coverage mask when tiles appear or go, or when the camera nears its edge. */
@@ -737,14 +751,15 @@ export class Cities extends THREE.Group {
 
   /** How much of what is wanted has arrived, 0..1. */
   get progress(): number {
-    let done = 0, todo = 0, started = this.active.length > 0;
+    let done = 0, todo = 0;
+    // Districts out of sight want nothing: they only have to have begun.
+    const started = this.active.length > 0 && this.active.every((c) => c.tiles?.root);
     for (const c of this.active) {
       const st = (c.tiles as unknown as { stats: { queued: number; downloading: number; parsing: number; loaded: number } }).stats;
       todo += st.queued + st.downloading + st.parsing;
       done += st.loaded;
-      if (!st.loaded) started = false;
     }
-    return started ? done / (done + todo) : 0;
+    return started && done ? done / (done + todo) : 0;
   }
 
   get stats() {

@@ -25,8 +25,10 @@ export interface Mods {
   wingmen: number; // added
   assets: number; // share of the damage taken by what is defended
   proof: number; // share of the weather's effects that is gone, from 0
+  burst: number; // reach of the battery's shells
+  loading: number; // shots per second of the battery
 }
-const NONE: Mods = { damage: 1, rate: 1, heat: 1, ease: 0, incendiary: 0, rack: 0, reload: 1, salvo: 0, seeker: 1, armour: 1, regen: 0, leech: 0, speed: 1, turn: 1, boost: 1, daring: 0, combo: 0, comboMax: 0, wingmen: 0, assets: 1, proof: 0 };
+const NONE: Mods = { damage: 1, rate: 1, heat: 1, ease: 0, incendiary: 0, rack: 0, reload: 1, salvo: 0, seeker: 1, armour: 1, regen: 0, leech: 0, speed: 1, turn: 1, boost: 1, daring: 0, combo: 0, comboMax: 0, wingmen: 0, assets: 1, proof: 0, burst: 1, loading: 1 };
 
 export interface Upgrade {
   id: string;
@@ -37,6 +39,8 @@ export interface Upgrade {
   max: number;
   /** Turns up less often. */
   rare?: boolean;
+  /** Only at an anti-aircraft battery. */
+  post?: boolean;
   /** Once per level. */
   apply(m: Mods): void;
 }
@@ -63,6 +67,9 @@ export const UPGRADES: Upgrade[] = [
   { id: 'life', kind: 'team', name: 'Reserve aircraft', text: 'One extra aircraft.', max: 3, rare: true, apply: () => {} },
   { id: 'combo', kind: 'skill', name: 'Hot streak', text: 'Combos last 4 seconds longer and go one step higher.', max: 3, apply: (m) => ((m.combo += 4), (m.comboMax += 1)) },
   { id: 'daring', kind: 'skill', name: 'Daredevil', text: 'Near misses and low flying refill your boost and cool your guns.', max: 1, rare: true, apply: (m) => (m.daring += 1) },
+  { id: 'fuses', kind: 'missiles', name: 'Better fuses', text: 'Your shells burst 20% wider.', max: 3, post: true, apply: (m) => (m.burst += 0.2) },
+  { id: 'loaders', kind: 'team', name: 'Drilled loaders', text: 'The big guns fire 20% faster.', max: 3, post: true, apply: (m) => (m.loading += 0.2) },
+  { id: 'gun', kind: 'armour', name: 'A gun from the reserve', text: 'One extra gun for the battery.', max: 2, rare: true, post: true, apply: () => {} },
 ];
 
 /** What the player has chosen in this game. */

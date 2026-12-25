@@ -6,7 +6,8 @@ import { buildDetailed, type Section } from './detailed';
 import { airfoil, loft, surface, type Station } from './geometry';
 import { Livery, type View } from './livery';
 import type { ModelFactory, PlaneModel } from './model';
-import { paintTextures } from './paint';
+import { isOwn, ownName, parseOwn } from './own';
+import { paintTextures, type PaintTextures } from './paint';
 import type { PlaneShape, WingShape } from './shapes';
 import { SPECS } from './specs';
 
@@ -166,18 +167,42 @@ interface Kit {
 }
 const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
+const skin = (textures: PaintTextures) => new THREE.MeshStandardMaterial({
+  map: textures.map, normalMap: textures.normals, roughnessMap: textures.surface, metalnessMap: textures.surface,
+  normalScale: new THREE.Vector2(1, -1), roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: reflections,
+});
+
 export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
-  const livery = new Livery(shape), textures = await paintTextures(shape);
-  const paint = new THREE.MeshStandardMaterial({
-    map: textures.map, normalMap: textures.normals, roughnessMap: textures.surface, metalnessMap: textures.surface,
-    normalScale: new THREE.Vector2(1, -1), roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: reflections,
-  });
+  const own = isOwn(shape.paint) ? parseOwn(shape.paint) : null;
+  if (!own?.number) return (await build(shape)).make;
+  const first = await build(shape), plain = await paintTextures({ ...shape, paint: ownName({ ...own, number: 0 }) });
+  return Object.assign(first.make, { mates: first.again(skin(plain), () => plain.dispose()) });
+}
+async function build(shape: PlaneShape): Promise<{ make: ModelFactory; again(paint: THREE.Material, release: () => void): ModelFactory }> {
+  const livery = new Livery(shape), textures = await paintTextures(shape), paint = skin(textures);
   const mats: Record<string, THREE.Material> = { ...MATERIALS, paint };
-  if (!shape.detail) return assemble(shape, simple(shape, livery), mats, () => textures.dispose());
+  /** All of it once more, with another skin on the same parts; it is freed with the first one. */
+  const both = (kit: Kit, all: Record<string, THREE.Material>, release: () => void) => {
+    let more = () => {};
+    return {
+      make: assemble(shape, kit, all, () => {
+        release();
+        more();
+      }),
+      again(other: THREE.Material, free: () => void) {
+        more = () => {
+          other.dispose();
+          free();
+        };
+        return assemble(shape, kit, { ...all, paint: other }, () => {});
+      },
+    };
+  };
+  if (!shape.detail) return both(simple(shape, livery), mats, () => textures.dispose());
   const built = buildDetailed(shape, shape.detail, livery, lite), solid = built.palette.material(reflections);
   const ready = (p: { pivot: THREE.Vector3; build(): Prepared['meshes'] }): Prepared => ({ pivot: p.pivot, meshes: p.build() });
   const { wingL, wingR, tipL, tipR, tail } = built.sections;
-  return assemble(shape, {
+  return both({
     fixed: ready(built.body), loose: { wingL: ready(wingL), wingR: ready(wingR), tipL: ready(tipL), tipR: ready(tipR), tail: ready(tail) },
     surfaces: built.hinged.map((h) => ({ ...ready(h.part), role: h.role, axis: h.part.axis, on: h.on })), props: built.props.map((q) => ({ ...ready(q.part), on: q.on })), eye: built.eye,
   }, { ...mats, solid }, () => {

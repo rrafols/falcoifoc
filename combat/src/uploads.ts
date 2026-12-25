@@ -27,6 +27,8 @@ export function freeAfterUpload<T extends THREE.Texture>(t: T): T {
   t.onUpdate = () => {
     const image = t.image as unknown;
     t.onUpdate = null;
+    // A shader may still refer to it for one picture more: with nothing to upload, three.js doesn't try.
+    t.addEventListener('dispose', () => (t.version = 0));
     if (image instanceof ImageBitmap) image.close();
     else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) t.mipmaps = [];
     else if (image instanceof HTMLCanvasElement) image.width = image.height = 0;

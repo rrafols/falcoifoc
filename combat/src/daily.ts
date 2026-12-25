@@ -19,7 +19,7 @@ export function dice(seed: string): () => number {
   };
 }
 
-const TIERS: PlaneId[][] = [['cr32', 'i15', 'i16'], ['i16', 'bf109', 'zero'], ['bf109', 'zero', 'spitfire', 'bf109g'], ['yak3', 'bf109g', 'fw190', 'p38', 'f4u'], ['p51', 'do335', 'me262', 'ho229']];
+const TIERS: PlaneId[][] = [['cr32', 'i15', 'i16'], ['i16', 'bf109', 'zero'], ['bf109', 'zero', 'hurricane', 'spitfire', 'bf110', 'bf109g'], ['yak3', 'bf109g', 'fw190', 'p38', 'p47', 'f4u'], ['p51', 'do335', 'me262', 'he162', 'ho229']];
 const RAIDS: PlaneId[] = ['ju52', 'ju87', 'sm81', 'sm79', 'he111', 'b17'];
 
 export interface Daily {
@@ -33,7 +33,7 @@ export interface Daily {
 
 export function dailyFor(day: string): Daily {
   const r = dice(day), pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
-  const place = pick(ARENAS.filter((b) => b.arcade!.mode === 'mission'));
+  const place = pick(ARENAS.filter((b) => b.arcade!.mode === 'mission' && !b.arcade!.post));
   const plane = pick(ARCADE_PLANES), weather = pick(WEATHERS);
   const waves = TIERS.map((tier, i): Wave => {
     const a = pick(tier), b = pick(tier.filter((p) => p !== a)), n = 7 + i + Math.floor(r() * 3), last = i === TIERS.length - 1;

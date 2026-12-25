@@ -300,6 +300,69 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     cockpit: { open: false, bubble: true, x: -1.2, z: 0.52, length: 2.0, width: 0.37, height: 0.56 },
   },
 
+  hurricane: {
+    id: 'hurricane', side: 'rep', paint: 'blue', boxiness: 2.2,
+    fuselage: [
+      [-5.6, 0.04, 0.2, 0.45, -0.1], [-4.4, 0.28, 0.27, 0.6, -0.08], [-3.0, 0.45, 0.48, 0.7, -0.08], [-1.5, 0.55, 0.65, 0.77, -0.1],
+      [0, 0.55, 0.6, 0.78, -0.1], [1.37, 0.54, 0.56, 0.73, -0.1], [2.2, 0.45, 0.48, 0.56, -0.07], [2.65, 0.34, 0.31, 0.32, -0.01],
+    ],
+    wings: [{ z: -0.62, x: 1.19, chord: 2.6, semispan: 6.095, thickness: 0.17, ailerons: [0.53, 0.91],
+      stations: [[0, 0, 1, 0], [0.24, 0, 0.92, 0], [0.82, 0.34, 0.55, 0.2], [0.93, 0.43, 0.43, 0.23], [0.98, 0.66, 0.23, 0.24], [1, 0.9, 0.06, 0.25]] }],
+    tailplane: { z: 0.08, x: -4.6, chord: 1.2, semispan: 1.65, thickness: 0.09, stations: ROUND, plain: true },
+    fin: { x: -4.4, z: 0.2, height: 1.13, chord: 1.8, tipChord: 0.7, sweep: 0.9 },
+    engines: [{ at: [2.85, 0, 0], prop: 1.7, blades: 3, radius: 0, length: 0, radial: false, exhaust: 2.35 }],
+    bodies: [{ y: 0, intake: true, sections: [[-1.2, 0.34, 0.06, 0.08, -0.93], [-0.4, 0.47, 0.18, 0.2, -1.07], [0.03, 0.45, 0.16, 0.16, -1.04]] }],
+    struts: [],
+    cockpit: { open: false, x: -0.5, z: 0.4, length: 1.7, width: 0.35, height: 0.38 },
+  },
+  p47: {
+    id: 'p47', side: 'rep', paint: 'blue', boxiness: 2,
+    fuselage: [
+      [-7.2, 0.04, 0.1, 0.1, 0.2], [-6.0, 0.2, 0.4, 0.4, 0.08], [-4.5, 0.44, 0.7, 0.7, 0.04], [-3.0, 0.62, 0.95, 0.96, 0.04], [-1.9, 0.67, 1.1, 1.08, 0.07],
+      [-1.0, 0.685, 0.78, 1.16, 0.08], [0.5, 0.7, 0.75, 1.23, 0.08], [1.7, 0.72, 0.76, 1.2, 0.05], [2.7, 0.68, 0.7, 1.03, 0], [3.05, 0.56, 0.6, 0.76, -0.1],
+    ],
+    // Nearly an ellipse, with a straight front.
+    wings: [{ z: -0.565, x: 1.355, chord: 2.88, semispan: 6.215, thickness: 0.12, ailerons: [0.54, 0.94],
+      stations: [[0, 0, 1, 0], [0.32, 0.03, 0.94, 0.19], [0.56, 0.07, 0.83, 0.33], [0.8, 0.1, 0.64, 0.47], [0.93, 0.2, 0.43, 0.55], [0.985, 0.42, 0.21, 0.575], [1, 0.62, 0.06, 0.58]] }],
+    tailplane: { z: 0.26, x: -5.35, chord: 1.6, semispan: 2.5, thickness: 0.08, plain: true, stations: ROUND },
+    fin: { x: -5.3, z: 0.6, height: 1.5, chord: 1.9, tipChord: 0.7, sweep: 0.9 },
+    engines: [{ at: [3.22, 0, 0], prop: 1.83, blades: 4, radius: 0.71, length: 1.5, radial: true }],
+    struts: [],
+    cockpit: { open: false, x: -0.72, z: 0.73, length: 2.1, width: 0.42, height: 0.55 },
+  },
+  bf110: {
+    id: 'bf110', side: 'nat', paint: 'red', boxiness: 2.6,
+    fuselage: [
+      [-8.0, 0.04, 0.05, 0.05, 0.21], [-7.0, 0.17, 0.28, 0.34, 0], [-5.0, 0.28, 0.51, 0.4, -0.08], [-3.0, 0.4, 0.71, 0.44, -0.16], [-1.4, 0.46, 0.84, 0.46, -0.23],
+      [0.5, 0.47, 0.68, 0.47, -0.25], [2.1, 0.47, 0.72, 0.46, -0.25], [3.1, 0.38, 0.55, 0.43, -0.22], [3.7, 0.23, 0.31, 0.28, -0.2], [3.95, 0.06, 0.1, 0.08, -0.19],
+    ],
+    wings: [{ z: -0.42, x: 1.38, chord: 3.5, semispan: 8.1, thickness: 0.15, ailerons: [0.52, 0.97],
+      stations: [[0, 0, 1, 0], [0.12, 0.12, 0.93, 0.045], [0.62, 0.56, 0.6, 0.29], [0.975, 0.88, 0.36, 0.5], [1, 1.1, 0.2, 0.51]] }],
+    tailplane: { z: 0.24, x: -6.53, chord: 1.43, semispan: 2.2, thickness: 0.09, plain: true, stations: [[0, 0, 1, 0], [0.8, 0.14, 0.91, 0], [1, 0.18, 0.57, 0]] },
+    fin: { x: -6.68, z: 0, height: 1.13, chord: 1.25, tipChord: 0.6, sweep: 0.45, y: 2.225, below: 0.35 },
+    engines: [
+      { at: [2.76, 2.3, -0.37], prop: 1.58, blades: 3, radius: 0.48, length: 3.9, radial: false, exhaust: 2.15 },
+      { at: [2.76, -2.3, -0.37], prop: 1.58, blades: 3, radius: 0.48, length: 3.9, radial: false, exhaust: 2.15 },
+    ],
+    struts: [],
+    cockpit: { open: false, x: 1.18, z: 0.35, length: 3.4, width: 0.39, height: 0.47 },
+  },
+  he162: {
+    id: 'he162', side: 'nat', paint: 'red', boxiness: 2.1,
+    fuselage: [
+      [-4.45, 0.02, 0.03, 0.03, 0.08], [-3.5, 0.2, 0.2, 0.17, 0.04], [-2.1, 0.32, 0.5, 0.29, 0], [-1.0, 0.43, 0.64, 0.32, -0.08], [0.5, 0.53, 0.7, 0.38, -0.16],
+      [2.0, 0.525, 0.6, 0.42, -0.18], [3.2, 0.44, 0.47, 0.4, -0.18], [4.0, 0.3, 0.33, 0.32, -0.17], [4.35, 0.19, 0.22, 0.2, -0.17], [4.53, 0.04, 0.05, 0.05, -0.165],
+    ],
+    // The tips are bent down.
+    wings: [{ z: 0.2, x: 1.05, chord: 2.35, semispan: 3.6, thickness: 0.12, ailerons: [0.59, 0.89],
+      stations: [[0, 0, 1, 0], [0.28, 0, 0.79, 0.08], [0.56, 0, 0.61, 0.185], [0.9, 0, 0.4, 0.277], [0.945, 0.03, 0.34, 0.21], [1, 0.3, 0.06, 0.015]] }],
+    tailplane: { z: 0.07, x: -3.54, chord: 0.82, semispan: 1.66, thickness: 0.1, plain: true, stations: [[0, 0, 1, 0], [1, 0, 1, 0.41]] },
+    fin: { x: -3.53, z: 0.48, height: 0.83, chord: 0.86, tipChord: 0.75, sweep: 0.05, y: 1.66, below: 0.6 },
+    engines: [{ at: [1.7, 0, 0.9], prop: 0, blades: 0, radius: 0.37, length: 3.2, radial: false, jet: true }],
+    struts: [], noseWheel: true,
+    cockpit: { open: false, bubble: true, x: 2.6, z: 0.28, length: 1.5, width: 0.36, height: 0.38 },
+  },
+
   ho229: {
     id: 'ho229', side: 'nat', paint: 'red', boxiness: 2,
     fuselage: [

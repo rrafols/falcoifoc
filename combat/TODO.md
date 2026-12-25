@@ -1,19 +1,15 @@
 # To do
 
-Ideas for the combat game, not started. Size in brackets. Suggested next: wingman orders, replay as a video, installable app; then the
-campaign with choices.
+Ideas for the combat game, not started. Size in brackets. Suggested next: wingman orders, replay as a video, installable app.
 
 ## More to play
 - [ ] **Wingman orders** (small): attack my target, cover me, protect the bombers.
 - [ ] **More gunner missions** (small): a night raid, a long flight home in a damaged bomber. Now only in La Sénia.
 - [ ] **Torpedo and ship attacks** (medium): low over the sea against a convoy off Barcelona or Tarragona, through anti-aircraft fire.
-- [ ] **Campaign with choices** (medium): two missions to pick from, which aircraft and pilots to risk; pilots gain experience and can be lost.
 - [ ] **Take-off and landing** (medium): start from the airfield; land between waves to repair and rearm.
-- [ ] **Defend the city from the ground** (medium): you are the anti-aircraft gunner on the Turó de la Rovira, Barcelona's real battery, with searchlights at night. Good for phones: only aim and fire.
-- [ ] **Your own aircraft** (medium): colours, emblems and number, earned with medals.
 
 ## More places
-- [ ] **New locations** (medium each): Tarragona, Girona and the Costa Brava, the Ebro Delta. The flight simulator already uses ICGC 3D models of more towns: Girona, Lleida and Tarragona (2014–16, coarse); Reus, Figueres and Olot (2019–20, much sharper).
+- [ ] **New locations** (medium each): Tarragona and Girona. The flight simulator already uses ICGC 3D models of more towns: Girona, Lleida and Tarragona (2014–16, coarse); Reus, Figueres and Olot (2019–20, much sharper).
 
 ## Sharing and coming back
 - [ ] **Replay as a video** (small to medium): save the last kill as a short clip.
@@ -21,13 +17,10 @@ campaign with choices.
 - [ ] **Online leaderboard for the daily challenge** (medium): needs a small server, protection against cheating and a privacy note.
 - [ ] **Two-player co-op** (large).
 
-## Looks
-- [ ] **Partial building collapse** (large): roofs and walls that give way under bombs.
-- [ ] **Dawn and moving time** (small): dawn everywhere, and long battles that go from dusk into night.
-
 ## To check
 - [ ] Frame rate and quality level on a real phone (Settings → Graphics quality).
 - [ ] Photo mode with a real gamepad.
+- [ ] How hard the new missions, the battery and the campaign are for a person: only a robot pilot has played them.
 
 ## Optional
 - [ ] **Hundreds of bombers overhead** (medium): a huge formation with vapour trails; the distant ones simplified.

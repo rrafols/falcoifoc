@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), at = args.indexOf('--url'), url = at >= 0 ? args.splice(at, 2)[1] : 'http://localhost:5177', PORT = 9398;
 const out = fileURLToPath(new URL('../public/menu/', import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229', 'sb2'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
+const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229', 'hurricane', 'p47', 'bf110', 'he162', 'sb2'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
 /** Where the camera is: degrees round the centre, distance and height in metres. */
-const PLACES = { barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520], segre: [-120, 2400, 620], senia: [-60, 1900, 620], nit: [-62, 1500, 420] };
+const PLACES = { costabrava: [-20, 2600, 620], delta: [15, 3300, 900], rovira: [0, 0, 0], guixols: [-60, 1900, 560], amposta: [-150, 620, 150], campredo: [-130, 2300, 620], barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520], segre: [-120, 2400, 620], senia: [-60, 1900, 620], nit: [-62, 1500, 420] };
 /** Places that only a historical mission has. */
-const HISTORIC = ['penedes', 'ebro', 'vilajuiga', 'segre', 'senia', 'nit'];
+const HISTORIC = ['guixols', 'amposta', 'rovira', 'campredo', 'penedes', 'ebro', 'vilajuiga', 'segre', 'senia', 'nit'];
 const wanted = (names) => names.filter((n) => !args.length || args.includes(n));
 
 mkdirSync(out, { recursive: true });
@@ -73,6 +73,15 @@ try {
     await run(`document.getElementById('menu').style.visibility = 'hidden'; combat.auto.enabled = false; combat.auto.reset(); Object.assign(combat.orbit, { angle: ${(angle * Math.PI) / 180}, radius: ${radius}, height: ${height} })`);
     await sleep(6000);
     for (let i = 0; i < 80 && (await run('return combat.cities ? combat.cities.progress < 0.99 || combat.cities.stats.loading > 0 : false')); i++) await sleep(500);
+    if (name === 'rovira') {
+      // The battery itself, at daybreak: only there once the battle begins.
+      await run(`combat.input.lock = () => {}; combat.start()`);
+      for (let i = 0; i < 100 && !(await run(`return combat.mode === 'flying' && !!combat.world`)); i++) await sleep(300);
+      await run(`const c = combat, k = c.camera, o = k.updateProjectionMatrix.bind(k), { eye } = c.world.post; document.querySelectorAll('#app canvas')[1].style.visibility = 'hidden';
+        c.settings.radio = false; c.weather.set('sunny', false, 'dawn');
+        k.updateProjectionMatrix = () => { k.position.set(eye.x - 24, eye.y + 13, eye.z + 5.5); k.up.set(0, 0, 1); k.lookAt(eye.x + 24, eye.y - 9, eye.z - 1); k.fov = 50; o(); c.world.post.mine.visible = false; };`);
+      await sleep(5000);
+    }
     await sleep(1500);
     store(name, (await page('Page.captureScreenshot', { format: 'webp', quality: 80, clip: { x: 0, y: 0, width: 1280, height: 720, scale: 0.55 } })).data);
   }

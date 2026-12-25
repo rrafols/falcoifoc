@@ -2,7 +2,7 @@
 // Figures are rounded from published ones, which differ between sources and versions.
 
 export type Side = 'rep' | 'nat';
-export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'sm81' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229' | 'sb2';
+export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'sm81' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229' | 'sb2' | 'hurricane' | 'p47' | 'bf110' | 'he162';
 
 export interface Gun {
   /** Muzzle in the body frame (m): x forward, y left, z up. The same place as the barrel in details/. */
@@ -202,6 +202,32 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     id: 'ho229', name: 'Horten Ho 229', nick: 'Horten', side: 'nat', about: '',
     span: 16.8, length: 7.5, mass: 7500, area: 52.8, power: 3_100_000, vmax: 188, vne: 255, clMax: 1.35, gMax: 7.5, rollRate: 2.8, hp: 56,
     guns: [[2.16, 1.35, -0.03], [2.16, -1.35, -0.03]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
+    ammo: 300, turrets: [],
+  },
+  hurricane: {
+    id: 'hurricane', name: 'Hawker Hurricane', nick: 'Hurricane', side: 'rep', about: '',
+    span: 12.19, length: 9.58, mass: 3000, area: 23.9, power: 830_000, vmax: 126, vne: 185, clMax: 1.45, gMax: 7.5, rollRate: 2.9, hp: 46,
+    guns: [1.88, 2.05, 2.24, 2.41, -1.88, -2.05, -2.24, -2.41].map((y) => ({ at: [1.13, y, -0.565] as [number, number, number], rate: 12, damage: 0.8, speed: 750 })),
+    ammo: 500, turrets: [],
+  },
+  p47: {
+    id: 'p47', name: 'Republic P-47 Thunderbolt', nick: 'Thunderbolt', side: 'rep', about: '',
+    span: 12.43, length: 10.99, mass: 6100, area: 27.9, power: 1_490_000, vmax: 156, vne: 245, clMax: 1.3, gMax: 7.5, rollRate: 3.2, hp: 78,
+    guns: [[1.63, 2.74, -0.33], [1.57, 2.895, -0.315], [1.5, 3.04, -0.3], [1.38, 3.19, -0.285]].flatMap(([x, y, z]) => [y, -y].map((side) => ({ at: [x, side, z] as [number, number, number], ...m2 }))),
+    ammo: 420, turrets: [],
+  },
+  // All its guns in the nose, and a gunner behind the pilot who fires by himself.
+  bf110: {
+    id: 'bf110', name: 'Messerschmitt Bf 110', nick: 'Bf 110', side: 'nat', about: '',
+    span: 16.2, length: 12.1, mass: 6700, area: 38.4, power: 1_620_000, vmax: 133, vne: 195, clMax: 1.35, gMax: 6, rollRate: 1.9, hp: 82,
+    guns: [...[0.11, -0.11].map((y) => ({ at: [3.56, y, -0.55] as [number, number, number], rate: 10, damage: 4, speed: 650 })), ...[[3.76, 0.1, 0.09], [3.76, -0.1, 0.09], [3.72, 0.225, 0], [3.72, -0.225, 0]].map((at) => ({ at: at as [number, number, number], rate: 10, damage: 1, speed: 850 }))],
+    ammo: 500, turrets: [{ at: [-0.75, 0, 0.72], dir: [-0.93, 0, 0.36], cone: 55 }],
+  },
+  // Its only engine is on its back.
+  he162: {
+    id: 'he162', name: 'Heinkel He 162', nick: 'He 162', side: 'nat', about: '',
+    span: 7.2, length: 9.05, mass: 2800, area: 11.2, power: 1_450_000, vmax: 190, vne: 250, clMax: 1.25, gMax: 7.5, rollRate: 4.2, hp: 32,
+    guns: [[3.52, 0.37, -0.42], [3.52, -0.37, -0.42]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 4, speed: 780 })),
     ammo: 300, turrets: [],
   },
   sm79: {

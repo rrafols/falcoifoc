@@ -14,10 +14,12 @@ export interface Asset {
   /** Seconds since it was lost. */
   gone: number;
   afloat: boolean;
+  /** Share of the damage it takes, if not all. */
+  tough?: number;
 }
 
 const mat = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
-const hullPaint = mat(0x2b3a47), red = mat(0x7e2a22), deck = mat(0x8b6f4a), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), concrete = mat(0x8f8c84, 0.95);
+const hullPaint = mat(0x2b3a47), red = mat(0x7e2a22), deck = mat(0x8b6f4a), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), stone = mat(0xb5a888, 0.95), concrete = mat(0x8f8c84, 0.95);
 const box = (l: number, w: number, h: number, x: number, y: number, z: number) => new THREE.BoxGeometry(l, w, h).translate(x, y, z + h / 2);
 const tube = (r: number, h: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, h, 20).rotateX(Math.PI / 2).translate(x, y, z + h / 2);
 const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
@@ -120,14 +122,41 @@ function station(): THREE.Group {
   return g;
 }
 
+/** The bridge of Amposta: two stone arches, and between them the deck, hung from cables. The deck, in pieces that can fall, comes first; the arches always stand. */
+function suspension(): THREE.Group {
+  const g = new THREE.Group(), L = 134, N = 24, DECK = 7.5, TOP = 23, bay = L / N;
+  const cable = (x: number) => DECK + 2.2 + (TOP - DECK - 2.2) * ((2 * x) / L) ** 2;
+  const rod = (x0: number, z0: number, x1: number, z1: number, y: number, r: number) => {
+    const long = Math.hypot(x1 - x0, z1 - z0);
+    return new THREE.CylinderGeometry(r, r, long, 6).rotateZ(-Math.PI / 2).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, y, (z0 + z1) / 2);
+  };
+  for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) * bay - L / 2, o = new THREE.Group();
+    add(o, wood, box(bay - 0.08, 6.4, 0.3, x, 0, DECK));
+    add(o, steel, ...[3.4, -3.4].flatMap((y) => [box(bay, 0.35, 1.5, x, y, DECK - 0.6), box(bay, 0.1, 0.1, x, y, DECK + 1.5), rod(x - bay / 2, cable(x - bay / 2), x + bay / 2, cable(x + bay / 2), y, 0.17), rod(x, DECK, x, cable(x), y, 0.06)]));
+    g.add(o);
+  }
+  const towers = new THREE.Group();
+  for (const s of [1, -1]) {
+    const x = s * (L / 2 + 2.5);
+    // A gate in the middle, on deep footings.
+    add(towers, stone, box(5, 3.6, 38, x, 5.6, -14), box(5, 3.6, 38, x, -5.6, -14), box(5, 14.8, 6, x, 0, 17), box(6, 16, 1, x, 0, 23), box(5.6, 15.4, 0.8, x, 0, 16.2), box(26, 9, 14, x + s * 15.5, 0, -6.2));
+    add(towers, steel, ...[3.4, -3.4].map((y) => rod(s * L / 2, TOP, s * (L / 2 + 30), DECK, y, 0.17)));
+  }
+  g.add(towers);
+  return g;
+}
+
 const NAMES = {
   ships: ['Mercè', 'Montserrat', 'Eulàlia'],
   camp: ['West camp', 'Fuel depot', 'East camp'],
   airfield: ['Hangars', 'Control tower', 'Fuel depot'],
   station: ['South radar', 'West radar', 'North radar'],
   bridges: ['North bridge', 'Middle bridge', 'South bridge'],
+  suspension: ['The bridge'],
+  yards: ['Sagrera yard', 'Clot station', 'Glòries station'],
 };
-const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10], bridges: [100, 3] };
+const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10], bridges: [100, 3], suspension: [67, 4], yards: [70, 70] };
 
 /** What there is to defend: three things around `at`, or where `sites` says. */
 export function makeAssets({ assets: kind, at, sites }: ArcadeRules): Asset[] {
@@ -135,10 +164,10 @@ export function makeAssets({ assets: kind, at, sites }: ArcadeRules): Asset[] {
   const afloat = kind === 'ships';
   return NAMES[kind].map((name, i) => {
     const k = i - 1, site = sites?.[i], heading = site?.[2] ?? (afloat ? 0.75 + k * 0.12 : k * 0.5);
-    const object = afloat ? ship() : kind === 'camp' ? camp() : kind === 'station' ? station() : kind === 'bridges' ? bridge(200) : airfield(i);
+    const object = afloat ? ship() : kind === 'camp' ? camp() : kind === 'station' ? station() : kind === 'bridges' ? bridge(200) : kind === 'suspension' ? suspension() : kind === 'yards' ? new THREE.Group() : airfield(i);
     const pos = site ? new THREE.Vector3(site[0], site[1], 0) : new THREE.Vector3(at[0] + k * 330, at[1] + k * (afloat ? 300 : 60) + (k ? 0 : -70), 0);
     object.rotation.z = heading;
     object.traverse((o) => (o.castShadow = false));
-    return { name, pos, heading, half: HALF[kind], hp: 100, object, gone: 0, afloat };
+    return { name, pos, heading, half: HALF[kind], hp: 100, object, gone: 0, afloat, ...(kind === 'suspension' && { tough: 0.42 }), ...(kind === 'yards' && { tough: 0.42 }) };
   });
 }

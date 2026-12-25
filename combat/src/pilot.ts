@@ -235,7 +235,7 @@ export class Pilot {
       return;
     }
     const size = t.spec.span;
-    if (d < 45 + size * 2.2 && p.vel.clone().sub(t.vel).dot(rel.copy(t.pos).sub(p.pos)) > 0) {
+    if (d < (t.fixed ? 230 : 45 + size * 2.2) && p.vel.clone().sub(t.vel).dot(rel.copy(t.pos).sub(p.pos)) > 0) {
       this.extendUntil = world.time + 1.5 + Math.random() * 1.5;
       return;
     }
@@ -431,6 +431,9 @@ export class Pilot {
   private avoidGround(): void {
     const p = this.plane;
     if (p.arcade) {
+      // Diving at a battery: down to where a pull-up is still easy.
+      const t = this.target;
+      if (t?.fixed && t.pos.distanceTo(p.pos) < 900 && t.pos.distanceTo(p.pos) > 230 && p.pos.z > t.pos.z + 45) return;
       if (Math.asin(THREE.MathUtils.clamp(p.fwd.z, -1, 1)) > this.climb) return;
       const h = Math.atan2(p.fwd.y, p.fwd.x) + this.around, up = Math.min(!p.physical ? 1.1 : this.around || p.speed < p.spec.vmax * 0.5 ? 0.35 : 0.9, this.climb + 0.2);
       steer(p, rel.set(Math.cos(h) * Math.cos(up), Math.sin(h) * Math.cos(up), Math.sin(up)), 1, 3.5);

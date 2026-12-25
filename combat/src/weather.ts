@@ -8,7 +8,8 @@ export const WEATHERS: WeatherId[] = ['sunny', 'cloudy', 'rain', 'storm', 'snow'
 
 /** Time of day. */
 export type TimeId = 'day' | 'dawn' | 'dusk' | 'night';
-export const TIMES: TimeId[] = ['day', 'dusk', 'night'];
+/** In the order they come; `clock` counts them, from 0 at dawn to 4, dawn again. */
+export const TIMES: TimeId[] = ['dawn', 'day', 'dusk', 'night'];
 
 /** What the battle feels. All of it changes gradually when the weather does. */
 export interface WeatherRules {
@@ -103,12 +104,42 @@ function atHour(l: Look, time: TimeId): Mixed {
   return m;
 }
 
+/** The look of a weather at any moment: between two of the hours, with the sun and the moon where they are then. */
+const low = new THREE.Vector3();
+function atClock(l: Look, clock: number, sun: THREE.Vector3): Mixed {
+  const c = ((clock % 4) + 4) % 4, i = Math.floor(c), u = c - i, a = TIMES[i], b = TIMES[(i + 1) % 4], place = (t: TimeId) => (t === 'day' ? DAY_SUN : HOURS[t].from);
+  const m = atHour(l, a);
+  sun.copy(place(a));
+  if (u < 1e-6) return m;
+  const n = atHour(l, b), dark = a === 'night' || b === 'night';
+  for (const key of Object.keys(m) as (keyof Mixed)[]) {
+    const from = m[key], to = n[key];
+    if (typeof to === 'number') (m[key] as number) = (from as number) + (to - (from as number)) * u;
+    else (m[key] as THREE.Color).lerp(to, u);
+  }
+  if (!dark) {
+    sun.lerp(place(b), u).normalize();
+    return m;
+  }
+  // The sun sets before the moon comes out, and the other way round: in between there is only the sky's own light.
+  const early = u < 0.5, k = Math.abs(2 * u - 1), one = atHour(l, early ? a : b), who = early ? a : b;
+  m.glow.copy(one.glow);
+  m.beam.copy(one.beam);
+  m.sun = one.sun * k;
+  m.light = one.light * k;
+  sun.copy(place(who));
+  if (who !== 'night') sun.lerp(low.copy(sun).setZ(-0.03).normalize(), 1 - k).normalize();
+  return m;
+}
+
 const CHANGE = 9; // s to go from one weather to another
 const NEAR = 6; // s of thunder at most
 
 export class Weather extends THREE.Group {
   kind: WeatherId = 'sunny';
-  time: TimeId = 'day';
+  /** Time of day, from 0 at dawn to 4, and the seconds it takes from one hour to the next; Infinity = it stands still. */
+  clock = 1;
+  pace = Infinity;
   /** In the menu: thinner air, fewer clouds and a quieter fall, to see the place as well as its weather. The battle has it all. */
   preview = false;
   /** As it is right now; also read by the battle, which keeps this object. */
@@ -119,6 +150,8 @@ export class Weather extends THREE.Group {
   private k = 1;
   private flash = 0;
   private nextBolt = 3;
+  private turning = 0;
+  private reflected = 0;
   private drops = new Precipitation();
   private bolt = new Bolt();
   /** The picture has settled: time to renew the reflections. */
@@ -132,13 +165,17 @@ export class Weather extends THREE.Group {
   }
   private full: { sun: number; sky: number };
 
-  set(id: WeatherId, gradually = false, time = this.time): void {
-    if (id === this.kind && time === this.time && this.k >= 1) return;
+  /** The hour it is, or is about to be. */
+  get time(): TimeId {
+    return TIMES[Math.round(this.clock) % 4];
+  }
+  set(id: WeatherId, gradually = false, time?: TimeId): void {
+    const clock = time ? TIMES.indexOf(time) : this.clock;
+    if (id === this.kind && clock === this.clock && this.k >= 1) return;
     this.kind = id;
-    this.time = time;
-    SUN_DIR.copy(time === 'day' ? DAY_SUN : HOURS[time].from);
+    this.clock = clock;
     this.from = { ...this.now, horizon: this.now.horizon.clone(), zenith: this.now.zenith.clone(), cloud: this.now.cloud.clone(), glow: this.now.glow.clone(), beam: this.now.beam.clone() };
-    this.to = atHour(LOOKS[id], time);
+    this.to = atClock(LOOKS[id], clock, SUN_DIR);
     this.k = gradually ? 0 : 1;
     this.blend();
     this.paint(0);
@@ -173,6 +210,18 @@ export class Weather extends THREE.Group {
       this.k = Math.min(1, this.k + dt / CHANGE);
       this.blend();
       if (this.k === 1) this.onSettled?.();
+    }
+    if (this.pace < Infinity && dt > 0) {
+      this.clock = (this.clock + dt / this.pace) % 4;
+      if ((this.turning += dt) > 0.1) {
+        this.turning = 0;
+        this.to = atClock(LOOKS[this.kind], this.clock, SUN_DIR);
+        if (this.k >= 1) this.blend();
+      }
+      if ((this.reflected += dt) > 15) {
+        this.reflected = 0;
+        this.onSettled?.();
+      }
     }
     const { now } = this;
     if (now.lightning > 0.5 && (this.nextBolt -= dt) <= 0) {

@@ -115,7 +115,7 @@ export class Hud {
     if (me?.alive) {
       this.sights(me, s, world instanceof ArcadeWorld && world.gunner ? world : null);
       this.moved(14, this.h - 174, this.side.left + 8, 8, () => {
-        this.instruments(me, s);
+        this.instruments(me, s, world instanceof ArcadeWorld ? world : null);
         if (world instanceof ArcadeWorld) this.condition(world, me, s);
       });
       if (world instanceof ArcadeWorld) this.troubles(world, me);
@@ -138,9 +138,10 @@ export class Hud {
     this.g.restore();
   }
 
-  private text(text: string, x: number, y: number, size = 13, color = '#fff', align: CanvasTextAlign = 'left', bold = false): void {
-    const g = this.g;
-    g.font = `${bold ? '600 ' : ''}${size}px ui-sans-serif, system-ui, sans-serif`;
+  private text(text: string, x: number, y: number, size = 13, color = '#fff', align: CanvasTextAlign = 'left', bold = false, room = Infinity): void {
+    const g = this.g, font = (px: number) => (g.font = `${bold ? '600 ' : ''}${px}px ui-sans-serif, system-ui, sans-serif`);
+    font(size);
+    if (room < Infinity) font(size * Math.min(1, room / g.measureText(text).width));
     g.textAlign = align;
     g.lineWidth = 3;
     g.strokeStyle = 'rgba(0,0,0,0.55)';
@@ -239,7 +240,7 @@ export class Hud {
         g.stroke();
       }
       // Where to aim.
-      if (s.helper && named && foe && me?.alive && d < 650 && (locked || !s.locked)) {
+      if (s.helper && named && foe && me?.alive && (world instanceof ArcadeWorld && world.post ? locked || p === world.lock : d < 650 && (locked || !s.locked))) {
         const l = this.project(world instanceof ArcadeWorld && world.gunner ? world.turretLead(p, new THREE.Vector3()) : leadPoint(me, { pos: world instanceof ArcadeWorld ? world.aimPoint(p) : p.pos, vel: p.vel }, me.spec.guns[0].speed, new THREE.Vector3()), s.camera);
         if (!l.behind) {
           g.strokeStyle = GOLD;
@@ -372,7 +373,7 @@ export class Hud {
   private sights(me: Plane, s: HudState, turret: ArcadeWorld | null): void {
     const g = this.g;
     const gun = turret ? { x: this.w / 2, y: this.h / 2, behind: false } : this.project(me.pos.clone().addScaledVector(me.fwd, 350), s.camera);
-    if (turret && !turret.turretFree) this.text(t('Your own aircraft is in the way'), this.w / 2, this.h / 2 + 40, 13, FOE, 'center', true);
+    if (turret && !turret.turretFree) this.text(turret.post ? t('The guns can’t point any lower') : t('Your own aircraft is in the way'), this.w / 2, this.h / 2 + 40, 13, FOE, 'center', true);
     if (!gun.behind) {
       g.strokeStyle = 'rgba(255,255,255,0.9)';
       g.lineWidth = 1.6;
@@ -406,8 +407,31 @@ export class Hud {
     }
   }
 
-  private instruments(me: Plane, s: HudState): void {
+  /** The state of the battery instead of an aircraft's. */
+  private battery(w: ArcadeWorld, me: Plane, x: number, y: number): void {
+    const g = this.g;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(x - 10, y + 12, 206, 114, 8);
+    g.fill();
+    this.text(t('Anti-aircraft battery'), x, y + 32, 13, GOLD, 'left', true);
+    const bar = (label: string, k: number, yy: number, color: string, value: string) => {
+      this.text(label, x, yy + 7, 11, '#c9d4df');
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillRect(x + 82, yy, 64, 7);
+      g.fillStyle = color;
+      g.fillRect(x + 82, yy, 64 * THREE.MathUtils.clamp(k, 0, 1), 7);
+      this.text(value, x + 186, yy + 7, 11, '#fff', 'right');
+    };
+    const left = 1 - me.damage, a = me.arcade!, ready = w.shellReady;
+    bar(t('This gun'), left, y + 46, left > 0.6 ? GOOD : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
+    bar(t('Big guns'), ready, y + 66, ready >= 1 ? GOOD : GOLD, `× ${w.lives}`);
+    bar(t('Gun heat'), a.heat, y + 86, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
+  }
+
+  private instruments(me: Plane, s: HudState, w: ArcadeWorld | null): void {
     const g = this.g, x = 24, y = this.h - 150;
+    if (w?.post) return this.battery(w, me, x, y);
     g.fillStyle = INK;
     g.beginPath();
     g.roundRect(x - 10, y - 24, 206, 150, 8);
@@ -472,7 +496,7 @@ export class Hud {
     g.fill();
     this.text(number(w.score), mid, 40, 28, GOLD, 'center', true);
     if (w.quick) this.text(t(w.freeForAll ? 'place {place}   ·   rivals {red}   ·   kills {kills}   ·   aircraft {lives}' : 'blue {blue}   ·   red {red}   ·   kills {kills}   ·   aircraft {lives}', { place: w.place, blue: w.allies, red: w.enemies, kills: w.playerKills, lives: w.lives }), mid, 61, 12, '#dfe7ee', 'center');
-    else this.text(t('Wave {n}   ·   enemies {red}   ·   aircraft {lives}', { n: `${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}`, red: w.enemies, lives: w.stock === null ? w.lives : `${w.lives} (${t('{n} in the squadron', { n: w.stock })})` }), mid, 61, 12, '#dfe7ee', 'center');
+    else this.text(t(w.post ? 'Wave {n}   ·   enemies {red}   ·   guns {lives}' : 'Wave {n}   ·   enemies {red}   ·   aircraft {lives}', { n: `${w.wave}${w.waves < Infinity ? ` / ${w.waves}` : ''}`, red: w.enemies, lives: w.stock === null ? w.lives : `${w.lives} (${t('{n} in the squadron', { n: w.stock })})` }), mid, 61, 12, '#dfe7ee', 'center', false, 284);
     if (w.combo > 1) {
       this.text(`×${w.combo}`, mid + 166, 44, 28, GOLD, 'left', true);
       g.fillStyle = 'rgba(255,255,255,0.25)';
@@ -555,7 +579,7 @@ export class Hud {
   /** State of each part, missiles and warnings. */
   private condition(w: ArcadeWorld, me: Plane, s: HudState): void {
     const d = w.damages.get(me);
-    if (!d) return;
+    if (!d || w.post) return;
     const g = this.g, x = 262, y = this.h - 96;
     // From green through yellow to red, changing from the first hit.
     const color = (k: number) => (k <= 0 ? '#3a3f45' : safe ? (k > 0.8 ? '#e8f4ff' : k > 0.55 ? '#9fd4ff' : k > 0.3 ? '#ffc27a' : FOE) : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);

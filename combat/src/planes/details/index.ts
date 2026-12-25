@@ -27,5 +27,9 @@ import { detail as f4u } from './f4u';
 import { detail as ho229 } from './ho229';
 import { detail as sb2 } from './sb2';
 import { detail as titan } from './titan';
+import { detail as hurricane } from './hurricane';
+import { detail as p47 } from './p47';
+import { detail as bf110 } from './bf110';
+import { detail as he162 } from './he162';
 
-export const DETAILS: Partial<Record<PlaneId, Detail | null>> = { i15, i16, cr32, bf109, ju52, he111, spitfire, fw190, me262, b17, ju87, mosquito, me163, p51, p38, bf109g, yak3, zero, do335, sm79, sm81, me323, f4u, ho229, sb2, titan };
+export const DETAILS: Partial<Record<PlaneId, Detail | null>> = { i15, i16, cr32, bf109, ju52, he111, spitfire, fw190, me262, b17, ju87, mosquito, me163, p51, p38, bf109g, yak3, zero, do335, sm79, sm81, me323, f4u, ho229, sb2, titan, hurricane, p47, bf110, he162 };

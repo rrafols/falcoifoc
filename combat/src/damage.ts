@@ -29,7 +29,7 @@ export class Damage {
   /** Where the last bullets went in, for the HUD: metres forward and to the left. */
   readonly marks: { x: number; y: number }[] = [];
   readonly enginesAt: THREE.Vector3[];
-  /** Engines that push are in the rear half: they only take the hits near them. */
+  /** Engines that push, and a jet on the back, are in the rear half: they only take the hits near them. */
   private readonly rear: boolean[];
   /** Rocket aircraft: no fuel left, gliding. */
   dry = false;
@@ -38,8 +38,8 @@ export class Damage {
   constructor(private plane: Plane) {
     const at = SHAPES[plane.spec.id].engines;
     this.engines = at.map(() => 1);
-    this.enginesAt = at.map((e) => new THREE.Vector3(e.at[0] + (e.pusher ? 4.6 : -0.8), e.at[1], e.at[2]));
-    this.rear = at.map((e) => !!e.pusher);
+    this.enginesAt = at.map((e) => new THREE.Vector3(e.at[0] + (e.pusher ? 4.6 : e.jet && at.length === 1 ? -1.6 : -0.8), e.at[1], e.at[2]));
+    this.rear = at.map((e) => !!e.pusher || (!!e.jet && at.length === 1));
   }
 
   /**

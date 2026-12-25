@@ -70,6 +70,14 @@ export class Showcase extends THREE.Group {
     this.model?.animate({ dt, throttle: 0.7, pitch: 0.12 * sway, roll: 0.2 * Math.cos(this.time * 0.7), yaw: 0.1 * sway });
   }
 
+  /** Where the title screen has put it, with its nose towards `heading` (radians from east). */
+  fly(heading: number, dt: number): void {
+    this.time += dt;
+    const sway = this.still ? 0 : Math.sin(this.time * 0.7);
+    this.quaternion.setFromAxisAngle(Z, heading).multiply(new THREE.Quaternion().setFromAxisAngle(X, -0.1 + sway * 0.06));
+    this.model?.animate({ dt, throttle: 0.7, pitch: 0.12 * sway, roll: 0.2 * Math.cos(this.time * 0.7), yaw: 0.1 * sway });
+  }
+
   /** Looks at the aircraft, in the middle of the free part of a window of w × h. */
   frame(camera: THREE.PerspectiveCamera, free: Free, w: number, h: number): void {
     const s = SPECS[this.shown ?? 'spitfire'], size = Math.hypot(s.span, s.length) * 0.5;

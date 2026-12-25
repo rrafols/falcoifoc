@@ -71,6 +71,8 @@ export class Plane {
   /** flying → falling (out of control, burning) → gone (crashed or left the battle). */
   state: 'flying' | 'falling' | 'gone' = 'flying';
   crashed = false;
+  /** Doesn't move: the player at an anti-aircraft battery. */
+  fixed = false;
   /** Computer pilots who have it as their target. */
   chasers = 0;
   /** Has bullet holes, which are drawn one by one. */
@@ -160,7 +162,7 @@ export class Plane {
   }
 
   step(dt: number): void {
-    if (this.state === 'gone') return;
+    if (this.state === 'gone' || this.fixed) return;
     const c = this.controls, s = this.spec;
     const rho = Math.exp(-this.pos.z / 9500);
     const falling = this.state === 'falling';

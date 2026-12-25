@@ -1,4 +1,6 @@
-# Air combat over Catalonia
+# Falcó & Foc
+
+Air combat over Catalonia.
 
 A browser arcade game: a fictional blue squadron against a red one, over real terrain and the 3D city of
 Barcelona. It shares the
@@ -20,16 +22,18 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 | Pedraforca | `pedraforca` | Six waves. Keep the bombers off a camp at the foot of the mountain |
 | Montserrat | `montserrat` | Six waves. Keep the bombers off an airfield on the plain below the mountain; dive bombers come early |
 | Vall de Núria | `nuria` | Six waves. Keep the bombers off three radars at the bottom of a deep valley; faster fighters from the start |
-| Historical | `hist-…`: `barcelona`, `segre`, `senia`, `ebro`, `penedes`, `nit`, `vilajuiga` | Seven missions of 1938–39 with guns only (`HISTORIC` in `src/arcade.ts`). In `segre` you bomb a column of lorries; in `senia` you escort SB-2 bombers to an airfield, or fly as gunner in one; `nit` is a night raid on Barcelona. What is invented is said in each `simplified`. |
-| Campaign | `camp-…` | The same missions in order of date. The squadron starts with 24 aircraft and what is lost stays lost; 4 arrive after each mission won. Saved in the browser (`src/campaign.ts`). |
-| Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
-| Endless, in the four places | `barcelona-endless`, `pedraforca-endless`, `montserrat-endless`, `nuria-endless` | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
+| Costa Brava | `costabrava` | Six waves. Three ships in the bay of l’Estartit, between the Montgrí cliffs and the Medes islands |
+| Ebro Delta | `delta` | Six waves. Three ships off the lagoons and the long sandbars |
+| Historical | `hist-…`: `guixols`, `amposta`, `barcelona`, `rovira`, `segre`, `senia`, `campredo`, `ebro`, `penedes`, `nit`, `vilajuiga` | Eleven missions of 1938–39 with guns only (`HISTORIC` in `src/arcade.ts`). In `segre` you bomb a column of lorries; in `senia` you escort SB-2 bombers to an airfield, or fly as gunner in one; in `rovira` you serve the anti-aircraft battery; in `campredo` the battle starts at night and ends by day. What is invented is said in each `simplified`. |
+| Campaign | `camp-…` | The same eleven missions in six stages, with two to choose from in all but the last (`STAGES` in `src/arcade.ts`); each brings something else if you win. The squadron has I-15s, I-16s and eight pilots with names: you choose who flies, they gain experience, get wounded (and miss a mission) or are lost. Saved in the browser (`src/campaign.ts`); campaigns from before are carried over. |
+| Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria`, `quick-costabrava`, `quick-delta` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
+| Endless | the six places with `-endless`, and `rovira-endless` at the battery | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
 | Daily challenge | `daily` | Five waves, the last with a super boss. Place, weather, aircraft, enemies and upgrades come from the date (UTC), so they are the same for everyone without a server. The best score of the day is kept |
 
 The menu has two steps: the battle (mode, place, weather, enemy pilots and, in quick fights, teams and bosses) and
-the aircraft, which flies over the chosen place; drag to turn it. There are sixteen: I-15, CR.32, I-16, Bf 109 B and G, Spitfire, Fw 190, Zero, Yak-3, Mustang,
-Lightning, Mosquito, Corsair, Do 335, Me 262 and the Horten flying wing. Bombers (Ju 52, SM.79, SM.81, He 111, B-17, Ju 87) and the Me 163 are only enemies.
+the aircraft, which flies over the chosen place; drag to turn it. There are twenty: I-15, CR.32, I-16, Bf 109 B and G, Hurricane, Spitfire, Fw 190, Zero, Yak-3, Mustang,
+Lightning, Thunderbolt, Mosquito, Corsair, Bf 110 (its rear gunner fires by himself), Do 335, Me 262, He 162 and the Horten flying wing. Bombers (Ju 52, SM.79, SM.81, He 111, B-17, Ju 87) and the Me 163 are only enemies.
 
 You have three aircraft. A battle is lost when they are gone or everything you protect is destroyed. Each
 battle has an edge and a ceiling: a red grid appears in the air and the aircraft turns back by itself.
@@ -109,7 +113,17 @@ ground and show in the water. The slowest phones go without.
 **The sea** has swell and white crests that grow with the wind, wakes behind the boats, and columns of water where bombs, bullets or aircraft
 fall in. Below 15 m aircraft raise spray.
 
-**Time of day**, also in the menu: day, dusk or night (some missions have their own; the daily challenge is always by day).
+**The anti-aircraft battery** (`src/post.ts`): in `rovira` you have no aircraft. You aim a machine gun, and the four 105 mm guns fire
+where you look, their shells bursting near whoever is close to the line of sight. Upgrades of its own between waves.
+
+**Your own aircraft** (`src/planes/own.ts`): in the paint chooser, the pencil. Colours above, below and on the bands, a pattern, an
+emblem and a number; emblems and patterns open with medals. The rest of the squadron wears it too, without the number.
+
+**Buildings come down** (`src/ruins.ts`) in 3D Barcelona under large bombs and falling aircraft: the floors sink in dust and leave
+a gap with the rooms showing. Up to twelve at a time; you can fly through what is left.
+
+**Time of day**, also in the menu: dawn, day, dusk or night (some missions have their own; the daily challenge is always by day).
+With *Time goes by during the battle*, each lasts five minutes and leads to the next.
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
 Cars drive along the main roads, and off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
 Barcelona has windows, and lamps along its real streets; so do the villages around Núria, Pedraforca and Montserrat, with a light at
@@ -172,7 +186,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |
 | `src/damage.ts` | Damage by parts, bullet holes, parts breaking off |
 | `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |
-| `src/campaign.ts` | The campaign: missions done and aircraft left |
+| `src/campaign.ts` | The campaign: stages, aircraft, pilots and what has been done |
+| `src/post.ts`, `src/ruins.ts`, `src/marks.ts` | The battery on the ground; buildings that fall; burns and craters |
 | `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships, camp, airfield and radars to protect |
 | `src/fleet.ts` | Which aircraft models are in memory: those of this wave and the next |
 | `src/planes/paint.ts`, `paint.worker.ts` | Textures of the coded aircraft, painted in a worker; blue and red share all but the colour |

@@ -51,7 +51,7 @@ export interface ArcadeRules {
   radius: number;
   ceiling: number;
   /** What the bombers go for, and where (m east and north of the centre). */
-  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'bridges' | 'none';
+  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'bridges' | 'suspension' | 'yards' | 'none';
   /** Where each of the three is: m east and north of the centre, and heading (radians). Otherwise around `at`. */
   sites?: [east: number, north: number, heading: number][];
   at: [number, number];
@@ -74,6 +74,8 @@ export interface ArcadeRules {
   parked?: [east: number, north: number, along: number];
   /** Always at this time of the day; otherwise as chosen in the menu. */
   time?: TimeId;
+  /** Time goes by during the battle, and it takes this long from one hour (dawn, day, dusk, night) to the next, s. */
+  passes?: number;
   /** Searchlights at night, m from the centre; otherwise around `at`. */
   lights?: [east: number, north: number][];
   /** Attack: the three targets are the enemy's, and this many blue bombers come with each wave to bomb them. */
@@ -85,6 +87,12 @@ export interface ArcadeRules {
   leak?: number;
   /** Show the 3D model of the city. */
   city?: boolean;
+  /** By the sea: the enemy's forces are gunboats, not lorries. */
+  coast?: boolean;
+  /** Low rivers, but no sea, this far round the centre (m). */
+  inland?: number;
+  /** The player serves an anti-aircraft battery here, m from the centre (post.ts). */
+  post?: [east: number, north: number];
 }
 
 export interface Battle {

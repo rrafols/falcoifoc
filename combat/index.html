@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Air combat over Catalonia</title>
+    <title>Falcó &amp; Foc · Air combat over Catalonia</title>
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #c3d3e2; color: #eef3f8; font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; }
@@ -66,9 +66,20 @@
       #step-plane .foot { justify-content: space-between; } #summary { flex: 1; text-align: center; color: #dbe4ec; }
       #planes button { position: relative; } #planes .shut img { filter: grayscale(1) brightness(0.55); } #planes i { position: absolute; right: 6px; top: 4px; font-style: normal; font-size: 13px; }
       #p-need { color: #ffd166; font-weight: 600; } #menu #p-need { display: block; margin: 0 0 12px; } #paint { display: flex; gap: 7px; flex-wrap: wrap; } #paint button { width: 32px; height: 28px; padding: 0; text-align: center; font-size: 12px; } #info h3 { margin-top: 14px; }
+      .dots { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; } .dots button { height: 24px; padding: 0; min-width: 0; border-radius: 6px; border: 2px solid rgba(255,255,255,0.25); } .dots button[aria-pressed=true] { outline: 2px solid #ffd166; outline-offset: 1px; box-shadow: none; }
+      #c-path { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; } #c-path li { flex: 1 1 0; min-width: 26px; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #9fb0bf; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #c-path .won { background: rgba(70,150,90,0.35); color: #d6f5dd; } #c-path .lost { background: rgba(170,50,40,0.35); color: #ffd9d3; } #c-path .now { background: #ffd166; color: #1b1200; font-weight: 700; }
+      #crew { padding: 0 var(--pad); } #crew h3 { margin: 10px 0 6px; } #pilots { display: flex; gap: 6px; overflow-x: auto; padding: 3px 2px 6px; scrollbar-width: thin; } #pilots button { flex: 0 0 auto; padding: 6px 11px; text-align: left; } #pilots b, #pilots small { display: block; } #pilots small { font-size: 12px; opacity: 0.85; } #pilots i { font-style: normal; color: #ffd166; letter-spacing: 1px; }
+      #own h3 { margin: 10px 0 5px; font-size: 13px; } #own-pattern button { padding: 5px 8px; font-size: 13px; } #own-emblem { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } #own-emblem button { position: relative; padding: 3px; min-width: 0; aspect-ratio: 1; text-align: center; border-radius: 50%; } #own-emblem svg { display: block; width: 100%; } #own-emblem i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; } #own-emblem button:disabled svg { opacity: 0.3; }
+      #own-plate { display: grid; grid-template-columns: auto 1fr 2.2em; gap: 10px; margin-top: 12px; } #own-plate input { min-width: 0; } #info.painting #p-about, #info.painting #p-stats { display: none; }
+      /* While painting, the aircraft go in one row, to leave room. */
+      #step-plane:has(#info.painting) #planes { display: flex; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: #4a5c6d transparent; } #step-plane:has(#info.painting) #planes button { flex: 0 0 118px; }
       #b-daily { font-size: 16px; } #medals .sheet { max-width: 860px; background: #121920; } #m-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; } progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: #ffd166; }
       .medal { display: flex; gap: 12px; padding: 10px 12px; border: 1px solid #3a4a5a; border-radius: 9px; background: #18222c; } .medal i { font-style: normal; font-size: 28px; line-height: 1.2; filter: grayscale(1); opacity: 0.45; } .medal small { display: block; color: #a9bac9; line-height: 1.35; } .medal b { color: #c0ccd8; } .medal em { display: inline-block; width: 22px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
       .medal.got { border-color: #ffd166; background: #2d2a1e; } .medal.got i { filter: none; opacity: 1; } .medal.got b { color: #fff; } #p-gains, #m-news { color: #ffe3a1; margin: 0 0 14px; }
+      #logo { line-height: 0; } #logo canvas { height: 30px; width: auto; }
+      #title { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2.2vh; padding-bottom: max(9vh, 64px); cursor: pointer; text-align: center; text-shadow: 0 1px 10px rgba(0,0,0,0.7); transition: opacity 0.5s; user-select: none; outline: none; } #title[hidden] { display: none; }
+      #title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #title p { margin: 0; font-size: clamp(15px, 2.1vw, 30px); letter-spacing: 0.14em; text-transform: uppercase; } #title b { font-size: clamp(14px, 1.4vw, 20px); font-weight: 500; animation: wait 2.4s ease-in-out infinite; } @keyframes wait { 50% { opacity: 0.35; } }
+      .titled #menu { background: none; } .titled #menu > :not(.credits) { opacity: 0; visibility: hidden; } #menu > * { transition: opacity 0.8s; } #title.gone { opacity: 0; pointer-events: none; }
       #veil { position: fixed; inset: 0; background: #16202a; opacity: 0; pointer-events: none; transition: opacity 0.5s; } #veil.on { opacity: 1; transition: none; }
       @media (min-width: 1250px) { .panel.wide { width: 100% !important; display: grid; grid-template-columns: minmax(0, 804px) minmax(0, 420px); gap: 0 36px; align-content: start; } .wide > * { grid-column: 1; } .wide > .more { grid-column: 2; grid-row: 1 / span 4; } .wide .more h3:first-of-type { margin-top: 0; } .wide #skies { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       @media (max-width: 1180px) { .bar .langs span { display: none; } }
@@ -106,16 +117,21 @@
       @media (max-width: 480px) { #modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       .fingers .card kbd { display: none; }
       #turn { display: none; position: fixed; inset: 0; background: #121920; align-items: center; justify-content: center; text-align: center; font-size: 20px; padding: 30px; } @media (orientation: portrait) { .fingers.flying #turn { display: flex; } }
-      @media (prefers-reduced-motion: reduce) { #p-stats i::before { transition: none; } }
+      @media (prefers-reduced-motion: reduce) { #p-stats i::before { transition: none; } #title b { animation: none; } }
     </style>
   </head>
   <body>
     <div id="app"></div>
     <div id="turn" data-t>Turn your phone sideways to fly</div>
     <div id="veil"></div>
+    <div id="title" role="button" tabindex="0" hidden>
+      <h1>Falcó &amp; Foc</h1>
+      <p data-t>Air combat over Catalonia</p>
+      <b id="title-key"></b>
+    </div>
     <div id="menu" class="screen" data-step="battle">
       <header class="bar">
-        <h1 data-t>Air combat over Catalonia</h1>
+        <h1 id="logo" role="img" aria-label="Falcó &amp; Foc"></h1>
         <nav id="steps">
           <button data-go="battle"><b>1</b><span data-t>Battle</span></button>
           <button data-go="plane"><b>2</b><span data-t>Aircraft</span></button>
@@ -128,7 +144,7 @@
         <div class="panel">
           <div id="modes"></div>
           <div id="places"></div>
-          <div id="b-campaign" hidden><span id="c-state"></span><button id="c-restart"></button></div>
+          <div id="b-campaign" hidden><ol id="c-path"></ol><span id="c-state"></span><button id="c-restart"></button></div>
           <div id="b-text">
             <h2 id="b-name"></h2>
             <div id="b-date" class="dim"></div>
@@ -163,6 +179,7 @@
             <p id="sky-text" class="dim"></p>
             <h3 data-t>Time of day</h3>
             <div id="hours" class="row tight"></div>
+            <label id="passing-row"><input id="passing" type="checkbox" /> <span data-t>Time goes by during the battle</span></label>
             <p id="hours-text" class="dim"></p>
           </div>
           <div id="enemy">
@@ -182,11 +199,21 @@
           <p id="p-about"></p>
           <p id="p-need" hidden></p>
           <div id="p-stats"></div>
-          <div id="paints"><h3 data-t>Paint</h3><div id="paint"></div></div>
+          <div id="paints"><h3 data-t>Paint</h3><div id="paint"></div>
+            <div id="own" hidden>
+              <h3 data-t>Above</h3><div id="own-top" class="dots"></div>
+              <h3 data-t>Pattern</h3><div id="own-pattern" class="row tight"></div>
+              <h3 id="own-second-title" data-t>Second colour</h3><div id="own-second" class="dots"></div>
+              <h3 data-t>Below</h3><div id="own-bottom" class="dots"></div>
+              <h3 data-t>Bands and number</h3><div id="own-bands" class="dots"></div>
+              <h3 data-t>Emblem</h3><div id="own-emblem"></div>
+              <label id="own-plate"><span data-t>Number</span><input id="own-number" type="range" min="0" max="99" step="1" /><output id="own-figures"></output></label>
+            </div></div>
         </div>
         <div id="strip">
           <details id="help"><summary data-t>Controls</summary><div id="controls" class="keys"></div></details>
           <div id="planes" role="radiogroup" data-t-label="Your aircraft"></div>
+          <div id="crew" hidden><h3 id="crew-title"></h3><div id="pilots"></div></div>
           <footer class="foot">
             <button id="to-battle" data-t>Back</button>
             <span id="summary"></span>

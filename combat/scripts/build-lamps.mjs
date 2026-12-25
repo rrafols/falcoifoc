@@ -4,7 +4,7 @@
 // Main roads go to public/lamps/<place>-roads.bin for the traffic (src/traffic.ts): how many lines (int32), and of
 // each one kind (0 road, 1 avenue, 2 motorway; +4 if one-way), points (uint8 both), and x and y (uint16, STEP m).
 // Stadiums and the sanctuaries of Núria and Montserrat are floodlit: their outlines go to src/floodlit.ts.
-//   node scripts/build-lamps.mjs [folder]    keeps what it downloads in the folder, and uses it if it is there
+//   node scripts/build-lamps.mjs [folder [places…]]    keeps what it downloads in the folder, and uses it if it is there
 // File: E and N of the corner (UTM 31N, m), how many (3 × int32); then all the x and all the y (uint16, STEP m) and
 // all the kinds (uint8, KINDS in src/citylights.ts). In random order: any first part is a sample.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,6 +20,8 @@ const PLACES = {
   nuria: { at: [42.397, 2.153], half: 10000, rural: true, bright: [42.397, 2.1535, 150], parts: { nuria: '42.307,2.033,42.487,2.273' } },
   pedraforca: { at: [42.2395, 1.7055], half: 10000, rural: true, parts: { pedraforca: '42.150,1.586,42.330,1.826' } },
   montserrat: { at: [41.602, 1.815], half: 10000, rural: true, bright: [41.5935, 1.8378, 420], parts: { montserrat: '41.512,1.695,41.692,1.935' } },
+  costabrava: { at: [42.055, 3.205], half: 10000, rural: true, parts: { costabrava: '41.965,3.084,42.145,3.326' } },
+  delta: { at: [40.72, 0.85], half: 10000, rural: true, parts: { delta: '40.630,0.731,40.810,0.969' } },
 };
 
 /** UTM zone 31N, enough terms for a few centimetres. */
@@ -94,7 +96,9 @@ const within = ([x, y], line) => line.reduce((c, [ax, ay], i) => {
   const [bx, by] = line[(i + 1) % line.length];
   return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !c : c;
 }, false);
-const floodlit = {};
+const only = process.argv.slice(3), made = new URL('../src/floodlit.ts', import.meta.url);
+/** Of the places that are not made again, what there was. */
+const floodlit = only.length ? JSON.parse(readFileSync(made, 'utf8').match(/= (\{[\s\S]*\});/)[1]) : {};
 /** Douglas-Peucker: the same line with fewer points, never farther than `off` metres. */
 function simpler(line, off) {
   if (line.length < 3) return line;
@@ -110,6 +114,7 @@ function simpler(line, off) {
 const out = fileURLToPath(new URL('../public/lamps/', import.meta.url));
 mkdirSync(out, { recursive: true });
 for (const [place, { at, half, rural, parts, bright }] of Object.entries(PLACES)) {
+  if (only.length && !only.includes(place)) continue;
   const ways = new Map();
   for (const [name, box] of Object.entries(parts)) for (const w of await load(name, box, rural)) ways.set(w.id, w);
   const [cx, cy] = utm(...at), E0 = Math.round(cx - half), N0 = Math.round(cy - half), taken = new Set(), lamps = [];
@@ -240,7 +245,7 @@ for (const [place, { at, half, rural, parts, bright }] of Object.entries(PLACES)
   writeFileSync(join(out, `${place}.bin`), file);
   console.log(`${place}: ${streets} lamps in streets, ${lamps.length - streets} at houses and floodlit places, ${Math.round(file.length / 1024)} kB`);
 }
-writeFileSync(fileURLToPath(new URL('../src/floodlit.ts', import.meta.url)), `// Made by scripts/build-lamps.mjs from OpenStreetMap (ODbL): what is floodlit at night. E and N (UTM 31N, m), half the
+writeFileSync(made, `// Made by scripts/build-lamps.mjs from OpenStreetMap (ODbL): what is floodlit at night. E and N (UTM 31N, m), half the
 // length and the width, direction of the long side, 1 = the pitch of a stadium, 0 = a building.
 export const FLOODLIT: Record<string, number[][]> = ${JSON.stringify(floodlit).replaceAll('],[', '],\n  [')};
 `);
