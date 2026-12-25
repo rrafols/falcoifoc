@@ -5,7 +5,7 @@ export type Side = 'rep' | 'nat';
 export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'sm81' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229' | 'sb2';
 
 export interface Gun {
-  /** Muzzle in the body frame (m): x forward, y left, z up. */
+  /** Muzzle in the body frame (m): x forward, y left, z up. The same place as the barrel in details/. */
   at: [number, number, number];
   rate: number; // rounds per second
   damage: number;
@@ -80,21 +80,21 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     id: 'i16', name: 'Polikarpov I-16', nick: 'Mosca', side: 'rep',
     about: 'Stubby monoplane with retractable gear. Fast, rolls quickly, needs speed to turn.',
     span: 9.0, length: 5.99, mass: 1600, area: 14.54, power: 540_000, vmax: 112, vne: 165, clMax: 1.2, gMax: 7.5, rollRate: 3.8, hp: 34,
-    guns: [[0.6, 1.9, -0.3], [0.6, -1.9, -0.3]].map((at) => ({ at: at as [number, number, number], ...shkas })),
+    guns: [[1.5, 1.52, -0.26], [1.5, -1.52, -0.26]].map((at) => ({ at: at as [number, number, number], ...shkas })),
     ammo: 900, turrets: [],
   },
   cr32: {
     id: 'cr32', name: 'Fiat CR.32', nick: 'Chirri', side: 'nat',
     about: 'Strong biplane. Nimble, dives well, two heavy 12.7 mm guns.',
     span: 9.5, length: 7.47, mass: 1865, area: 22.1, power: 447_000, vmax: 92, vne: 160, clMax: 1.35, gMax: 7.5, rollRate: 2.7, hp: 38,
-    guns: [[2.2, 0.2, 0.5], [2.2, -0.2, 0.5]].map((at) => ({ at: at as [number, number, number], ...breda })),
+    guns: [[1.9, 0.15, 0.53], [1.9, -0.15, 0.53]].map((at) => ({ at: at as [number, number, number], ...breda })),
     ammo: 350, turrets: [],
   },
   bf109: {
     id: 'bf109', name: 'Messerschmitt Bf 109 B', nick: 'Bf 109', side: 'nat',
     about: 'The most modern fighter of the war. Fast, dives and climbs away; avoid slow turning fights.',
     span: 9.9, length: 8.55, mass: 2150, area: 16.4, power: 520_000, vmax: 119, vne: 190, clMax: 1.35, gMax: 7.5, rollRate: 3.0, hp: 38,
-    guns: [[2.0, 0.2, 0.45], [2.0, -0.2, 0.45], [2.9, 0, 0.1]].map((at) => ({ at: at as [number, number, number], ...mg17 })),
+    guns: [[2.02, 0.12, 0.55], [2.02, -0.12, 0.55], [3.24, 0, 0.02]].map((at) => ({ at: at as [number, number, number], ...mg17 })),
     ammo: 700, turrets: [],
   },
   ju52: {
@@ -102,39 +102,39 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     about: 'Three-engined transport used as a bomber.',
     span: 29.25, length: 18.9, mass: 9500, area: 110.5, power: 1_500_000, vmax: 72, vne: 95, clMax: 1.5, gMax: 2.5, rollRate: 0.5, hp: 150,
     guns: [], ammo: 0,
-    turrets: [{ at: [-3.4, 0, 1.6], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-1.5, 0, -1.5], dir: [-0.7, 0, -0.7], cone: 45 }],
+    turrets: [{ at: [-4.55, 0, 1.6], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-1.6, 0, -1.75], dir: [-0.7, 0, -0.7], cone: 45 }],
   },
   he111: {
     id: 'he111', name: 'Heinkel He 111 B', nick: 'He 111', side: 'nat',
     about: 'Fast twin-engined bomber of the Condor Legion.',
     span: 22.6, length: 17.5, mass: 9300, area: 87.6, power: 1_400_000, vmax: 98, vne: 135, clMax: 1.4, gMax: 3, rollRate: 0.7, hp: 160,
     guns: [], ammo: 0,
-    turrets: [{ at: [-1.5, 0, 1.2], dir: [-0.8, 0, 0.6], cone: 60 }, { at: [-1.8, 0, -1.2], dir: [-0.75, 0, -0.66], cone: 50 }],
+    turrets: [{ at: [-1.3, 0, 1.4], dir: [-0.8, 0, 0.6], cone: 60 }, { at: [-1.7, 0, -0.95], dir: [-0.75, 0, -0.66], cone: 50 }],
   },
   // Later types, only in the arcade mode.
   spitfire: {
     id: 'spitfire', name: 'Supermarine Spitfire IX', nick: 'Spitfire', side: 'rep', about: '',
     span: 11.23, length: 9.47, mass: 3350, area: 22.5, power: 1_250_000, vmax: 150, vne: 200, clMax: 1.4, gMax: 8, rollRate: 3.4, hp: 42,
-    guns: [[0.75, 2.15, -0.32], [0.75, -2.15, -0.32]].map((at) => ({ at: at as [number, number, number], ...hispano })),
+    guns: [[2.6, 2.15, -0.52], [2.6, -2.15, -0.52]].map((at) => ({ at: at as [number, number, number], ...hispano })),
     ammo: 500, turrets: [],
   },
   fw190: {
     id: 'fw190', name: 'Focke-Wulf Fw 190 A', nick: 'Fw 190', side: 'nat', about: '',
     span: 10.5, length: 8.95, mass: 3900, area: 18.3, power: 1_270_000, vmax: 156, vne: 215, clMax: 1.35, gMax: 8, rollRate: 4.4, hp: 48,
-    guns: [[0.9, 0.85, -0.42], [0.9, -0.85, -0.42], [0.5, 2.3, -0.3], [0.5, -2.3, -0.3]].map((at) => ({ at: at as [number, number, number], ...mg151 })),
+    guns: [[1.83, 0.91, -0.29], [1.83, -0.91, -0.29], [1.62, 2.44, -0.19], [1.62, -2.44, -0.19]].map((at) => ({ at: at as [number, number, number], ...mg151 })),
     ammo: 500, turrets: [],
   },
   me262: {
     id: 'me262', name: 'Messerschmitt Me 262', nick: 'Me 262', side: 'nat', about: '',
     span: 12.6, length: 10.6, mass: 6000, area: 21.7, power: 3_000_000, vmax: 195, vne: 260, clMax: 1.3, gMax: 7.5, rollRate: 3.2, hp: 55,
-    guns: [[4.6, 0.2, 0.2], [4.6, -0.2, 0.2]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
+    guns: [[4.14, 0.15, 0.34], [4.14, -0.15, 0.34]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
     ammo: 300, turrets: [],
   },
   b17: {
     id: 'b17', name: 'Boeing B-17 Flying Fortress', nick: 'B-17', side: 'rep', about: '',
     span: 31.6, length: 22.7, mass: 24000, area: 131.9, power: 3_600_000, vmax: 105, vne: 140, clMax: 1.5, gMax: 2.5, rollRate: 0.5, hp: 330,
     guns: [], ammo: 0,
-    turrets: [{ at: [4.3, 0, 1.75], dir: [-0.5, 0, 0.8], cone: 70 }, { at: [-2.4, 0, -1.7], dir: [-0.4, 0, -0.9], cone: 70 }, { at: [-10.6, 0, 0.45], dir: [-1, 0, 0.1], cone: 45 }],
+    turrets: [{ at: [2.75, 0, 1.9], dir: [-0.5, 0, 0.8], cone: 70 }, { at: [-3.5, 0, -1.6], dir: [-0.4, 0, -0.9], cone: 70 }, { at: [-14.8, 0, 0.32], dir: [-1, 0, 0.1], cone: 45 }],
   },
   ju87: {
     id: 'ju87', name: 'Junkers Ju 87 Stuka', nick: 'Stuka', side: 'nat', about: '',
@@ -145,70 +145,70 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
   mosquito: {
     id: 'mosquito', name: 'de Havilland Mosquito', nick: 'Mosquito', side: 'rep', about: '',
     span: 16.5, length: 12.5, mass: 9500, area: 42.2, power: 2_400_000, vmax: 165, vne: 215, clMax: 1.35, gMax: 7, rollRate: 2.4, hp: 90,
-    guns: [[4.4, 0.18, -0.45], [4.4, -0.18, -0.45], [4.4, 0.42, -0.4], [4.4, -0.42, -0.4]].map((at) => ({ at: at as [number, number, number], ...hispano })),
+    guns: [[4.27, 0.12, -0.6], [4.27, -0.12, -0.6], [4.16, 0.32, -0.58], [4.16, -0.32, -0.58]].map((at) => ({ at: at as [number, number, number], ...hispano })),
     ammo: 500, turrets: [],
   },
   me163: {
     id: 'me163', name: 'Messerschmitt Me 163 Komet', nick: 'Komet', side: 'nat', about: '',
     span: 9.3, length: 5.7, mass: 3500, area: 18.5, power: 6_000_000, vmax: 255, vne: 290, clMax: 1.3, gMax: 8, rollRate: 3.6, hp: 40,
-    guns: [[1.3, 1.2, -0.15], [1.3, -1.2, -0.15]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
+    guns: [[1.4, 0.71, 0.06], [1.4, -0.71, 0.06]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
     ammo: 300, turrets: [],
   },
   p51: {
     id: 'p51', name: 'North American P-51D Mustang', nick: 'Mustang', side: 'rep', about: '',
     span: 11.28, length: 9.83, mass: 4300, area: 21.9, power: 1_280_000, vmax: 165, vne: 225, clMax: 1.35, gMax: 8, rollRate: 3.6, hp: 44,
-    guns: [2.0, 2.25, 2.5, -2.0, -2.25, -2.5].map((y) => ({ at: [0.95, y, -0.33] as [number, number, number], ...m2 })),
+    guns: [1.99, 2.18, 2.37, -1.99, -2.18, -2.37].map((y) => ({ at: [1.15, y, -0.39] as [number, number, number], ...m2 })),
     ammo: 600, turrets: [],
   },
   p38: {
     id: 'p38', name: 'Lockheed P-38 Lightning', nick: 'Lightning', side: 'rep', about: '',
     span: 15.85, length: 11.53, mass: 7900, area: 30.4, power: 2_100_000, vmax: 158, vne: 205, clMax: 1.4, gMax: 7.5, rollRate: 2.8, hp: 65,
-    guns: [...[[3.5, 0.13, 0.08], [3.5, -0.13, 0.08], [3.3, 0.2, -0.02], [3.3, -0.2, -0.02]].map((at) => ({ at: at as [number, number, number], ...m2 })), { at: [3.75, 0, -0.12], ...hispano }],
+    guns: [...[[4.42, 0.15, 0.14], [4.42, -0.15, 0.14], [4.42, 0.27, 0.01], [4.42, -0.27, 0.01]].map((at) => ({ at: at as [number, number, number], ...m2 })), { at: [4.45, 0, 0.04], ...hispano }],
     ammo: 500, turrets: [],
   },
   bf109g: {
     id: 'bf109g', name: 'Messerschmitt Bf 109 G', nick: 'Bf 109 G', side: 'nat', about: '',
     span: 9.92, length: 8.95, mass: 3150, area: 16.1, power: 1_085_000, vmax: 150, vne: 208, clMax: 1.35, gMax: 8, rollRate: 3.2, hp: 42,
-    guns: [{ at: [3.6, 0, 0.02], rate: 11, damage: 5, speed: 780 }, ...[0.16, -0.16].map((y) => ({ at: [2.2, y, 0.44] as [number, number, number], rate: 15, damage: 1.5, speed: 750 }))],
+    guns: [{ at: [3.6, 0, 0.02], rate: 11, damage: 5, speed: 780 }, ...[0.12, -0.12].map((y) => ({ at: [2.06, y, 0.51] as [number, number, number], rate: 15, damage: 1.5, speed: 750 }))],
     ammo: 450, turrets: [],
   },
   yak3: {
     id: 'yak3', name: 'Yakovlev Yak-3', nick: 'Yak-3', side: 'rep', about: '',
     span: 9.2, length: 8.5, mass: 2690, area: 14.85, power: 970_000, vmax: 154, vne: 195, clMax: 1.4, gMax: 8.5, rollRate: 3.9, hp: 36,
-    guns: [{ at: [3.5, 0, 0], rate: 11, damage: 5, speed: 790 }, ...[0.16, -0.16].map((y) => ({ at: [2.1, y, 0.42] as [number, number, number], rate: 14, damage: 1.4, speed: 840 }))],
+    guns: [{ at: [3.6, 0, 0], rate: 11, damage: 5, speed: 790 }, ...[0.19, -0.19].map((y) => ({ at: [2.42, y, 0.36] as [number, number, number], rate: 14, damage: 1.4, speed: 840 }))],
     ammo: 450, turrets: [],
   },
   zero: {
     id: 'zero', name: 'Mitsubishi A6M5 Zero', nick: 'Zero', side: 'nat', about: '',
     span: 11.0, length: 9.12, mass: 2740, area: 21.3, power: 843_000, vmax: 132, vne: 180, clMax: 1.45, gMax: 7.5, rollRate: 3.0, hp: 30,
-    guns: [...[2.2, -2.2].map((y) => ({ at: [1.0, y, -0.28] as [number, number, number], rate: 8.5, damage: 4.5, speed: 700 })), ...[0.18, -0.18].map((y) => ({ at: [1.7, y, 0.5] as [number, number, number], ...pv1 }))],
+    guns: [...[2.2, -2.2].map((y) => ({ at: [1.72, y, -0.23] as [number, number, number], rate: 8.5, damage: 4.5, speed: 700 })), ...[0.18, -0.18].map((y) => ({ at: [1.7, y, 0.5] as [number, number, number], ...pv1 }))],
     ammo: 450, turrets: [],
   },
   // Two engines in line: one propeller pulls, the other pushes.
   do335: {
     id: 'do335', name: 'Dornier Do 335 Pfeil', nick: 'Pfeil', side: 'nat', about: '',
     span: 13.8, length: 13.85, mass: 9600, area: 38.5, power: 2_650_000, vmax: 178, vne: 235, clMax: 1.35, gMax: 7, rollRate: 2.6, hp: 75,
-    guns: [{ at: [6.3, 0, 0], rate: 8, damage: 9, speed: 720 }, ...[0.2, -0.2].map((y) => ({ at: [4.0, y, 0.66] as [number, number, number], ...mg151 }))],
+    guns: [{ at: [6.46, 0, 0], rate: 8, damage: 9, speed: 720 }, ...[0.19, -0.19].map((y) => ({ at: [5.2, y, 0.57] as [number, number, number], ...mg151 }))],
     ammo: 350, turrets: [],
   },
   f4u: {
     id: 'f4u', name: 'Vought F4U Corsair', nick: 'Corsair', side: 'rep', about: '',
     span: 12.5, length: 10.2, mass: 5600, area: 29.2, power: 1_490_000, vmax: 162, vne: 220, clMax: 1.35, gMax: 7.5, rollRate: 3.5, hp: 62,
-    guns: [2.75, 3.0, 3.25, -2.75, -3.0, -3.25].map((y) => ({ at: [0.95, y, -0.62] as [number, number, number], ...m2 })),
+    guns: [2.48, 2.65, 2.83, -2.48, -2.65, -2.83].map((y) => ({ at: [1.53, y, -0.74] as [number, number, number], ...m2 })),
     ammo: 600, turrets: [],
   },
   // A flying wing: no fuselage to speak of, and no tail.
   ho229: {
     id: 'ho229', name: 'Horten Ho 229', nick: 'Horten', side: 'nat', about: '',
     span: 16.8, length: 7.5, mass: 7500, area: 52.8, power: 3_100_000, vmax: 188, vne: 255, clMax: 1.35, gMax: 7.5, rollRate: 2.8, hp: 56,
-    guns: [[1.75, 1.35, -0.06], [1.75, -1.35, -0.06]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
+    guns: [[2.16, 1.35, -0.03], [2.16, -1.35, -0.03]].map((at) => ({ at: at as [number, number, number], rate: 11, damage: 5, speed: 700 })),
     ammo: 300, turrets: [],
   },
   sm79: {
     id: 'sm79', name: 'Savoia-Marchetti SM.79 Sparviero', nick: 'SM.79', side: 'nat', about: '',
     span: 21.2, length: 16.2, mass: 10500, area: 61.7, power: 1_750_000, vmax: 100, vne: 135, clMax: 1.45, gMax: 3, rollRate: 0.7, hp: 165,
     guns: [], ammo: 0,
-    turrets: [{ at: [-2.2, 0, 1.45], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-3.6, 0, -1.25], dir: [-0.8, 0, -0.6], cone: 55 }],
+    turrets: [{ at: [-1.3, 0, 1.45], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-3.6, 0, -1.05], dir: [-0.8, 0, -0.6], cone: 55 }],
   },
   sb2: {
     id: 'sb2', name: 'Tupolev SB-2 Katiuska', nick: 'SB-2', side: 'rep', about: '',
@@ -221,7 +221,7 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     id: 'sm81', name: 'Savoia-Marchetti SM.81 Pipistrello', nick: 'SM.81', side: 'nat', about: '',
     span: 24, length: 17.8, mass: 9300, area: 93, power: 1_450_000, vmax: 88, vne: 115, clMax: 1.45, gMax: 2.8, rollRate: 0.6, hp: 155,
     guns: [], ammo: 0,
-    turrets: [{ at: [1.2, 0, 1.75], dir: [-0.6, 0, 0.8], cone: 70 }, { at: [-3.2, 0, -1.35], dir: [-0.8, 0, -0.6], cone: 55 }],
+    turrets: [{ at: [1.2, 0, 1.75], dir: [-0.6, 0, 0.8], cone: 70 }, { at: [-3.95, 0, -1.15], dir: [-0.8, 0, -0.6], cone: 55 }],
   },
   // Bosses. Their strength is shared out among the parts that keep them in the air (boss.ts).
   me323: {
@@ -229,9 +229,9 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     span: 55.2, length: 28.2, mass: 43000, area: 300, power: 5_000_000, vmax: 62, vne: 90, clMax: 1.5, gMax: 2, rollRate: 0.5, hp: 420,
     guns: [], ammo: 0,
     turrets: [
-      { at: [8.6, 0, 2.2], dir: [0.6, 0, 0.8], cone: 65 }, { at: [-5.5, 0, 2.1], dir: [-0.6, 0, 0.8], cone: 70 },
+      { at: [7.9, 0, 1.0], dir: [0.6, 0, 0.8], cone: 65 }, { at: [-6, -0.7, 0.75], dir: [-0.6, 0, 0.8], cone: 70 },
       { at: [-1.0, 1.7, 0.2], dir: [-0.35, 0.9, 0], cone: 60 }, { at: [-1.0, -1.7, 0.2], dir: [-0.35, -0.9, 0], cone: 60 },
-      { at: [-7.0, 0, -1.5], dir: [-0.6, 0, -0.8], cone: 65 },
+      { at: [-6.8, 0, -2.0], dir: [-0.6, 0, -0.8], cone: 65 },
     ],
   },
   zeppelin: { id: 'zeppelin', name: 'Armoured airship', nick: 'Zeppelin', ...AIRSHIP },
@@ -243,9 +243,9 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     span: 63.2, length: 45.4, mass: 90000, area: 527, power: 12_000_000, vmax: 80, vne: 110, clMax: 1.5, gMax: 2, rollRate: 0.4, hp: 480,
     guns: [], ammo: 0,
     turrets: [
-      { at: [8.6, 0, 3.4], dir: [0.3, 0, 1], cone: 75 }, { at: [-6, 0, 2.7], dir: [-0.5, 0, 0.85], cone: 70 },
-      { at: [-4.8, 0, -3.1], dir: [-0.2, 0, -1], cone: 75 }, { at: [12, 0, -2.3], dir: [0.7, 0, -0.7], cone: 65 }, { at: [-21.4, 0, 0.9], dir: [-1, 0, 0.1], cone: 55 },
-      { at: [-7, 1.9, 0.7], dir: [-0.2, 1, 0], cone: 65 }, { at: [-7, -1.9, 0.7], dir: [-0.2, -1, 0], cone: 65 },
+      { at: [5.5, 0, 3.8], dir: [0.3, 0, 1], cone: 75 }, { at: [-6, 0, 2.7], dir: [-0.5, 0, 0.85], cone: 70 },
+      { at: [-7, 0, -3.2], dir: [-0.2, 0, -1], cone: 75 }, { at: [13.6, 0, -2.1], dir: [0.7, 0, -0.7], cone: 65 }, { at: [-29.6, 0, 0.65], dir: [-1, 0, 0.1], cone: 55 },
+      { at: [-12.6, 1.8, 0.75], dir: [-0.2, 1, 0], cone: 65 }, { at: [-12.6, -1.8, 0.75], dir: [-0.2, -1, 0], cone: 65 },
     ],
   },
 };

@@ -20,8 +20,8 @@ export interface Part {
 /** Fuselage and wing of those with engines: centre, half extents along x, y, z, and height of the centre. */
 type Box = [cx: number, hx: number, hy: number, hz: number, cz: number];
 const BOXES: Partial<Record<string, [body: Box, wing: Box]>> = {
-  me323: [[-2, 12, 1.7, 2.1, 0], [1.6, 3.4, 27.6, 0.7, 2.2]],
-  titan: [[-3.6, 20, 2.2, 2.5, 0], [1, 4.2, 31.6, 1.2, 0.2]],
+  me323: [[-4.1, 14, 1.85, 2.3, -0.3], [0.3, 4.1, 27.6, 0.8, 1.9]],
+  titan: [[-7, 22.8, 2.2, 2.5, 0], [0.5, 4.8, 31.6, 1.2, 0.3]],
 };
 const GLANCING = 0.3; // share of a hit elsewhere that reaches the nearest part
 const a = new THREE.Vector3(), b = new THREE.Vector3();

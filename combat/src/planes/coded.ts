@@ -1,6 +1,8 @@
-// Builds an aircraft from its shape (shapes.ts) and paint (livery.ts).
+// Builds an aircraft from its paint (livery.ts) and its measured details (detailed.ts) or, without them, its simple shape (shapes.ts).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { lite } from '../device';
+import { buildDetailed, type Section } from './detailed';
 import { airfoil, loft, surface, type Station } from './geometry';
 import { Livery, type View } from './livery';
 import type { ModelFactory, PlaneModel } from './model';
@@ -51,7 +53,7 @@ class Part {
   }
 }
 
-export const MATERIALS: Omit<Record<Material, THREE.Material>, 'paint'> = {
+export const MATERIALS: Omit<Record<Material | 'dome', THREE.Material>, 'paint'> = {
   metal: new THREE.MeshStandardMaterial({ color: 0x5c6166, metalness: 0.75, roughness: 0.42 }),
   steel: new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 1, roughness: 0.25 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x17181a, metalness: 0.1, roughness: 0.62 }),
@@ -59,6 +61,13 @@ export const MATERIALS: Omit<Record<Material, THREE.Material>, 'paint'> = {
   yellow: new THREE.MeshStandardMaterial({ color: 0xe0a81c, roughness: 0.5 }),
   glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.3, 0.35) }),
   glass: new THREE.MeshStandardMaterial({ color: 0x9fb8c6, metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.24, envMapIntensity: 2.2, depthWrite: false }),
+  // Noses and turrets of the measured aircraft: they must read as a surface, not as a hole.
+  dome: new THREE.MeshStandardMaterial({ color: 0x86a4b4, metalness: 0.35, roughness: 0.04, transparent: true, opacity: 0.4, envMapIntensity: 2.6, depthWrite: false }),
+};
+
+// Glass seen at a slant hides what is behind it: that gives a dome its outline.
+MATERIALS.dome.onBeforeCompile = (s) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(diffuseColor.a, 0.92, pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5));\n#include <opaque_fragment>');
 };
 
 let reflections: THREE.Texture | null = null;
@@ -144,12 +153,42 @@ function pilot(on: Part, x: number, z: number): void {
   on.add('yellow', new THREE.TorusGeometry(0.085, 0.035, 8, 18).translate(x, 0, z - 0.12)); // scarf
 }
 
+type Prepared = { pivot: THREE.Vector3; meshes: { mat: string; geometry: THREE.BufferGeometry }[] };
+/** An aircraft in parts, ready to be put together any number of times. */
+interface Kit {
+  fixed: Prepared;
+  loose: Record<Section, Prepared>;
+  /** Control surfaces, the axis they turn about and what they hang from. */
+  surfaces: (Prepared & { role: 'left' | 'right' | 'elevator' | 'rudder'; axis: THREE.Vector3; on: Section })[];
+  /** With their engine: they go with the wing if it comes off. */
+  props: (Prepared & { on: Section | null })[];
+  eye: THREE.Vector3;
+}
+const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+
 export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
   const livery = new Livery(shape), textures = await paintTextures(shape);
   const paint = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normals, roughnessMap: textures.surface, metalnessMap: textures.surface,
     normalScale: new THREE.Vector2(1, -1), roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: reflections,
   });
+  const mats: Record<string, THREE.Material> = { ...MATERIALS, paint };
+  if (!shape.detail) return assemble(shape, simple(shape, livery), mats, () => textures.dispose());
+  const built = buildDetailed(shape, shape.detail, livery, lite), solid = built.palette.material(reflections);
+  const ready = (p: { pivot: THREE.Vector3; build(): Prepared['meshes'] }): Prepared => ({ pivot: p.pivot, meshes: p.build() });
+  const { wingL, wingR, tipL, tipR, tail } = built.sections;
+  return assemble(shape, {
+    fixed: ready(built.body), loose: { wingL: ready(wingL), wingR: ready(wingR), tipL: ready(tipL), tipR: ready(tipR), tail: ready(tail) },
+    surfaces: built.hinged.map((h) => ({ ...ready(h.part), role: h.role, axis: h.part.axis, on: h.on })), props: built.props.map((q) => ({ ...ready(q.part), on: q.on })), eye: built.eye,
+  }, { ...mats, solid }, () => {
+    textures.dispose();
+    solid.roughnessMap!.dispose();
+    solid.dispose();
+  });
+}
+
+/** From the simple shape alone. */
+function simple(shape: PlaneShape, livery: Livery): Kit {
   const spec = SPECS[shape.id];
   const body = new Part(livery);
   // What can be shot off.
@@ -420,23 +459,29 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
     }
   }
 
-  // --- Instances share everything but the transforms of their moving parts.
-  const mats: Record<Material, THREE.Material> = { ...MATERIALS, paint };
+  const prepared = (p: Part): Prepared => ({ pivot: p.pivot, meshes: p.finish() });
+  const on = (p: Part): Section => (p === outer[1] ? 'wingL' : p === outer[-1] ? 'wingR' : p === tips[1] ? 'tipL' : p === tips[-1] ? 'tipR' : 'tail');
+  return {
+    fixed: prepared(body), eye,
+    loose: { wingL: prepared(outer[1]), wingR: prepared(outer[-1]), tipL: prepared(tips[1]), tipR: prepared(tips[-1]), tail: prepared(tail) },
+    surfaces: [...rudders.map((r) => ({ ...prepared(r), role: 'rudder' as const, axis: Z, on: 'tail' as const })), ...hinged.map((h) => ({ ...prepared(h.part), role: h.role, axis: Y, on: on(h.on) }))],
+    props: props.map((p) => ({ ...prepared(p), on: null })),
+  };
+}
+
+/** Instances share everything but the transforms of their moving parts. */
+function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, eye }: Kit, mats: Record<string, THREE.Material>, release: () => void): ModelFactory {
   const disc = new THREE.MeshBasicMaterial({ color: 0x20201c, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
   const discs = shape.engines.map((en) => new THREE.CircleGeometry(Math.max(en.prop, 0.01), 48).rotateY(Math.PI / 2));
-  const prepared = (p: Part) => ({ pivot: p.pivot, meshes: p.finish() });
-  const loose = { wingL: prepared(outer[1]), wingR: prepared(outer[-1]), tipL: prepared(tips[1]), tipR: prepared(tips[-1]), tail: prepared(tail) };
-  const fixed = prepared(body), ruds = rudders.map(prepared), propParts = props.map(prepared);
-  const surfaces = hinged.map((h) => ({ ...prepared(h.part), role: h.role, on: (h.on === outer[1] ? 'wingL' : h.on === outer[-1] ? 'wingR' : h.on === tips[1] ? 'tipL' : h.on === tips[-1] ? 'tipR' : 'tail') as keyof typeof loose }));
 
   const create = (): PlaneModel => {
     const root = new THREE.Group();
-    const make = (p: ReturnType<typeof prepared>, parent: THREE.Object3D = root) => {
+    const make = (p: Prepared, parent: THREE.Object3D = root) => {
       const g = new THREE.Group();
       g.position.copy(p.pivot);
       for (const { mat, geometry } of p.meshes) {
         const mesh = new THREE.Mesh(geometry, mats[mat]);
-        mesh.castShadow = mat !== 'glass';
+        mesh.castShadow = mat !== 'glass' && mat !== 'dome';
         g.add(mesh);
       }
       parent.add(g);
@@ -445,14 +490,14 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
     make(fixed);
     const wingL = make(loose.wingL), wingR = make(loose.wingR);
     const sections = { wingL, wingR, tipL: make(loose.tipL, wingL), tipR: make(loose.tipR, wingR), tail: make(loose.tail) };
-    const rudderNodes = ruds.map((r) => make(r, sections.tail));
-    const moving = surfaces.map((s) => ({ node: make(s, sections[s.on]), role: s.role }));
+    const moving = surfaces.map((s) => ({ node: make(s, sections[s.on]), role: s.role, axis: s.axis }));
     const stopped = new Set<number>();
-    const spinning = propParts.map((p, i) => {
-      const blades = make(p);
+    const spinning = props.map((p, i) => {
+      const parent = p.on ? sections[p.on] : root, blades = make(p, parent);
+      blades.userData.propeller = true;
       const d = new THREE.Mesh(discs[i], disc);
       d.position.copy(p.pivot);
-      root.add(d);
+      parent.add(d);
       return { blades, d };
     });
     const deg = THREE.MathUtils.degToRad;
@@ -468,20 +513,19 @@ export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
           blades.rotation.x += s.dt * (on ? 18 + 45 * s.throttle : 1.5); // stroboscopic on purpose
           d.visible = on && shape.engines[i].prop > 0;
         });
-        for (const { node, role } of moving) {
-          node.rotation.y = role === 'elevator' ? s.pitch * deg(20) : s.roll * deg(role === 'left' ? -18 : 18);
+        for (const { node, role, axis } of moving) {
+          node.quaternion.setFromAxisAngle(axis, role === 'rudder' ? s.yaw * deg(22) : role === 'elevator' ? s.pitch * deg(20) : s.roll * deg(role === 'left' ? -18 : 18));
         }
-        for (const r of rudderNodes) r.rotation.z = s.yaw * deg(22);
       },
     };
   };
   return Object.assign(create, {
     dispose() {
-      for (const p of [loose.wingL, loose.wingR, loose.tipL, loose.tipR, loose.tail, fixed, ...ruds, ...propParts, ...surfaces]) for (const m of p.meshes) m.geometry.dispose();
+      for (const p of [...Object.values(loose), fixed, ...props, ...surfaces]) for (const m of p.meshes) m.geometry.dispose();
       for (const g of discs) g.dispose();
-      paint.dispose();
+      mats.paint.dispose();
       disc.dispose();
-      textures.dispose();
+      release();
     },
   });
 }

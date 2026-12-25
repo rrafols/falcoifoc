@@ -2,6 +2,7 @@
 // the centre of gravity). Drawn from the types' published dimensions; details are simplified.
 import type { PlaneId, Side } from './specs';
 import type { Paint } from './livery';
+import type { Detail } from './details/format';
 
 /** Fuselage cross-section: x, half-width, height above and below the centre line, and its height. */
 export type Section = [x: number, halfWidth: number, top: number, bottom: number, z: number];
@@ -69,6 +70,8 @@ export interface PlaneShape {
   cockpit: { open: boolean; /** One clear piece, no frames behind the windscreen. */ bubble?: boolean; x: number; z: number; length: number; width: number; height: number };
   /** Extra glazing on a bomber's nose. */
   glassNose?: { x: number; length: number; radius: number; z: number };
+  /** How it really looks (details/), put in by models.ts: only for drawing. */
+  detail?: Detail | null;
 }
 
 const ROUND: [number, number, number, number][] = [
@@ -146,7 +149,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -4.0, z: 0.25, height: 1.2, chord: 1.35, tipChord: 0.65, sweep: 0.6 },
     engines: [{ at: [3.05, 0, 0.02], prop: 1.5, blades: 2, radius: 0, length: 0, radial: false }],
     struts: [[[-4.55, 0.12, 0.05], [-4.6, 0.95, 0.68], 0.05]],
-    cockpit: { open: false, x: -0.65, z: 0.42, length: 2.0, width: 0.33, height: 0.5 },
+    cockpit: { open: false, x: -0.16, z: 0.42, length: 2.0, width: 0.33, height: 0.5 },
   },
   ju52: {
     id: 'ju52', side: 'nat', paint: 'nat-grey', boxiness: 4,
@@ -161,12 +164,12 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -8.4, z: 0.8, height: 2.55, chord: 2.4, tipChord: 1.6, sweep: 0.6 },
     engines: [
       { at: [7.45, 0, 0.05], prop: 1.45, blades: 2, radius: 0.74, length: 1.5, radial: true },
-      { at: [4.3, 3.9, -0.55], prop: 1.45, blades: 2, radius: 0.7, length: 2.4, radial: true },
-      { at: [4.3, -3.9, -0.55], prop: 1.45, blades: 2, radius: 0.7, length: 2.4, radial: true },
+      { at: [5.3, 3.9, -0.55], prop: 1.45, blades: 2, radius: 0.7, length: 2.4, radial: true },
+      { at: [5.3, -3.9, -0.55], prop: 1.45, blades: 2, radius: 0.7, length: 2.4, radial: true },
     ],
     struts: [[[1.0, 1.6, -1.1], [1.0, 1.95, -2.35], 0.3], [[1.0, 0.7, -1.2], [1.0, 1.85, -2.35], 0.12]],
     wheels: { at: [1.0, 2.05, -2.45], radius: 0.6, spat: true },
-    cockpit: { open: false, x: 4.0, z: 0.85, length: 1.7, width: 0.74, height: 0.62 },
+    cockpit: { open: false, x: 4.68, z: 0.85, length: 1.7, width: 0.74, height: 0.62 },
   },
   he111: {
     id: 'he111', side: 'nat', paint: 'nat-splinter', boxiness: 2.1,
@@ -184,7 +187,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       { at: [4.75, -2.55, -0.35], prop: 1.7, blades: 3, radius: 0.55, length: 3.6, radial: false },
     ],
     struts: [],
-    cockpit: { open: false, x: 3.1, z: 0.72, length: 2.3, width: 0.62, height: 0.62 },
+    cockpit: { open: false, x: 2.22, z: 0.72, length: 2.3, width: 0.62, height: 0.62 },
     glassNose: { x: 5.55, length: 1.6, radius: 0.6, z: -0.15 },
   },
   spitfire: {
@@ -200,7 +203,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -4.4, z: 0.3, height: 1.3, chord: 1.5, tipChord: 0.75, sweep: 0.65 },
     engines: [{ at: [3.5, 0, 0], prop: 1.62, blades: 4, radius: 0, length: 0, radial: false }],
     struts: [],
-    cockpit: { open: false, x: -0.95, z: 0.5, length: 1.75, width: 0.33, height: 0.5 },
+    cockpit: { open: false, x: -0.24, z: 0.5, length: 1.75, width: 0.33, height: 0.5 },
   },
   fw190: {
     id: 'fw190', side: 'nat', paint: 'red', boxiness: 2.1,
@@ -227,11 +230,11 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     tailplane: { z: 1.0, x: -4.0, chord: 1.15, semispan: 1.95, thickness: 0.08, plain: true, stations: [[0, 0, 1, 0], [0.9, 0.55, 0.55, 0], [1, 0.75, 0.35, 0]] },
     fin: { x: -3.6, z: 0.5, height: 1.75, chord: 1.95, tipChord: 0.7, sweep: 1.15 },
     engines: [
-      { at: [1.75, 2.05, -0.62], prop: 0, blades: 0, radius: 0.44, length: 3.9, radial: false, jet: true },
-      { at: [1.75, -2.05, -0.62], prop: 0, blades: 0, radius: 0.44, length: 3.9, radial: false, jet: true },
+      { at: [1.75, 2.29, -0.62], prop: 0, blades: 0, radius: 0.44, length: 3.9, radial: false, jet: true },
+      { at: [1.75, -2.29, -0.62], prop: 0, blades: 0, radius: 0.44, length: 3.9, radial: false, jet: true },
     ],
     struts: [],
-    cockpit: { open: false, x: 0.15, z: 0.5, length: 2.1, width: 0.36, height: 0.52 },
+    cockpit: { open: false, x: 0.4, z: 0.5, length: 2.1, width: 0.36, height: 0.52 },
   },
   b17: {
     id: 'b17', side: 'rep', paint: 'blue', boxiness: 2.1,
@@ -243,9 +246,9 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       stations: [[0, 0, 1, 0], [0.12, 0.12, 0.96, 0.15], [0.9, 2.1, 0.45, 1.3], [0.97, 2.55, 0.33, 1.42], [1, 3.0, 0.18, 1.46]] }],
     tailplane: { z: 0.6, x: -8.0, chord: 3.0, semispan: 6.5, thickness: 0.1, plain: true, stations: ROUND },
     fin: { x: -6.2, z: 0.8, height: 3.7, chord: 5.0, tipChord: 1.7, sweep: 2.5 },
-    engines: ([[3.4, 4.9], [-3.4, 4.9], [7.1, 4.45], [-7.1, 4.45]] as const).map(([y, x]) => ({ at: [x, y, Math.abs(y) > 5 ? -0.12 : -0.42] as [number, number, number], prop: 1.75, blades: 3, radius: 0.72, length: 2.3, radial: true })),
+    engines: ([[3.03, 4.9], [-3.03, 4.9], [6.5, 4.45], [-6.5, 4.45]] as const).map(([y, x]) => ({ at: [x, y, Math.abs(y) > 5 ? -0.12 : -0.42] as [number, number, number], prop: 1.75, blades: 3, radius: 0.72, length: 2.3, radial: true })),
     struts: [],
-    cockpit: { open: false, x: 5.6, z: 0.85, length: 2.4, width: 0.75, height: 0.72 },
+    cockpit: { open: false, x: 4.31, z: 0.85, length: 2.4, width: 0.75, height: 0.72 },
     glassNose: { x: 7.95, length: 1.3, radius: 0.82, z: -0.06 },
   },
   ju87: {
@@ -262,7 +265,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     engines: [{ at: [3.8, 0, 0], prop: 1.68, blades: 3, radius: 0, length: 0, radial: false }],
     struts: [[[0.35, 1.86, -0.95], [0.35, 1.86, -1.75], 0.34], [[-5.6, 0.12, 0.05], [-5.7, 1.3, 0.6], 0.06]],
     wheels: { at: [0.35, 1.86, -1.95], radius: 0.42, spat: true },
-    cockpit: { open: false, x: -0.75, z: 0.55, length: 3.3, width: 0.42, height: 0.58 },
+    cockpit: { open: false, x: 0.1, z: 0.55, length: 3.3, width: 0.42, height: 0.58 },
   },
   mosquito: {
     id: 'mosquito', side: 'rep', paint: 'blue', boxiness: 2.1,
@@ -275,8 +278,8 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     tailplane: { z: 0.36, x: -6.3, chord: 1.65, semispan: 3.1, thickness: 0.09, plain: true, stations: [[0, 0, 1, 0], [0.9, 0.4, 0.6, 0], [1, 0.62, 0.34, 0]] },
     fin: { x: -6.0, z: 0.35, height: 2.15, chord: 2.0, tipChord: 0.85, sweep: 0.9 },
     engines: [
-      { at: [3.75, 2.55, -0.22], prop: 1.83, blades: 3, radius: 0.52, length: 3.4, radial: false },
-      { at: [3.75, -2.55, -0.22], prop: 1.83, blades: 3, radius: 0.52, length: 3.4, radial: false },
+      { at: [3.94, 2.42, -0.22], prop: 1.83, blades: 3, radius: 0.52, length: 3.4, radial: false },
+      { at: [3.94, -2.42, -0.22], prop: 1.83, blades: 3, radius: 0.52, length: 3.4, radial: false },
     ],
     struts: [],
     cockpit: { open: false, x: 1.75, z: 0.66, length: 2.2, width: 0.52, height: 0.6 },
@@ -294,7 +297,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -4.0, z: 0.3, height: 1.6, chord: 1.75, tipChord: 0.75, sweep: 0.7 },
     engines: [{ at: [3.35, 0, 0], prop: 2.0, blades: 4, radius: 0.7, length: 1.2, radial: true }],
     struts: [],
-    cockpit: { open: false, bubble: true, x: -1.55, z: 0.52, length: 2.0, width: 0.37, height: 0.56 },
+    cockpit: { open: false, bubble: true, x: -1.2, z: 0.52, length: 2.0, width: 0.37, height: 0.56 },
   },
 
   ho229: {
@@ -326,7 +329,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -1.0, z: 0.3, height: 1.5, chord: 1.95, tipChord: 0.85, sweep: 1.15 },
     engines: [{ at: [-2.85, 0, 0.05], prop: 0, blades: 0, radius: 0.2, length: 1, radial: false, rocket: true }],
     struts: [],
-    cockpit: { open: false, x: 0.35, z: 0.55, length: 1.55, width: 0.36, height: 0.5 },
+    cockpit: { open: false, x: 1.2, z: 0.55, length: 1.55, width: 0.36, height: 0.5 },
   },
   p51: {
     id: 'p51', side: 'rep', paint: 'blue', boxiness: 2.4,
@@ -342,7 +345,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     // The radiator under the belly.
     bodies: [{ y: 0, intake: true, sections: [[-3.5, 0.12, 0.1, 0.06, -0.42], [-2.6, 0.26, 0.2, 0.26, -0.56], [-1.4, 0.32, 0.25, 0.36, -0.62], [-0.3, 0.3, 0.16, 0.24, -0.76]] }],
     struts: [],
-    cockpit: { open: false, bubble: true, x: -0.95, z: 0.44, length: 2.5, width: 0.35, height: 0.58 },
+    cockpit: { open: false, bubble: true, x: -0.4, z: 0.44, length: 2.5, width: 0.35, height: 0.58 },
   },
   p38: {
     id: 'p38', side: 'rep', paint: 'blue', boxiness: 2.1,
@@ -363,7 +366,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       { y: 2.04, sections: [[-4.4, 0.03, 0.08, 0.08, -0.03], [-3.7, 0.12, 0.24, 0.24, -0.03], [-3.0, 0.16, 0.26, 0.26, -0.03]], intake: true },
     ],
     struts: [], noseWheel: true,
-    cockpit: { open: false, x: 0.35, z: 0.5, length: 2.3, width: 0.4, height: 0.56 },
+    cockpit: { open: false, x: 0.88, z: 0.5, length: 2.3, width: 0.4, height: 0.56 },
   },
   bf109g: {
     id: 'bf109g', side: 'nat', paint: 'red', boxiness: 2.2,
@@ -382,7 +385,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       { y: 1.35, intake: true, sections: [[-1.15, 0.2, 0.04, 0.03, -0.44], [-0.7, 0.36, 0.09, 0.1, -0.46], [-0.15, 0.37, 0.09, 0.12, -0.47]] },
     ],
     struts: [],
-    cockpit: { open: false, x: -0.6, z: 0.42, length: 1.9, width: 0.33, height: 0.5 },
+    cockpit: { open: false, x: -0.06, z: 0.42, length: 1.9, width: 0.33, height: 0.5 },
   },
   yak3: {
     id: 'yak3', side: 'rep', paint: 'blue', boxiness: 2.2,
@@ -397,7 +400,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     engines: [{ at: [3.15, 0, 0], prop: 1.5, blades: 3, radius: 0, length: 0, radial: false }],
     bodies: [{ y: 0, intake: true, sections: [[-2.6, 0.12, 0.1, 0.05, -0.38], [-1.9, 0.26, 0.18, 0.18, -0.48], [-1.0, 0.31, 0.18, 0.22, -0.55], [-0.4, 0.29, 0.12, 0.16, -0.6]] }],
     struts: [],
-    cockpit: { open: false, bubble: true, x: -0.85, z: 0.42, length: 2.1, width: 0.33, height: 0.5 },
+    cockpit: { open: false, bubble: true, x: -0.1, z: 0.42, length: 2.1, width: 0.33, height: 0.5 },
   },
   zero: {
     id: 'zero', side: 'nat', paint: 'red', boxiness: 2,
@@ -412,7 +415,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     engines: [{ at: [2.75, 0, 0], prop: 1.52, blades: 3, radius: 0.6, length: 1.05, radial: true }],
     struts: [],
     // The long greenhouse canopy.
-    cockpit: { open: false, x: -0.85, z: 0.46, length: 2.9, width: 0.37, height: 0.56 },
+    cockpit: { open: false, x: -0.08, z: 0.46, length: 2.9, width: 0.37, height: 0.56 },
   },
   do335: {
     id: 'do335', side: 'nat', paint: 'red', boxiness: 2.1,
@@ -431,7 +434,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     ],
     bodies: [{ y: 0, intake: true, sections: [[-4.6, 0.2, 0.1, 0.06, -0.55], [-3.4, 0.36, 0.2, 0.26, -0.72], [-2.0, 0.42, 0.2, 0.3, -0.86], [-1.2, 0.38, 0.12, 0.2, -0.94]] }],
     struts: [], noseWheel: true,
-    cockpit: { open: false, x: 0.75, z: 0.68, length: 2.4, width: 0.42, height: 0.6 },
+    cockpit: { open: false, x: 1.93, z: 0.68, length: 2.4, width: 0.42, height: 0.6 },
   },
   sm79: {
     id: 'sm79', side: 'nat', paint: 'red', boxiness: 3,
@@ -445,8 +448,8 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -6.3, z: 0.5, height: 2.3, chord: 2.7, tipChord: 1.2, sweep: 1.1 },
     engines: [
       { at: [6.35, 0, 0], prop: 1.6, blades: 3, radius: 0.72, length: 1.35, radial: true },
-      { at: [4.5, 3.05, -0.35], prop: 1.6, blades: 3, radius: 0.7, length: 2.3, radial: true },
-      { at: [4.5, -3.05, -0.35], prop: 1.6, blades: 3, radius: 0.7, length: 2.3, radial: true },
+      { at: [4.5, 2.6, -0.55], prop: 1.6, blades: 3, radius: 0.7, length: 2.3, radial: true },
+      { at: [4.5, -2.6, -0.55], prop: 1.6, blades: 3, radius: 0.7, length: 2.3, radial: true },
     ],
     // The hump that gave it its nickname, "gobbo", and the bomb aimer's gondola.
     bodies: [
@@ -454,7 +457,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       { y: 0, sections: [[-4.2, 0.2, 0.3, 0.08, -0.72], [-3.0, 0.4, 0.4, 0.4, -0.95], [-1.4, 0.45, 0.4, 0.5, -1.02], [-0.3, 0.3, 0.3, 0.12, -1.0]] },
     ],
     struts: [],
-    cockpit: { open: false, x: 2.85, z: 0.9, length: 2.0, width: 0.66, height: 0.66 },
+    cockpit: { open: false, x: 2.4, z: 0.9, length: 2.0, width: 0.66, height: 0.66 },
   },
   sb2: {
     id: 'sb2', side: 'rep', paint: 'blue', boxiness: 2.2,
@@ -489,8 +492,8 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
     fin: { x: -7.4, z: 0.5, height: 2.5, chord: 3.0, tipChord: 1.5, sweep: 1.1 },
     engines: [
       { at: [6.35, 0, 0], prop: 1.7, blades: 3, radius: 0.72, length: 1.35, radial: true },
-      { at: [4.75, 3.4, -0.45], prop: 1.7, blades: 3, radius: 0.72, length: 2.5, radial: true },
-      { at: [4.75, -3.4, -0.45], prop: 1.7, blades: 3, radius: 0.72, length: 2.5, radial: true },
+      { at: [4.1, 2.85, -0.45], prop: 1.7, blades: 3, radius: 0.72, length: 2.5, radial: true },
+      { at: [4.1, -2.85, -0.45], prop: 1.7, blades: 3, radius: 0.72, length: 2.5, radial: true },
     ],
     // The gunner's turret on its back and the bomb aimer's gondola.
     bodies: [
@@ -498,7 +501,7 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       { y: 0, sections: [[-4.4, 0.2, 0.3, 0.08, -0.86], [-3.2, 0.42, 0.4, 0.38, -1.08], [-1.6, 0.46, 0.4, 0.44, -1.12], [-0.4, 0.3, 0.3, 0.12, -1.1]] },
     ],
     // Fixed undercarriage in large spats, below the outer engines.
-    struts: [[[3.5, 3.4, -0.9], [3.6, 3.4, -2.2], 0.42]],
+    struts: [[[3.5, 2.85, -0.9], [3.6, 2.85, -2.2], 0.42]],
     wheels: { at: [3.6, 3.4, -2.35], radius: 0.6, spat: true },
     cockpit: { open: false, x: 3.0, z: 1.05, length: 2.0, width: 0.72, height: 0.66 },
   },
@@ -512,11 +515,11 @@ const DRAWN: Record<Exclude<PlaneId, 'titan' | 'hydra'>, PlaneShape> = {
       stations: [[0, 0, 1, 0], [0.42, 0.3, 0.92, 0.35], [0.95, 2.6, 0.42, 1.2], [1, 3.1, 0.26, 1.27]] }],
     tailplane: { z: 1.55, x: -13.4, chord: 3.6, semispan: 8.2, thickness: 0.1, plain: true, stations: [[0, 0, 1, 0], [0.93, 0.9, 0.62, 0], [1, 1.3, 0.4, 0]] },
     fin: { x: -11.8, z: 1.3, height: 5.2, chord: 5.4, tipChord: 2.4, sweep: 2.4 },
-    engines: ([5.2, -5.2, 9.7, -9.7, 14.2, -14.2] as const).map((y) => ({ at: [6.7 - Math.abs(y) * 0.05, y, 1.85 + Math.abs(y) * 0.025] as [number, number, number], prop: 1.65, blades: 3, radius: 0.72, length: 2.3, radial: true })),
+    engines: ([3.56, -3.56, 7.43, -7.43, 11.7, -11.7] as const).map((y) => ({ at: [6.7 - Math.abs(y) * 0.076, y, 1.97 + Math.abs(y) * 0.02] as [number, number, number], prop: 1.65, blades: 3, radius: 0.72, length: 2.3, radial: true })),
     // Braces from the bottom of the fuselage to the wings.
     struts: [[[1.6, 1.5, -1.7], [2.2, 9.4, 1.55], 0.3], [[-0.6, 1.5, -1.7], [-1.0, 9.4, 1.6], 0.24]],
     wheels: { at: [4.4, 2.05, -2.25], radius: 0.62, spat: false, row: 5 },
-    cockpit: { open: false, x: 7.4, z: 1.55, length: 2.3, width: 0.95, height: 0.85 },
+    cockpit: { open: false, x: 4.5, z: 1.55, length: 2.3, width: 0.95, height: 0.85 },
   },
   // Built by zeppelin.ts; only the engines are used from here.
   zeppelin: {
@@ -544,5 +547,5 @@ const outer = (y: number): EngineShape => ({ ...DRAWN.b17.engines[2], at: [3.95,
 export const SHAPES: Record<PlaneId, PlaneShape> = {
   ...DRAWN,
   hydra: { ...DRAWN.zeppelin, id: 'hydra' },
-  titan: scaled({ ...DRAWN.b17, side: 'nat', paint: 'red', engines: [...DRAWN.b17.engines, outer(10.8), outer(-10.8)] }, 2, 'titan'),
+  titan: scaled({ ...DRAWN.b17, side: 'nat', paint: 'red', engines: [...DRAWN.b17.engines, outer(10), outer(-10)] }, 2, 'titan'),
 };

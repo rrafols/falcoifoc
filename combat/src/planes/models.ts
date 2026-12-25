@@ -14,9 +14,14 @@ export interface ModelSource {
   credit?: string;
 }
 
-/** Built by our own code from the shapes in shapes.ts. */
+/** Built by our own code from the shapes in shapes.ts, and the measured ones in details/ where there are. */
 const coded = (id: PlaneId): ModelSource => ({
-  load: async (paint) => (await import('./coded')).codedModel(paint ? { ...SHAPES[id], paint } : SHAPES[id]),
+  load: async (paint) => {
+    const [{ codedModel }, { DETAILS }, { scaledDetail }] = await Promise.all([import('./coded'), import('./details'), import('./detailed-scale')]);
+    let detail = DETAILS[id];
+    if (id === 'titan' && !detail && DETAILS.b17) detail = scaledDetail(DETAILS.b17, 2, SHAPES.titan.engines, [4, 5], 2);
+    return codedModel({ ...SHAPES[id], paint: paint ?? SHAPES[id].paint, detail });
+  },
 });
 
 export interface GltfOptions {

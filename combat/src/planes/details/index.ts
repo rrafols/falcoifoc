@@ -1,0 +1,31 @@
+// The detailed shapes there are; the others are drawn from shapes.ts alone.
+import type { PlaneId } from '../specs';
+import type { Detail } from './format';
+import { detail as i15 } from './i15';
+import { detail as i16 } from './i16';
+import { detail as cr32 } from './cr32';
+import { detail as bf109 } from './bf109';
+import { detail as ju52 } from './ju52';
+import { detail as he111 } from './he111';
+import { detail as spitfire } from './spitfire';
+import { detail as fw190 } from './fw190';
+import { detail as me262 } from './me262';
+import { detail as b17 } from './b17';
+import { detail as ju87 } from './ju87';
+import { detail as mosquito } from './mosquito';
+import { detail as me163 } from './me163';
+import { detail as p51 } from './p51';
+import { detail as p38 } from './p38';
+import { detail as bf109g } from './bf109g';
+import { detail as yak3 } from './yak3';
+import { detail as zero } from './zero';
+import { detail as do335 } from './do335';
+import { detail as sm79 } from './sm79';
+import { detail as sm81 } from './sm81';
+import { detail as me323 } from './me323';
+import { detail as f4u } from './f4u';
+import { detail as ho229 } from './ho229';
+import { detail as sb2 } from './sb2';
+import { detail as titan } from './titan';
+
+export const DETAILS: Partial<Record<PlaneId, Detail | null>> = { i15, i16, cr32, bf109, ju52, he111, spitfire, fw190, me262, b17, ju87, mosquito, me163, p51, p38, bf109g, yak3, zero, do335, sm79, sm81, me323, f4u, ho229, sb2, titan };

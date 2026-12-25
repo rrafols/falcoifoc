@@ -9,18 +9,25 @@ export interface Mip {
 }
 export type Kind = 'colour' | 'normals' | 'surface';
 
+const OPAQUE = 0xff000000;
+const LIGHT = Uint16Array.from({ length: 256 }, (_, i) => i * i), NUMBER = Uint8Array.from({ length: 4096 }, (_, i) => Math.sqrt(i * 16 + 8) + 0.5);
 /** `px`: RGBA. Colours are averaged as light, not as numbers, or fine lines would darken with distance. */
 export function halve({ data, width, height }: Mip, colour: boolean): Mip {
   const w = Math.max(1, width >> 1), h = Math.max(1, height >> 1), out = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
+  const from = new Uint32Array(data.buffer, data.byteOffset, width * height), to = new Uint32Array(out.buffer);
+  for (let y = 0, o = 0; y < h; y++) {
     const r0 = Math.min(height - 1, y * 2) * width, r1 = Math.min(height - 1, y * 2 + 1) * width;
-    for (let x = 0; x < w; x++) {
-      const x0 = Math.min(width - 1, x * 2), x1 = Math.min(width - 1, x * 2 + 1), a = (r0 + x0) * 4, b = (r0 + x1) * 4, c = (r1 + x0) * 4, d = (r1 + x1) * 4, o = (y * w + x) * 4;
-      for (let k = 0; k < 3; k++) {
-        const p = data[a + k], q = data[b + k], r = data[c + k], s = data[d + k];
-        out[o + k] = colour ? Math.sqrt((p * p + q * q + r * r + s * s) / 4) + 0.5 : (p + q + r + s + 2) >> 2;
+    for (let x = 0; x < w; x++, o++) {
+      const x0 = Math.min(width - 1, x * 2), x1 = Math.min(width - 1, x * 2 + 1), a = from[r0 + x0], b = from[r0 + x1], c = from[r1 + x0], d = from[r1 + x1];
+      if (a === b && a === c && a === d) to[o] = a;
+      else if (colour) {
+        const R = LIGHT[a & 255] + LIGHT[b & 255] + LIGHT[c & 255] + LIGHT[d & 255], G = LIGHT[(a >>> 8) & 255] + LIGHT[(b >>> 8) & 255] + LIGHT[(c >>> 8) & 255] + LIGHT[(d >>> 8) & 255], B = LIGHT[(a >>> 16) & 255] + LIGHT[(b >>> 16) & 255] + LIGHT[(c >>> 16) & 255] + LIGHT[(d >>> 16) & 255];
+        to[o] = NUMBER[R >> 6] | (NUMBER[G >> 6] << 8) | (NUMBER[B >> 6] << 16) | OPAQUE;
+      } else {
+        // Two channels at a time: there is room for the sums between them.
+        const rb = (a & 0xff00ff) + (b & 0xff00ff) + (c & 0xff00ff) + (d & 0xff00ff) + 0x20002, g = ((a >>> 8) & 255) + ((b >>> 8) & 255) + ((c >>> 8) & 255) + ((d >>> 8) & 255) + 2;
+        to[o] = ((rb >>> 2) & 0xff00ff) | ((g >> 2) << 8) | OPAQUE;
       }
-      out[o + 3] = 255;
     }
   }
   return { data: out, width: w, height: h };
@@ -64,16 +71,43 @@ function ends(): void {
 /** BC7, mode 6: 16 steps between two colours of 8 bits. For what is looked at from nearby. */
 function bc7(m: Mip): Uint8Array<ArrayBuffer> {
   const bw = Math.ceil(m.width / 4), bh = Math.ceil(m.height / 4), out = new Uint8Array(bw * bh * 16);
-  const steps = new Uint8Array(16);
+  const steps = new Uint8Array(16), R = new Uint8Array(16), G = new Uint8Array(16), B = new Uint8Array(16), { width, height } = m;
+  const texels = new Uint32Array(m.data.buffer, m.data.byteOffset, width * height);
   let at = 0;
+  // Written out, without `fetch` and `ends`: most of the painting time goes by here.
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++, at += 16) {
-    fetch(m, bx, by);
-    ends();
-    // Seven bits each, and an eighth that is always 1: opaque needs it.
-    let a0 = lo[0] >> 1, a1 = lo[1] >> 1, a2 = lo[2] >> 1, b0 = hi[0] >> 1, b1 = hi[1] >> 1, b2 = hi[2] >> 1;
-    const dx = (b0 - a0) * 2, dy = (b1 - a1) * 2, dz = (b2 - a2) * 2, len = dx * dx + dy * dy + dz * dz, k = len ? 15 / len : 0;
+    let r0 = 255, r1 = 0, g0 = 255, g1 = 0, c0 = 255, c1 = 0, sr = 0, sg = 0, sb = 0;
+    const whole = bx * 4 + 3 < width;
+    for (let y = 0, i = 0; y < 4; y++) {
+      const row = Math.min(height - 1, by * 4 + y) * width + bx * 4;
+      for (let x = 0; x < 4; x++, i++) {
+        const q = texels[whole ? row + x : Math.min(row - bx * 4 + width - 1, row + x)], r = q & 255, g = (q >>> 8) & 255, b = (q >>> 16) & 255;
+        R[i] = r, G[i] = g, B[i] = b;
+        sr += r, sg += g, sb += b;
+        if (r < r0) r0 = r;
+        if (r > r1) r1 = r;
+        if (g < g0) g0 = g;
+        if (g > g1) g1 = g;
+        if (b < c0) c0 = b;
+        if (b > c1) c1 = b;
+      }
+    }
+    // Channels that fall while the widest one grows go from their highest to their lowest.
+    const wr = r1 - r0, wg = g1 - g0, wb = c1 - c0, M = wr >= wg && wr >= wb ? R : wg >= wb ? G : B, mean = (M === R ? sr : M === G ? sg : sb) / 16;
+    let kr = 0, kg = 0, kb = 0;
     for (let i = 0; i < 16; i++) {
-      const j = i * 4, t = ((block[j] - a0 * 2 - 1) * dx + (block[j + 1] - a1 * 2 - 1) * dy + (block[j + 2] - a2 * 2 - 1) * dz) * k;
+      const d = M[i] - mean;
+      kr += R[i] * d, kg += G[i] * d, kb += B[i] * d;
+    }
+    if (kr < 0) [r0, r1] = [r1, r0];
+    if (kg < 0) [g0, g1] = [g1, g0];
+    if (kb < 0) [c0, c1] = [c1, c0];
+    // Seven bits each, and an eighth that is always 1: opaque needs it.
+    let a0 = r0 >> 1, a1 = g0 >> 1, a2 = c0 >> 1, b0 = r1 >> 1, b1 = g1 >> 1, b2 = c1 >> 1;
+    const dx = (b0 - a0) * 2, dy = (b1 - a1) * 2, dz = (b2 - a2) * 2, len = dx * dx + dy * dy + dz * dz, k = len ? 15 / len : 0;
+    const base = (a0 * 2 + 1) * dx + (a1 * 2 + 1) * dy + (a2 * 2 + 1) * dz;
+    for (let i = 0; i < 16; i++) {
+      const t = (R[i] * dx + G[i] * dy + B[i] * dz - base) * k;
       steps[i] = t <= 0 ? 0 : t >= 15 ? 15 : t + 0.5;
     }
     if (steps[0] > 7) {

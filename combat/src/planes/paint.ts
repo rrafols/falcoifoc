@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { lite } from '../device';
 import { forgetUpload, freeAfterUpload, uploadSoon } from '../uploads';
 import type { Mip } from './compress';
-import { H, Livery, squadron, W, type Packed, type Painted } from './livery';
+import { Livery, SMALL, squadron, type Packed, type Painted } from './livery';
 import PaintWorker from './paint.worker?worker';
 import type { PlaneShape } from './shapes';
 
@@ -36,7 +36,7 @@ async function paint(shape: PlaneShape, relief: boolean): Promise<Sheets> {
     pending.set(id, done);
     worker!.postMessage({ id, shape, relief, pack, small: lite });
   });
-  return sheets ?? { painted: new Livery(shape).paint(relief) }; // no worker: here, then
+  return sheets ?? { painted: new Livery(shape).paint(relief, lite ? SMALL : 1) }; // no worker: here, then
 }
 
 const ready = <T extends THREE.Texture>(t: T): T => {
@@ -47,7 +47,7 @@ const ready = <T extends THREE.Texture>(t: T): T => {
   return freeAfterUpload(t);
 };
 function compressed(mips: Mip[], format: THREE.CompressedPixelFormat): THREE.CompressedTexture {
-  const t = new THREE.CompressedTexture(mips, W, H, format, THREE.UnsignedByteType);
+  const t = new THREE.CompressedTexture(mips, mips[0].width, mips[0].height, format, THREE.UnsignedByteType);
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   return t;
@@ -78,8 +78,8 @@ export async function paintTextures(shape: PlaneShape): Promise<PaintTextures> {
         const { normals, surface } = sheets.packed.relief!;
         return { normals: ready(compressed(normals, THREE.RED_GREEN_RGTC2_Format)), surface: ready(compressed(surface, THREE.RGB_S3TC_DXT1_Format)) };
       }
-      const { painted } = sheets, { relief } = painted;
-      const normals = new THREE.DataTexture(relief!.normals, painted.colour.width, painted.colour.height);
+      const { relief } = sheets.painted;
+      const normals = new THREE.DataTexture(relief!.normals.data, relief!.normals.width, relief!.normals.height);
       normals.minFilter = THREE.LinearMipmapLinearFilter;
       normals.magFilter = THREE.LinearFilter;
       normals.generateMipmaps = true;

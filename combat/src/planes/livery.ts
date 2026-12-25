@@ -1,12 +1,15 @@
-// Paint and markings of the coded aircraft, drawn into one texture seen from above, below and the side.
+// Paint and markings of the coded aircraft, drawn into one texture seen from above, below and the side
+// (paint-map.ts), under joints, rivets and wear (paint-skin.ts).
 //
 // Republican: red bands around the fuselage and wing tips, rudder in the red-yellow-purple flag.
 // Nationalist: black discs, white wing tips with a black saltire, white rudder with a black saltire.
 import { compress, type Mip } from './compress';
+import { Brush, type Sheet } from './paint-brush';
+import { H, PaintMap, W, type P2, type View, type Zone } from './paint-map';
+import { finsOf, SkinPainter } from './paint-skin';
+import { weather } from './paint-tiles';
 import type { PlaneShape } from './shapes';
 import { SPECS } from './specs';
-
-const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 export type Paint = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'blue' | 'red' | Scheme;
 /** Schemes the player can earn (progress.ts), with the colour of the bands. */
@@ -21,10 +24,7 @@ export const swatch = (p: Paint): string => {
 /** Paints of the fictional squadrons: all alike but for the colours. */
 export const squadron = (p: Paint): boolean => p in BANDS;
 
-export const W = 2048, H = 3200; // top view | bottom view, then the side view, then plain patches
-const VIEW_H = 2048, SIDE_H = 1024;
-
-export type View = 'top' | 'bottom' | 'side' | 'plainTop' | 'plainBottom';
+export { H, W, viewAt, type View } from './paint-map';
 
 const COLOURS: Record<Paint, { top: string; blotches: string[]; bottom: string; splinter?: boolean }> = {
   rep: { top: '#4a5a34', blotches: [], bottom: '#9fb2bd' },
@@ -42,9 +42,7 @@ const COLOURS: Record<Paint, { top: string; blotches: string[]; bottom: string; 
   gold: { top: '#c79a2e', blotches: [], bottom: '#dcbf73' },
 };
 
-type Sheet = OffscreenCanvasRenderingContext2D;
-
-/** The finished sheets, W × H each; or compressed ones, ready for the graphics card. */
+/** The finished sheets, W × H each (the surface half as wide and high); or compressed ones, ready for the graphics card. */
 export interface Packed {
   colour: Mip[];
   relief?: { normals: Mip[]; surface: Mip[] };
@@ -52,352 +50,316 @@ export interface Packed {
 export interface Painted {
   colour: ImageBitmap;
   /** Panel lines, rivets and ribs as normals (RGBA); roughness (green) and metalness (blue). */
-  relief?: { normals: Uint8Array<ArrayBuffer>; surface: ImageBitmap };
+  relief?: { normals: Mip; surface: ImageBitmap };
 }
+/** Share of the size for phones: no more memory than before the sheets grew. */
+export const SMALL = 15 / 32;
 
 /** Where things are on the sheets, and how to paint them (paint.ts does it in a worker). */
 export class Livery {
-  private x0: number; // rear end
-  private length: number;
-  private half: number; // semi-span shown
-  private z0: number;
-  private height: number;
+  private map: PaintMap;
 
   constructor(private shape: PlaneShape) {
-    const spec = SPECS[shape.id];
-    const hulls = [...shape.fuselage, ...(shape.bodies ?? []).flatMap((b) => b.sections)];
-    const xs = [...hulls.map((s) => s[0]), ...shape.engines.map((e) => e.at[0])];
-    this.x0 = Math.min(...xs, shape.fin.x - shape.fin.chord - 0.2) - 0.1;
-    this.length = Math.max(...xs) + 0.1 - this.x0;
-    this.half = spec.span / 2 + 0.05;
-    this.z0 = -Math.max(...hulls.map((s) => s[3] - s[4]), (shape.fin.below ?? 0) - shape.fin.z) - 0.1;
-    this.height = Math.max(shape.fin.z + shape.fin.height, ...hulls.map((s) => s[2] + s[4])) + 0.2 - this.z0;
+    this.map = new PaintMap(shape);
   }
 
   /** Paints the aircraft. `withRelief`: also the sheets that don't depend on the colours. */
-  paint(withRelief: boolean): Painted {
-    const { g, relief, surf } = this.draw();
+  paint(withRelief: boolean, scale = 1): Painted {
+    const { g, relief, surf } = this.draw(scale, withRelief);
     return {
       colour: g.canvas.transferToImageBitmap(),
-      relief: withRelief ? { normals: reliefNormals(relief), surface: surf.canvas.transferToImageBitmap() } : undefined,
+      relief: withRelief ? { normals: { data: reliefNormals(relief), width: W * scale, height: H * scale }, surface: surf.canvas.transferToImageBitmap() } : undefined,
     };
   }
   /** The same, compressed. */
   pack(withRelief: boolean): Packed {
-    const { g, relief, surf } = this.draw(), pixels = (s: Sheet) => new Uint8Array(s.getImageData(0, 0, W, H).data.buffer);
+    const { g, relief, surf } = this.draw(1, withRelief), pixels = (s: Sheet) => new Uint8Array(s.getImageData(0, 0, s.canvas.width, s.canvas.height).data.buffer);
     return {
       colour: compress(pixels(g), W, H, 'colour'),
-      relief: withRelief ? { normals: compress(reliefNormals(relief), W, H, 'normals'), surface: compress(pixels(surf), W, H, 'surface') } : undefined,
+      relief: withRelief ? { normals: compress(reliefNormals(relief), W, H, 'normals'), surface: compress(pixels(surf), W / 2, H / 2, 'surface') } : undefined,
     };
   }
 
-  private draw(): { g: Sheet; relief: Sheet; surf: Sheet } {
-    const { shape } = this, spec = SPECS[shape.id];
-    const c = new OffscreenCanvas(W, H);
-    const g = c.getContext('2d')!;
-    const col = COLOURS[shape.paint];
-    g.fillStyle = col.top;
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = col.bottom;
-    g.fillRect(W / 2, 0, W / 2, VIEW_H);
-    g.fillRect(W / 2, VIEW_H + SIDE_H, W / 2, H - VIEW_H - SIDE_H);
-
-    // Camouflage on the top and side views, always the same for a type.
-    let seed = 7 + shape.id.charCodeAt(0) * 31 + shape.id.charCodeAt(1);
+  private draw(scale: number, withRelief: boolean): { g: Sheet; relief: Sheet; surf: Sheet } {
+    const { shape, map } = this, { zones } = map, spec = SPECS[shape.id], col = COLOURS[shape.paint];
+    // Always the same for a type, whatever its colours: the relief is shared.
+    const first = 7 + shape.id.charCodeAt(0) * 31 + shape.id.charCodeAt(1);
+    let seed = first;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) & 0xffff) / 0xffff;
-    this.view(g, 'top', () => this.camouflage(g, col.blotches, !!col.splinter, rnd, this.x0, -this.half, this.length, this.half * 2));
-    this.view(g, 'side', () => {
-      this.camouflage(g, col.blotches, !!col.splinter, rnd, this.x0, this.z0, this.length, this.height);
-      // Lighter underside, softly blended.
-      const grad = g.createLinearGradient(0, -0.32 * (shape.fuselage[4]?.[3] ?? 1), 0, -0.62 * (shape.fuselage[4]?.[3] ?? 1));
-      grad.addColorStop(0, `${col.bottom}00`);
-      grad.addColorStop(1, col.bottom);
-      g.fillStyle = grad;
-      g.fillRect(this.x0, this.z0, this.length, -this.z0);
+    const g = sheet(scale, col.top), relief = sheet(scale, '#808080', withRelief), surf = sheet(scale / 2, '#007a00', withRelief);
+    g.fillStyle = col.bottom;
+    g.fillRect(W / 2, 0, W / 2, zones.side.box[1] - 4);
+
+    const hard = !!col.splinter, big = map.x1 - map.x0 > 10.2;
+    const spots = camouflage(col.blotches, hard, rnd, map.x0, map.x1, map.z0, map.z1, big);
+    if (spots.length) {
+      // The tailplane and the lower wing have spots of their own, on the plain colour.
+      for (const z of [zones.top, zones.tailTop, zones.lowTop]) within(g, z, () => {
+        if (z !== zones.top) g.fillStyle = col.top, g.fillRect(...z.box);
+        for (const s of camouflage(col.blotches, hard, rnd, map.x0, map.x1, -map.half, map.half, big)) blot(g, z, s.colour, s.points.map(([x, y]) => [z.x(x), z.y(y)]), hard);
+      });
+      this.spine(g, zones.top, spots, col.top, hard);
+    }
+    within(g, zones.side, () => {
+      for (const s of spots) blot(g, zones.side, s.colour, s.points.map(([x, y]) => [zones.side.x(x), zones.side.y(y)]), hard);
+      this.belly(g, zones.side, col.bottom);
     });
     if (squadron(shape.paint)) this.squadron(g, shape, spec.span);
     else if (shape.side === 'rep') this.republican(g, shape, spec.span);
     else this.nationalist(g, shape, spec.span);
-    const relief = this.sheet('#808080'), surf = this.sheet('#007a00');
-    this.detail(g, relief, surf, shape, rnd);
-    return { g, relief, surf };
-  }
-
-  private sheet(fill: string): Sheet {
-    const g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
-    g.fillStyle = fill;
+    // Paint that has been in the sun and the rain, markings and all.
+    g.fillStyle = g.createPattern(weather(), 'repeat')!;
     g.fillRect(0, 0, W, H);
-    return g;
-  }
-
-  /** Panel lines, rivets, fabric ribs, scratches, soot and dirt, all three sheets together. */
-  private detail(g: Sheet, relief: Sheet, surf: Sheet, s: PlaneShape, rnd: () => number): void {
-    const big = this.length > 14, fabric = !!s.wheels && !big;
-    const px = this.length / (W / 2); // m per texel along the plan views
-    const span = this.half * 2, w = s.wings[0];
-    const line = (x0: number, y0: number, x1: number, y1: number) => {
-      for (const [c, style, width] of [[relief, '#3a3a3a', 2.4], [g, 'rgba(0,0,0,0.34)', 1.5], [surf, '#00b800', 2]] as const) {
-        c.strokeStyle = style;
-        c.lineWidth = width * px;
-        c.beginPath();
-        c.moveTo(x0, y0);
-        c.lineTo(x1, y1);
-        c.stroke();
-      }
-      // Rivets on both sides of the joint.
-      const len = Math.hypot(x1 - x0, y1 - y0), n = Math.floor(len / (big ? 0.16 : 0.075)), nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
-      relief.fillStyle = '#b4b4b4';
-      g.fillStyle = 'rgba(0,0,0,0.16)';
-      for (let i = 1; i < n; i++) for (const d of [-1, 1]) {
-        const x = x0 + ((x1 - x0) * i) / n + nx * d * 5 * px, y = y0 + ((y1 - y0) * i) / n + ny * d * 5 * px;
-        relief.fillRect(x - px, y - px, 2 * px, 2 * px);
-        g.fillRect(x - px * 0.7, y - px * 0.7, 1.4 * px, 1.4 * px);
-      }
-    };
-    const each = (view: 'top' | 'bottom' | 'side', draw: () => void) => {
-      // The same transform on every sheet, one inside the other.
-      this.view(g, view, () => this.view(relief, view, () => this.view(surf, view, draw)));
-    };
-    const gap = big ? 0.75 : fabric ? 0.32 : 0.62;
-    for (const v of ['top', 'bottom'] as const) {
-      each(v, () => {
-        const back = w.x - w.chord * 1.05, front = w.x + 0.05;
-        for (let y = -this.half + gap / 2; y < this.half; y += gap) {
-          if (Math.abs(y) < s.fuselage[Math.floor(s.fuselage.length / 2)][1]) continue;
-          if (fabric) {
-            // Fabric over ribs: soft ridges.
-            relief.fillStyle = 'rgba(255,255,255,0.2)';
-            relief.fillRect(back, y - 0.03, front - back, 0.06);
-            relief.fillStyle = 'rgba(255,255,255,0.32)';
-            relief.fillRect(back, y - 0.01, front - back, 0.02);
-            g.fillStyle = 'rgba(0,0,0,0.09)';
-            g.fillRect(back, y + 0.02, front - back, 0.015);
-          } else line(back, y, front, y);
-        }
-        if (!fabric) {
-          // Along the span: spars and flaps follow the sweep.
-          const tip = w.stations[Math.max(0, w.stations.length - 2)];
-          for (const k of [0.17, 0.42, 0.7]) for (const sgn of [-1, 1]) line(w.x - k * w.chord, 0, w.x - tip[1] - k * w.chord * tip[2], sgn * tip[0] * w.semispan);
-        }
-        for (let x = this.x0 + gap; x < w.x - w.chord * 1.05; x += gap * 1.3) line(x, -0.9, x, 0.9);
-        // Access panels.
-        for (let i = 0; i < (big ? 26 : 12); i++) {
-          const y = (rnd() - 0.5) * span * 0.8, x = w.x - w.chord * (0.2 + 0.45 * rnd()), a = 0.1 + rnd() * 0.12, b = 0.08 + rnd() * 0.1;
-          line(x, y, x + a, y), line(x, y + b, x + a, y + b), line(x, y, x, y + b), line(x + a, y, x + a, y + b);
-        }
-        // Bare metal along the leading edge and where people walk.
-        for (let i = 0; i < 1500; i++) {
-          const sgn = rnd() < 0.5 ? -1 : 1, f = rnd(), root = rnd() < 0.3;
-          const [x, y] = root ? [w.x - rnd() * w.chord * 0.8, sgn * (0.45 + rnd() * 0.5)] : [edge(w, f) - rnd() ** 3 * 0.22, sgn * f * w.semispan];
-          const d = (0.3 + rnd() ** 2 * 1.9) * px * 1.5;
-          g.fillStyle = '#aab0b3';
-          surf.fillStyle = '#0050e0';
-          g.globalAlpha = surf.globalAlpha = 0.75;
-          for (const c of [g, surf]) {
-            c.beginPath();
-            c.ellipse(x, y, d * (0.8 + (i % 5) * 0.25), d * 0.6, i, 0, Math.PI * 2);
-            c.fill();
-          }
-        }
-        g.globalAlpha = surf.globalAlpha = 1;
-        // Soot behind the engines, oil and dirt running back.
-        for (const e of s.engines) streak(g, e.at[0] - (e.jet ? e.length : e.radius ? e.length + 0.3 : 1.6), e.at[1], big ? 5 : 3.2, Math.max(0.28, e.radius * 0.7), 0.2);
-        for (const e of s.engines) for (let i = 0; i < 9; i++) streak(g, e.at[0] - (e.jet ? e.length : e.radius ? e.length + 0.3 : 1.6) - rnd() * 0.5, e.at[1] + (rnd() - 0.5) * Math.max(0.5, e.radius * 1.5), 1.5 + rnd() * 2.5, 0.05 + rnd() * 0.12, 0.2);
-        for (let i = 0; i < 70; i++) streak(g, w.x - rnd() * w.chord, (rnd() - 0.5) * span * 0.95, 0.3 + rnd() * 0.9, 0.012 + rnd() * 0.03, 0.1 + rnd() * 0.12);
-      });
-    }
-    each('side', () => {
-      for (let x = this.x0 + gap; x < this.x0 + this.length; x += gap * 1.25) line(x, this.z0, x, this.z0 + this.height * 0.75);
-      for (const z of [0.24, -0.22]) line(this.x0, z + 0.12, this.x0 + this.length, z * (big ? 1.8 : 1));
-      if (!s.engines[0].radius) streak(g, s.engines[0].at[0] - 0.8, 0.1, 3.8, 0.3, 0.45);
-      for (let i = 0; i < 60; i++) streak(g, this.x0 + rnd() * this.length, this.z0 + rnd() * this.height * 0.6, 0.3 + rnd() * 1.1, 0.01 + rnd() * 0.03, 0.08 + rnd() * 0.14);
-      for (let i = 0; i < 300; i++) {
-        const x = this.x0 + rnd() * this.length, z = this.z0 + rnd() * this.height * 0.6, d = (1 + rnd() * 2) * px;
-        g.fillStyle = 'rgba(170,176,179,0.6)';
-        surf.fillStyle = '#0060d0';
-        g.fillRect(x, z, d * 1.5, d);
-        surf.fillRect(x, z, d * 1.5, d);
-      }
-    });
-    // Sun-bleached and uneven paint.
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * W, y = rnd() * H, q = 40 + rnd() * 190, grad = g.createRadialGradient(x, y, 0, x, y, q), light = rnd() < 0.5;
-      grad.addColorStop(0, light ? 'rgba(255,250,235,0.07)' : 'rgba(0,0,0,0.08)');
-      grad.addColorStop(1, light ? 'rgba(255,250,235,0)' : 'rgba(0,0,0,0)');
-      g.fillStyle = grad;
-      g.fillRect(x - q, y - q, q * 2, q * 2);
-    }
+    seed = first * 7;
+    new SkinPainter(shape, map, new Brush(g, relief, surf, rnd), luminance(col.top) < 0.55).paint();
+    return { g, relief, surf };
   }
 
   /** Texture coordinates of a body-frame point in one of the views. */
   uv(view: View, x: number, y: number, z: number): [number, number] {
-    const u = clamp((x - this.x0) / this.length, 0.002, 0.998);
-    const v = clamp((y + this.half) / (2 * this.half), 0.001, 0.999);
-    if (view === 'top') return [u / 2, (v * VIEW_H) / H];
-    if (view === 'bottom') return [0.5 + u / 2, (v * VIEW_H) / H];
-    if (view === 'side') return [u, (VIEW_H + 2 + clamp(1 - (z - this.z0) / this.height, 0, 1) * (SIDE_H - 4)) / H];
-    return [view === 'plainTop' ? 0.25 : 0.75, (VIEW_H + SIDE_H + 32) / H];
+    return this.map.uv(view, x, y, z);
   }
 
-  /** Draws in metres: (x, y) seen from above or below, (x, z) from the side. */
-  private view(g: Sheet, view: 'top' | 'bottom' | 'side', draw: () => void): void {
-    g.save();
-    g.beginPath();
-    if (view === 'side') {
-      g.rect(0, VIEW_H, W, SIDE_H);
-      g.clip();
-      g.setTransform(W / this.length, 0, 0, -(SIDE_H - 4) / this.height, (-this.x0 * W) / this.length, VIEW_H + 2 + ((SIDE_H - 4) * (this.z0 + this.height)) / this.height);
-    } else {
-      const ox = view === 'top' ? 0 : W / 2;
-      g.rect(ox, 0, W / 2, VIEW_H);
-      g.clip();
-      g.setTransform(W / 2 / this.length, 0, 0, VIEW_H / (2 * this.half), ox - (this.x0 * W) / 2 / this.length, VIEW_H / 2);
-    }
-    draw();
-    g.restore();
-  }
-
-  private camouflage(g: Sheet, colours: string[], splinter: boolean, rnd: () => number, x: number, y: number, w: number, h: number): void {
-    const size = splinter ? 1.7 : this.length > 10 ? 1 : 0.42;
-    for (const c of colours) {
-      g.fillStyle = c;
-      for (let i = 0; i < (w * h) / (size * size * 5); i++) {
-        const cx = x + rnd() * w, cy = y + rnd() * h;
+  /** The back of the fuselage carries on with the spots of its sides, so that nothing ends where the two views meet. */
+  private spine(g: Sheet, z: Zone, spots: Spot[], base: string, hard: boolean): void {
+    const { map } = this, xs = Array.from({ length: 33 }, (_, i) => map.x0 + ((map.x1 - map.x0) * i) / 32), half = (x: number) => map.hullAt(x).w + 0.02;
+    const area = new Path2D();
+    [...xs.map((x): P2 => [x, half(x)]), ...xs.map((x): P2 => [x, -half(x)]).reverse()].forEach(([x, y]) => area.lineTo(z.x(x), z.y(y)));
+    within(g, z, () => {
+      g.clip(area);
+      g.fillStyle = base;
+      g.fillRect(...z.box);
+      for (const side of [1, -1]) {
+        g.save();
         g.beginPath();
-        const n = splinter ? 4 : 9, r = size * (0.6 + rnd());
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2, q = r * (splinter ? 0.8 + rnd() * 0.9 : 0.7 + rnd() * 0.5);
-          g.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q);
+        const mid = z.y(0), edge = z.y(side * map.half);
+        g.rect(z.box[0], Math.min(mid, edge), z.box[2], Math.abs(edge - mid));
+        g.clip();
+        const seams = xs.map((x) => map.seam(x));
+        for (const s of spots) {
+          // Only what comes up to where the views meet.
+          const [w, top] = seams[Math.max(0, Math.min(32, Math.round(((s.points[0][0] - map.x0) / (map.x1 - map.x0)) * 32)))];
+          if (s.points.every(([, h]) => h < top - 0.35 * w)) continue;
+          blot(g, z, s.colour, s.points.map(([x, h]) => {
+            const [a, b] = map.seam(x);
+            return [z.x(x), z.y(side * (a + b - h))];
+          }), hard);
         }
-        g.fill();
+        g.restore();
       }
+    });
+  }
+
+  /** The colour of the underside comes up the sides to about a third, sprayed without a mask. */
+  private belly(g: Sheet, z: Zone, colour: string): void {
+    const { map } = this, n = 72, xs = Array.from({ length: n + 1 }, (_, i) => map.x0 + ((map.x1 - map.x0) * i) / n), soft = 0.13 * Math.min(2, this.shape.fuselage[4]?.[3] ?? 1);
+    g.fillStyle = colour;
+    for (let k = 0; k < 9; k++) {
+      g.globalAlpha = 0.3;
+      g.beginPath();
+      for (const x of xs) {
+        const { mid, bottom } = map.hullAt(x), low = Math.max(0.03, mid - bottom);
+        g.lineTo(z.x(x), z.y(mid - low * 0.36 - soft * (k / 8) + Math.sin(x * (map.x1 - map.x0 > 15 ? 0.9 : 2.3)) * low * 0.035));
+      }
+      g.lineTo(z.box[0] + z.box[2], z.box[1] + z.box[3]);
+      g.lineTo(z.box[0], z.box[1] + z.box[3]);
+      g.fill();
     }
+    g.globalAlpha = 1;
   }
 
   /** Bands on the wings, fuselage and rudder. */
   private squadron(g: Sheet, s: PlaneShape, span: number): void {
+    const { top, bottom, side } = this.map.zones;
     g.fillStyle = BANDS[s.paint]!;
-    for (const v of ['top', 'bottom'] as const) {
-      this.view(g, v, () => {
-        for (const sgn of [-1, 1]) g.fillRect(this.x0, sgn * span * 0.36 - span * 0.035, this.length, span * 0.07);
-        g.fillRect(-2.15, -0.6, 0.45, 1.2);
-      });
-    }
-    this.view(g, 'side', () => {
-      g.fillRect(-2.15, -1, 0.45, 2.2);
-      if (s.fin.hidden) return;
-      const [x, w, z, h] = rudder(s);
-      g.fillRect(x, z, w, h);
+    for (const z of [top, bottom]) within(g, z, () => {
+      for (const k of [-1, 1]) bar(g, z, this.wingBack(), this.map.x1, k * span * 0.36 - span * 0.035, k * span * 0.36 + span * 0.035);
+      this.band(g, z, 0.45);
+    });
+    within(g, side, () => {
+      this.band(g, side, 0.45);
+      if (!s.fin.hidden) for (const r of this.rudders()) g.fill(r.path);
     });
   }
 
   private republican(g: Sheet, s: PlaneShape, span: number): void {
-    const red = '#b3261e';
-    for (const v of ['top', 'bottom'] as const) {
-      this.view(g, v, () => {
-        g.fillStyle = red;
-        for (const sgn of [-1, 1]) g.fillRect(this.x0, sgn > 0 ? span * 0.37 : -span * 0.37 - span * 0.09, this.length, span * 0.09);
-        g.fillRect(-2.15, -0.6, 0.6, 1.2);
-      });
-    }
-    this.view(g, 'side', () => {
+    const red = '#b3261e', { top, bottom, side } = this.map.zones;
+    for (const z of [top, bottom]) within(g, z, () => {
       g.fillStyle = red;
-      g.fillRect(-2.15, -1, 0.6, 2.2);
-      const [x, w, z, h] = rudder(s);
-      ['#5b2a6e', '#d9a520', red].forEach((c, i) => {
-        g.fillStyle = c;
-        g.fillRect(x, z + (h * i) / 3, w, h / 3 + 0.01);
-      });
+      for (const k of [-1, 1]) bar(g, z, this.wingBack(), this.map.x1, k * span * 0.37, k * span * 0.46);
+      this.band(g, z, 0.6);
+    });
+    within(g, side, () => {
+      g.fillStyle = red;
+      this.band(g, side, 0.6);
+      if (s.fin.hidden) return;
+      for (const { path, z0, z1, x0, x1 } of this.rudders()) {
+        g.save();
+        g.clip(path);
+        ['#5b2a6e', '#d9a520', red].forEach((c, i) => {
+          g.fillStyle = c;
+          bar(g, side, x0 - 0.1, x1 + 0.1, z0 + ((z1 - z0) * i) / 3 - (i ? 0 : 0.2), z0 + ((z1 - z0) * (i + 1)) / 3 + (i > 1 ? 0.2 : 0.01));
+        });
+        g.restore();
+      }
     });
   }
 
   private nationalist(g: Sheet, s: PlaneShape, span: number): void {
-    const big = span > 15;
-    const chordAt = s.wings[0].x - s.wings[0].chord * (big ? 0.62 : 0.5);
-    const saltire = (x: number, y: number, rx: number, ry: number, t: number) => {
-      g.lineWidth = t;
-      g.beginPath();
-      g.moveTo(x - rx, y - ry);
-      g.lineTo(x + rx, y + ry);
-      g.moveTo(x - rx, y + ry);
-      g.lineTo(x + rx, y - ry);
-      g.stroke();
+    const { top, bottom, side } = this.map.zones, big = span > 15, white = '#e9e8e0', black = '#17181a';
+    // On measured wings, in the middle of them.
+    const wing = this.map.wings[0], at = span * 0.33;
+    const chordAt = s.detail ? wing.lead(at) - wing.chord(at) * 0.48 : s.wings[0].x - s.wings[0].chord * (big ? 0.62 : 0.5);
+    /** Two crossed bars `t` metres wide. */
+    const saltire = (z: Zone, x: number, y: number, rx: number, ry: number, t: number) => {
+      const l = Math.hypot(rx, ry), nx = ((ry / l) * t) / 2, ny = ((rx / l) * t) / 2;
+      for (const k of [1, -1]) {
+        g.beginPath();
+        for (const [a, b] of [[-rx - nx, -ry + ny], [-rx + nx, -ry - ny], [rx + nx, ry - ny], [rx - nx, ry + ny]]) g.lineTo(z.x(x + a), z.y(y + k * b));
+        g.fill();
+      }
     };
-    const r = big ? 1.05 : 0.55;
-    for (const v of ['top', 'bottom'] as const) {
-      this.view(g, v, () => {
-        for (const sgn of [-1, 1]) {
-          const tip = span * 0.5, w = span * 0.085;
-          g.fillStyle = '#e9e8e0';
-          g.fillRect(this.x0, sgn > 0 ? tip - w : -tip, this.length, w);
-          g.fillStyle = '#17181a';
-          g.beginPath();
-          g.arc(chordAt, sgn * span * 0.33, r, 0, Math.PI * 2);
-          g.fill();
-          g.strokeStyle = '#e9e8e0';
-          saltire(chordAt, sgn * span * 0.33, r * 0.62, r * 0.62, r * 0.2);
-        }
-      });
-    }
-    this.view(g, 'side', () => {
-      const x = big ? -4.6 : -1.95, z = big ? 0.2 : 0.06, q = big ? 0.62 : 0.3;
-      g.fillStyle = '#17181a';
+    const disc = (z: Zone, x: number, y: number, r: number) => {
       g.beginPath();
-      g.arc(x, z, q, 0, Math.PI * 2);
+      g.ellipse(z.x(x), z.y(y), r * z.kx(x), r * Math.abs(z.ky), 0, 0, Math.PI * 2);
       g.fill();
-      const [rx, w, rz, h] = rudder(s);
-      g.fillStyle = '#e9e8e0';
-      g.fillRect(rx, rz, w, h);
-      g.strokeStyle = '#17181a';
-      saltire(rx + w / 2, rz + h / 2, w * 0.42, h * 0.36, w * 0.16);
+    };
+    const r = Math.min(big ? 1.05 : 0.55, s.detail ? wing.chord(at) * 0.44 : 9);
+    for (const z of [top, bottom]) within(g, z, () => {
+      for (const k of [-1, 1]) {
+        const tip = span * 0.5, w = span * 0.085;
+        g.fillStyle = white;
+        bar(g, z, this.wingBack(), this.map.x1, k * (tip - w), k * (tip + 1));
+        g.fillStyle = black;
+        disc(z, chordAt, k * span * 0.33, r);
+        g.fillStyle = white;
+        saltire(z, chordAt, k * span * 0.33, r * 0.62, r * 0.62, r * 0.2);
+      }
+    });
+    within(g, side, () => {
+      g.fillStyle = black;
+      disc(side, big ? -4.6 : -1.95, big ? 0.2 : 0.06, big ? 0.62 : 0.3);
+      if (s.fin.hidden) return;
+      for (const { path, x0, x1, z0, z1 } of this.rudders()) {
+        const w = x1 - x0, h = z1 - z0;
+        g.fillStyle = white;
+        g.fill(path);
+        g.fillStyle = black;
+        saltire(side, x0 + w / 2, z0 + h / 2, w * 0.42, h * 0.36, w * 0.16);
+      }
+    });
+  }
+
+  /** Round the fuselage, all the way. */
+  private band(g: Sheet, z: Zone, wide: number): void {
+    const { map, shape } = this, { w, top, mid, bottom } = map.hullAt(-1.9), { detail } = shape;
+    if (z === map.zones.side) {
+      // As high as what lies on the fuselage here, but not up the fin.
+      const over = detail
+        ? detail.pods.filter((p) => p.stations.some((s) => s.x < -1.7) && p.stations.some((s) => s.x > -2.15)).flatMap((p) => p.stations.map((s) => s.z + s.top))
+        : (shape.bodies ?? []).filter((p) => p.sections.some((s) => s[0] < -1.7) && p.sections.some((s) => s[0] > -2.15)).flatMap((p) => p.sections.map((s) => s[4] + s[2]));
+      bar(g, z, -2.15, wide - 2.15, Math.min(-1, bottom - 0.1), Math.max(top, ...over) + 0.06);
+      return;
+    }
+    // A wing on top of the fuselage covers it.
+    const wing = map.wings[0];
+    if (z === map.zones.top && shape.wings[0].z > mid + (top - mid) * 0.7 && wing.lead(0) - wing.chord(0) < -1.5) return;
+    const y = detail || shape.boxiness > 2.6 ? w + 0.02 : Math.min(w, map.seam(-1.9)[0] * 1.3);
+    bar(g, z, -2.15, wide - 2.15, -y, y);
+  }
+  /** Markings of the wings stop behind them: what is further back belongs to other parts. */
+  private wingBack(): number {
+    return Math.max(this.map.x0, this.map.zones.top.knot);
+  }
+
+  /** The rudders: a little more than their outline, for the edges. */
+  private rudders(): { path: Path2D; x0: number; x1: number; z0: number; z1: number }[] {
+    const { map } = this, z = map.zones.side;
+    return finsOf(this.shape).map(({ hinge, back }) => {
+      const all = [...hinge, ...back], x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...hinge.map((p) => p[0])), z0 = Math.min(...all.map((p) => p[1])), z1 = Math.max(...all.map((p) => p[1]));
+      const path = new Path2D(), [low, high] = [hinge[0], hinge[hinge.length - 1]];
+      // In the simple shapes it reaches into the fuselage: it ends on its back.
+      const foot = (x: number) => (this.shape.detail || this.shape.fin.below || x < map.x0 + 0.3 ? z0 - 0.02 : Math.max(z0 - 0.02, map.hullAt(x).top - 0.03));
+      const under = [0, 0.25, 0.5, 0.75, 1].map((k): P2 => [x0 - 0.06 + (low[0] - x0 + 0.06) * k, 0]).map(([x]): P2 => [x, foot(x)]);
+      for (const [x, h] of [...hinge.filter((p) => p[1] > under[4][1]), [high[0], z1 + 0.15], [x0 - 0.06, z1 + 0.15], ...under]) path.lineTo(z.x(x), z.y(h));
+      path.closePath();
+      return { path, x0, x1, z0, z1 };
     });
   }
 }
 
-/** Rectangle around the rudder in the side view: x, width, z, height. */
-export function rudder(s: PlaneShape): [number, number, number, number] {
-  const f = s.fin;
-  const hinge = f.x - f.chord * 0.55;
-  const back = Math.min(f.x - f.chord, f.x - f.sweep - f.tipChord);
-  return [back - 0.05, hinge - back + 0.05, f.z - (f.below ?? 0), f.height + (f.below ?? 0) + 0.1];
+/** One that isn't wanted is a single texel: what is drawn on it costs nearly nothing. */
+function sheet(scale: number, fill: string, wanted = true): Sheet {
+  const g = new OffscreenCanvas(wanted ? Math.round(W * scale) : 1, wanted ? Math.round(H * scale) : 1).getContext('2d', { willReadFrequently: true })!;
+  g.scale(scale, scale);
+  g.fillStyle = fill;
+  g.fillRect(0, 0, W, H);
+  return g;
 }
-
-/** Leading edge of a wing at a fraction of its semi-span. */
-function edge(w: PlaneShape['wings'][0], f: number): number {
-  const st = w.stations;
-  let i = 1;
-  while (i < st.length - 1 && st[i][0] < f) i++;
-  const a = st[i - 1], b = st[i], k = clamp((f - a[0]) / (b[0] - a[0]), 0, 1);
-  return w.x - (a[1] + (b[1] - a[1]) * k);
-}
-
-/** Dirt carried back by the airflow from (x, y). */
-function streak(g: Sheet, x: number, y: number, length: number, width: number, alpha: number): void {
-  const grad = g.createLinearGradient(x, 0, x - length, 0);
-  grad.addColorStop(0, 'rgba(18,15,12,0)');
-  grad.addColorStop(0.12, `rgba(18,15,12,${alpha})`);
-  grad.addColorStop(1, 'rgba(18,15,12,0)');
-  g.fillStyle = grad;
+function within(g: Sheet, z: Zone, draw: () => void): void {
+  g.save();
   g.beginPath();
-  g.moveTo(x, y - width / 2);
-  g.lineTo(x, y + width / 2);
-  g.lineTo(x - length, y + width);
-  g.lineTo(x - length, y - width);
+  g.rect(...z.box);
+  g.clip();
+  draw();
+  g.restore();
+}
+/** A rectangle in metres. */
+function bar(g: Sheet, z: Zone, x0: number, x1: number, y0: number, y1: number): void {
+  const x = z.x(x0), y = Math.min(z.y(y0), z.y(y1));
+  g.fillRect(x, y, z.x(x1) - x, Math.abs(z.y(y1) - z.y(y0)));
+}
+const luminance = (hex: string) => [0.3, 0.59, 0.11].reduce((s, k, i) => s + (k * parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)) / 255, 0);
+
+interface Spot {
+  colour: string;
+  points: P2[];
+}
+/** Spots of a camouflage over an area in metres. */
+function camouflage(colours: string[], splinter: boolean, rnd: () => number, x0: number, x1: number, y0: number, y1: number, big: boolean): Spot[] {
+  const size = splinter ? 1.7 : big ? 1 : 0.42, out: Spot[] = [];
+  for (const colour of colours) for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / (size * size * 5); i++) {
+    const cx = x0 + rnd() * (x1 - x0), cy = y0 + rnd() * (y1 - y0), n = splinter ? 4 : 9, r = size * (0.6 + rnd());
+    out.push({ colour, points: Array.from({ length: n }, (_, k): P2 => {
+      const a = (k / n) * Math.PI * 2, q = r * (splinter ? 0.8 + rnd() * 0.9 : 0.62 + rnd() * 0.66);
+      return [cx + Math.cos(a) * q, cy + Math.sin(a) * q];
+    }) });
+  }
+  return out;
+}
+/** A spot on the sheet: with the soft edge of a spray gun, or straight ones along a mask. */
+function blot(g: Sheet, z: Zone, colour: string, p: P2[], hard: boolean): void {
+  const n = p.length, [bx, by, bw, bh] = z.box;
+  if (p.every(([x]) => x < bx) || p.every(([x]) => x > bx + bw) || p.every(([, y]) => y < by) || p.every(([, y]) => y > by + bh)) return;
+  g.beginPath();
+  if (hard) for (const [x, y] of p) g.lineTo(x, y);
+  else for (let i = 0; i <= n; i++) {
+    // Curves through the middles of the sides.
+    const a = p[i % n], b = p[(i + 1) % n], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    if (i) g.quadraticCurveTo(a[0], a[1], mx, my);
+    else g.moveTo(mx, my);
+  }
+  g.closePath();
+  g.fillStyle = g.strokeStyle = colour;
+  g.lineJoin = 'round';
+  for (const [w, a] of hard ? [[2, 0.5]] : [[10, 0.2], [5, 0.34]]) {
+    g.globalAlpha = a;
+    g.lineWidth = w;
+    g.stroke();
+  }
+  g.globalAlpha = 1;
   g.fill();
 }
 
 /** Normal map from a grey relief (mid grey = flat). */
 function reliefNormals(g: Sheet): Uint8Array<ArrayBuffer> {
-  const px = g.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++) {
-    const up = (y ? y - 1 : y) * W, dn = (y < H - 1 ? y + 1 : y) * W, row = y * W;
-    for (let x = 0; x < W; x++) {
-      const i = (row + x) * 4;
-      const dx = px[(row + (x ? x - 1 : x)) * 4] - px[(row + (x < W - 1 ? x + 1 : x)) * 4], dy = px[(up + x) * 4] - px[(dn + x) * 4];
-      out[i] = 128 + dx * 0.38;
-      out[i + 1] = 128 + dy * 0.38;
-      out[i + 2] = 255;
-      out[i + 3] = 255;
+  const { width: w, height: h } = g.canvas, px = new Uint32Array(g.getImageData(0, 0, w, h).data.buffer), out = new Uint8Array(w * h * 4), all = new Uint32Array(out.buffer).fill(0xffff8080);
+  for (let y = 0; y < h; y++) {
+    const up = (y ? y - 1 : y) * w, dn = (y < h - 1 ? y + 1 : y) * w, row = y * w;
+    // Most of it is flat.
+    for (let x = 1; x < w - 1; x++) {
+      const l = px[row + x - 1], r = px[row + x + 1], u = px[up + x], d = px[dn + x];
+      if (l !== r || u !== d) all[row + x] = 0xffff0000 | ((128 + ((u & 255) - (d & 255)) * 0.38) << 8) | (128 + ((l & 255) - (r & 255)) * 0.38);
     }
   }
   return out;

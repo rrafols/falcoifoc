@@ -1,20 +1,10 @@
 /// <reference lib="webworker" />
 // Paints aircraft off the main thread: it takes tenths of a second, too long in the middle of a battle.
-import { halve, type Mip } from './compress';
-import { H, Livery, W, type Painted } from './livery';
+import type { Mip } from './compress';
+import { Livery, SMALL } from './livery';
 import type { PlaneShape } from './shapes';
 
-/** Half as wide and high, for phones. */
-async function smaller({ colour, relief }: Painted): Promise<Painted> {
-  const half = async (b: ImageBitmap) => {
-    const out = await createImageBitmap(b, { resizeWidth: W / 2, resizeHeight: H / 2, resizeQuality: 'high' });
-    b.close();
-    return out;
-  };
-  return { colour: await half(colour), relief: relief && { normals: halve({ data: relief.normals, width: W, height: H }, false).data, surface: await half(relief.surface) } };
-}
-
-self.onmessage = async (ev: MessageEvent<{ id: number; shape: PlaneShape; relief: boolean; pack: boolean; small: boolean }>) => {
+self.onmessage = (ev: MessageEvent<{ id: number; shape: PlaneShape; relief: boolean; pack: boolean; small: boolean }>) => {
   const { id, shape, relief, pack, small } = ev.data;
   try {
     const livery = new Livery(shape);
@@ -23,8 +13,8 @@ self.onmessage = async (ev: MessageEvent<{ id: number; shape: PlaneShape; relief
       self.postMessage({ id, packed }, sheets.map((m) => m.data.buffer));
       return;
     }
-    const painted = small ? await smaller(livery.paint(relief)) : livery.paint(relief);
-    self.postMessage({ id, painted }, [painted.colour, ...(painted.relief ? [painted.relief.normals.buffer, painted.relief.surface] : [])]);
+    const painted = livery.paint(relief, small ? SMALL : 1); // fewer texels for phones
+    self.postMessage({ id, painted }, [painted.colour, ...(painted.relief ? [painted.relief.normals.data.buffer, painted.relief.surface] : [])]);
   } catch (err) {
     self.postMessage({ id, error: String(err) });
   }
