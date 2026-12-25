@@ -1,0 +1,1 @@
+var e={};for(let t=0;t<63;t++)e[`9gXrMcj03HJKSxp2WelbUdmfEzsFPIYno1LDiTtC7vRBOu6QhG5ay VwANk84Zq`[t]]=`abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 `[t];var t=t=>{let n=``;for(let r of t)n+=e[r]??r;return n};export{t};
