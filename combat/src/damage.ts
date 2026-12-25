@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import type { Plane } from './plane';
 import { drawAlone } from './planes/batch';
 import { SHAPES } from './planes/shapes';
-import { meetMesh, meetSkin } from './planes/skin';
+import { meetMesh, meetSkin, type SkinHit } from './planes/skin';
+import { tears, tornOf, type Mark } from './planes/torn';
 
 export type Loose = 'wingL' | 'wingR' | 'tipL' | 'tipR' | 'tail';
 /** Health at which the tip of a wing goes, and what the rest of the wing has left then at least. */
@@ -25,7 +26,7 @@ export class Damage {
   fire = 0;
   fireAt = new THREE.Vector3();
   readonly lost = new Set<Loose>();
-  readonly holes: THREE.Object3D[] = [];
+  readonly holes: Mark[] = [];
   /** Where the last bullets went in, for the HUD: metres forward and to the left. */
   readonly marks: { x: number; y: number }[] = [];
   readonly enginesAt: THREE.Vector3[];
@@ -138,7 +139,7 @@ export class Damage {
     for (const k of ['wingL', 'wingR', 'tail', 'cockpit', 'tank'] as const) this[k] = Math.min(1, this[k] + share);
     this.fire = 0;
     this.marks.splice(0, Math.ceil(this.marks.length * share));
-    for (const h of this.holes.splice(0, Math.ceil(this.holes.length * share))) h.removeFromParent();
+    for (const h of this.holes.splice(0, Math.ceil(this.holes.length * share))) h.remove();
   }
 
   /** What is left of the engines, 0..1. */
@@ -241,6 +242,37 @@ function fits(on: THREE.Mesh, at: THREE.Vector3, normal: THREE.Vector3, width: n
   });
 }
 
+/** Half-widths a hole can grow to, m. */
+const TEARS = [0.6, 0.46, 0.34, 0.25, 0.18, 0.12, 0.08];
+
+/** A real hole in the painted skin, and another where the bullet comes out if it is near. False for any other surface. */
+function tear(p: Plane, damage: Damage, hit: SkinHit, out: THREE.Vector3, dir: THREE.Vector3, size: number, scorch: boolean): boolean {
+  const root = p.model.root, large = p.spec?.hull ? 2.5 : 1;
+  const open = (on: SkinHit, normal: THREE.Vector3, radius: number, exit: boolean): boolean => {
+    if (!tears(on.object)) return false;
+    const most = TEARS.map((r) => r * large).find((r) => fits(on.object, on.point, normal, r * 2.4));
+    if (!most) return true; // too near an edge
+    const torn = tornOf(on.object, root);
+    if (!p.torn?.includes(torn)) (p.torn ??= []).push(torn);
+    const mark = torn.add(on.point, normal, Math.min(radius, most), most, scorch ? 0.3 + radius * 1.6 : radius * 1.5, exit);
+    if (mark) damage.holes.push(mark);
+    return true;
+  };
+  // Weakened wings tear further.
+  const side = root.worldToLocal(hit.point.clone()).y, wing = p.spec && Math.abs(side) > p.spec.span * 0.09 ? damage[side > 0 ? 'wingL' : 'wingR'] : 1;
+  const radius = size * (0.24 + Math.random() * 0.2) * (1 + 0.7 * (1 - (wing ?? 1)));
+  if (!open(hit, out, radius, false)) return false;
+  p.marked = true;
+  if (size > 0.3 * large || Math.random() < 0.4) {
+    const far = meetSkin(root, hit.point.clone().addScaledVector(dir, 0.03), dir, 0.9 * large);
+    if (far) {
+      const way = far.normal.clone().transformDirection(far.object.matrixWorld);
+      open(far, way.dot(dir) < 0 ? way.negate() : way, radius * (1.05 + Math.random() * 0.4), true);
+    }
+  }
+  return true;
+}
+
 /** Leaves a hole where a bullet flying along `vel` meets the skin near `at` (world frame). */
 export function bulletHole(p: Plane, damage: Damage, at: THREE.Vector3, vel: THREE.Vector3, size: number, scorch = false): void {
   // The model is only moved when it is drawn: put it where the aircraft is now, or the hole lands beside it.
@@ -252,7 +284,7 @@ export function bulletHole(p: Plane, damage: Damage, at: THREE.Vector3, vel: THR
   dir.copy(vel).sub(p.vel).normalize();
   let hit = meetSkin(p.model.root, start.copy(at).addScaledVector(dir, -4), dir, 12);
   // The shape used for hits is roomier than the aircraft: a bullet that slips past leaves its mark close by.
-  for (let i = 0; !hit && p.spec && i < 5; i++) {
+  for (let i = 0; !hit && p.pos && i < 5; i++) {
     const { length, span, area } = p.spec, inside = p.holder.worldToLocal(start.copy(at)), chord = area / span;
     if (Math.abs(inside.y) > length * 0.07) inside.x = (Math.random() - 0.35) * chord * 0.8;
     else inside.y = (Math.random() - 0.5) * length * 0.05;
@@ -268,6 +300,7 @@ export function bulletHole(p: Plane, damage: Damage, at: THREE.Vector3, vel: THR
     n.negate(); // the far side of a two-sided sheet
     world.negate();
   }
+  if (tear(p, damage, hit, world, dir, size, scorch)) return;
   const width = size * 1.35 * (0.8 + Math.random() * 0.7), room = fits(hit.object, hit.point, world, width) ? 1 : fits(hit.object, hit.point, world, width * 0.5) ? 0.5 : 0;
   if (!room) return;
   const hole = new THREE.Mesh(holeGeometry, holeMaterials[Math.floor(Math.random() * holeMaterials.length)]);
@@ -290,8 +323,8 @@ export function bulletHole(p: Plane, damage: Damage, at: THREE.Vector3, vel: THR
   }
   p.marked = true;
   hit.object.add(hole);
-  damage.holes.push(hole);
-  if (damage.holes.length > MAX_HOLES) damage.holes.shift()!.removeFromParent();
+  damage.holes.push({ remove: () => void hole.removeFromParent() });
+  if (damage.holes.length > MAX_HOLES) damage.holes.shift()!.remove();
 }
 
 interface Piece {

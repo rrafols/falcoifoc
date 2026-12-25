@@ -1,6 +1,7 @@
 // An aircraft in flight: a point mass with real lift, drag, thrust and gravity, whose nose follows its
 // path. Simple enough for dozens of aircraft, but energy matters: turning costs speed, diving gains it.
 import * as THREE from 'three';
+import type { Torn } from './planes/torn';
 import type { PlaneModel } from './planes/model';
 import type { PlaneSpec, Side } from './planes/specs';
 
@@ -77,6 +78,8 @@ export class Plane {
   chasers = 0;
   /** Has bullet holes, which are drawn one by one. */
   marked = false;
+  /** Parts of its skin with holes in them. */
+  torn?: Torn[];
   kills = 0;
   /** Who last damaged it, for crediting a crash. */
   lastHitBy: Plane | null = null;

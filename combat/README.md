@@ -184,7 +184,9 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/radio.ts` | Radio calls: captions, spoken with the voices installed on the computer (nothing is sent anywhere) |
 | `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |
-| `src/damage.ts` | Damage by parts, bullet holes, parts breaking off |
+| `src/damage.ts` | Damage by parts, where bullets go in and out, parts breaking off |
+| `src/planes/torn.ts` | Real holes in the skin: the cut in the shader, torn edges, ribs and spars under it (`hangar.html?plane=i15&holes=1`) |
+| `src/planes/stuffs.ts` | What each aircraft is covered with: metal, fabric or wood |
 | `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |
 | `src/campaign.ts` | The campaign: stages, aircraft, pilots and what has been done |
 | `src/post.ts`, `src/ruins.ts`, `src/marks.ts` | The battery on the ground; buildings that fall; burns and craters |

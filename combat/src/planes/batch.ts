@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Plane } from '../plane';
 import { SUN_DIR } from '../sky';
 import { farGeometry, LEVELS } from './far';
+import { TORN_TO, type Torn } from './torn';
 
 /** Layer of the meshes drawn here: raycasts for them must enable it. */
 export const BATCHED = 1;
@@ -30,7 +31,7 @@ function setLayer(root: THREE.Object3D, from: number, to: number): void {
 }
 /** Bullet holes hang from the skin and are drawn by themselves; so are animated and mirrored meshes. */
 function canBatch(m: THREE.Mesh): boolean {
-  return !(m as THREE.SkinnedMesh).isSkinnedMesh && !m.morphTargetInfluences && !m.userData.mark && m.matrixWorld.determinant() > 0;
+  return !(m as THREE.SkinnedMesh).isSkinnedMesh && !m.morphTargetInfluences && !m.userData.mark && !(m.userData.torn as Torn | undefined)?.near && m.matrixWorld.determinant() > 0;
 }
 /** Gives a piece that has come off an aircraft back to the normal way of drawing. */
 export const drawAlone = (piece: THREE.Object3D): void => setLayer(piece, BATCHED, 0);
@@ -65,8 +66,17 @@ export class PlaneBatch extends THREE.Group {
         else this.batched.add(p);
         setLayer(p.model.root, alone ? BATCHED : 0, alone ? 0 : BATCHED);
       }
-      if (alone || !p.holder.visible) continue;
       ball.center.setFromMatrixPosition(p.holder.matrixWorld);
+      if (p.torn) {
+        const near = p === player || ball.center.distanceTo(eye) * zoom < TORN_TO + p.spec.span;
+        for (const t of p.torn) {
+          if (t.near === near) continue;
+          t.show(near);
+          // What has come off the aircraft is always drawn by itself.
+          if (!alone && t.on(p.model.root)) t.mesh.layers.set(near ? 0 : BATCHED);
+        }
+      }
+      if (alone || !p.holder.visible) continue;
       ball.radius = Math.max(p.spec.span, p.spec.length, (p.spec.hull?.half ?? 0) * 2.2);
       if (!p.marked) {
         p.holder.visible = false; // until `restore`

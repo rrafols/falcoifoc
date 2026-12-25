@@ -9,7 +9,7 @@ import type { ModelFactory, PlaneModel } from './model';
 import { isOwn, ownName, parseOwn } from './own';
 import { paintTextures, type PaintTextures } from './paint';
 import type { PlaneShape, WingShape } from './shapes';
-import { SPECS } from './specs';
+import { SPECS, type PlaneId } from './specs';
 
 type Material = 'paint' | 'metal' | 'dark' | 'glass' | 'leather' | 'steel' | 'yellow' | 'glow';
 type V3 = [number, number, number];
@@ -167,19 +167,20 @@ interface Kit {
 }
 const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
-const skin = (textures: PaintTextures) => new THREE.MeshStandardMaterial({
+/** `skinOf`: bullets tear holes in it (torn.ts). */
+const skin = (textures: PaintTextures, id: PlaneId) => Object.assign(new THREE.MeshStandardMaterial({
   map: textures.map, normalMap: textures.normals, roughnessMap: textures.surface, metalnessMap: textures.surface,
   normalScale: new THREE.Vector2(1, -1), roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: reflections,
-});
+}), { userData: { skinOf: id } });
 
 export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
   const own = isOwn(shape.paint) ? parseOwn(shape.paint) : null;
   if (!own?.number) return (await build(shape)).make;
   const first = await build(shape), plain = await paintTextures({ ...shape, paint: ownName({ ...own, number: 0 }) });
-  return Object.assign(first.make, { mates: first.again(skin(plain), () => plain.dispose()) });
+  return Object.assign(first.make, { mates: first.again(skin(plain, shape.id), () => plain.dispose()) });
 }
 async function build(shape: PlaneShape): Promise<{ make: ModelFactory; again(paint: THREE.Material, release: () => void): ModelFactory }> {
-  const livery = new Livery(shape), textures = await paintTextures(shape), paint = skin(textures);
+  const livery = new Livery(shape), textures = await paintTextures(shape), paint = skin(textures, shape.id);
   const mats: Record<string, THREE.Material> = { ...MATERIALS, paint };
   /** All of it once more, with another skin on the same parts; it is freed with the first one. */
   const both = (kit: Kit, all: Record<string, THREE.Material>, release: () => void) => {
@@ -516,6 +517,7 @@ function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, eye }: Kit
     const wingL = make(loose.wingL), wingR = make(loose.wingR);
     const sections = { wingL, wingR, tipL: make(loose.tipL, wingL), tipR: make(loose.tipR, wingR), tail: make(loose.tail) };
     const moving = surfaces.map((s) => ({ node: make(s, sections[s.on]), role: s.role, axis: s.axis }));
+    for (const { node } of moving) node.userData.hinged = true;
     const stopped = new Set<number>();
     const spinning = props.map((p, i) => {
       const parent = p.on ? sections[p.on] : root, blades = make(p, parent);

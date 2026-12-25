@@ -23,6 +23,8 @@ Ideas for the combat game, not started. Size in brackets. Suggested next: wingma
 - [ ] How hard the new missions, the battery and the campaign are for a person: only a robot pilot has played them.
 
 ## Optional
+
+- [ ] **Bullet holes on iOS** (medium): like those of `src/planes/torn.ts`; it only has soot so far.
 - [ ] **Hundreds of bombers overhead** (medium): a huge formation with vapour trails; the distant ones simplified.
 - [ ] **Forest fires and firefighting aircraft** (medium to large): fire spreads with the wind; scoop water from the sea or a reservoir.
 - [ ] **Bullet time** (small): fill a meter with good flying, then slow everything down.

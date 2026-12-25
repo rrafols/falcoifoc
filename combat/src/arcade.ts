@@ -23,6 +23,7 @@ import { leadPoint, steer } from './pilot';
 import { newArcadeState, type Plane } from './plane';
 import type { ModelFactory } from './planes/model';
 import { SPECS, type PlaneId, type PlaneSpec, type Side } from './planes/specs';
+import { warmTorn } from './planes/torn';
 import type { Terrain } from './terrain/terrain';
 import { Loadout, type Upgrade } from './upgrades';
 import { Post, SHELL } from './post';
@@ -743,6 +744,7 @@ export class ArcadeWorld extends World {
   }
 
   override dispose(): void {
+    for (const p of this.planes) for (const t of p.torn ?? []) t.dispose();
     super.dispose();
     this.lights?.dispose();
     this.post?.dispose();
@@ -986,6 +988,7 @@ export class ArcadeWorld extends World {
       }
       p.place(p.pos.clone(), heading, p.spec.vmax * 0.85);
       this.damages.set(p, new Damage(p));
+      if (this.damages.size === 1) warmTorn(p.model.root, this);
       if (cast === 'ace') this.aces.add(p);
       if (plane === 'me163') this.fuel.set(p, FUEL);
       if (plane === 'ju87') this.pilots.get(p)!.orders.attack = 'dive';
