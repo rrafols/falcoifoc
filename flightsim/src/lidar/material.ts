@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { CLOUD_MAP_GLSL, cloudUniforms } from '../clouds';
+import { ATMOSPHERE_GLSL, uAtm } from '../sky';
 
 export enum ColorMode {
   RGB = 0,
@@ -72,6 +74,9 @@ uniform float uBrightness;
 uniform float uGamma;
 uniform vec2 uFade;              // view distance where points start shrinking / are gone
 uniform sampler2D uClassLUT;     // 256x1: rgb = colour, a = visible
+uniform vec3 uLight;             // light on level ground, 1 on a clear day (weather.ts)
+${ATMOSPHERE_GLSL}
+${CLOUD_MAP_GLSL}
 
 out vec3 vColor;
 
@@ -144,7 +149,16 @@ void main() {
     float ndvi = (nir - rgb.r) / max(nir + rgb.r, 1e-3);
     c = ndviRamp(ndvi);
   }
-  vColor = c;
+  // The scene target expects linear colour; the values above are display-referred.
+  c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+  vec3 at = (modelMatrix * vec4(position, 1.0)).xyz;
+  c *= 1.0 - 0.28 * uAtm[3].z;
+  c = mix(c, vec3(0.74, 0.78, 0.84), uAtm[3].y * 0.6 * step(0.35, fract(dot(position, vec3(7.13, 3.77, 5.31))))); // snow on some
+  c *= uLight * (1.0 - 0.58 * cloudShade(at));
+  // They are only drawn close by: the clear air doesn't count, fog does.
+  float clearAir = exp(-uAtm[0].w * length(mvPosition.xyz));
+  vec3 d = normalize(at - cameraPosition);
+  vColor = c * clearAir + atmSky(normalize(vec3(d.xy, max(d.z, 0.0)))) * (1.0 - clearAir);
 }
 `;
 
@@ -160,8 +174,7 @@ void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     if (dot(p, p) > 1.0) discard;
   }
-  // The scene target expects linear colour; the values above are display-referred.
-  fragColor = vec4(mix(vColor / 12.92, pow((vColor + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor)), 1.0);
+  fragColor = vec4(vColor, 1.0);
 }
 `;
 
@@ -203,6 +216,9 @@ export function createUniforms(classLUT: THREE.DataTexture) {
     uClassLUT: { value: classLUT },
     uRound: { value: true },
     uFade: { value: new THREE.Vector2(350, 900) },
+    uLight: { value: new THREE.Color(1, 1, 1) },
+    uAtm,
+    ...cloudUniforms,
   };
 }
 

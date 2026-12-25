@@ -4,41 +4,56 @@ import * as THREE from 'three';
 
 export const HORIZON = new THREE.Color('#c3d3e2');
 export const ZENITH = new THREE.Color('#3a6eaa');
-/** Direction towards the sun: south-south-west, about 44° up, roughly as in the orthophotos. */
-export const SUN_DIR = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
+/** Direction towards the sun: by day south-south-west, about 44° up, roughly as in the orthophotos. weather.ts moves it, and makes it the moon at night. */
+export const DAY_SUN = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
+export const SUN_DIR = DAY_SUN.clone();
 /** Seconds, for drifting clouds and waves. */
 export const skyTime = { value: 0 };
 
-const v3 = (x: number, y: number, z: number) => `vec3(${x.toFixed(6)}, ${y.toFixed(6)}, ${z.toFixed(6)})`;
-const col = (c: THREE.Color) => v3(c.r, c.g, c.b); // linear working space
+/**
+ * The air, shared by every shader that shows it (weather.ts changes it). A plain array, because
+ * three.js copies vectors when it makes a material's uniforms, but keeps a typed array as it is.
+ * 0 horizon, fog (1/m) · 1 zenith, sun (0..1) · 2 underside of the clouds, how much they cover (0..1)
+ * · 3 lightning, snow on the ground, wet ground, height of the waves · 4 daylight (0..1), colour of the
+ * sun's or the moon's glow · 5 direction towards it
+ */
+export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1, 1, 1, 0.86, 0.66, ...DAY_SUN.toArray(), 0]) };
 
 export const ATMOSPHERE_GLSL = /* glsl */ `
 #ifndef ATMOSPHERE
 #define ATMOSPHERE
-const vec3 SUN_DIR = ${v3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z)};
-const vec3 SUN_GLOW = vec3(1.0, 0.86, 0.66);
+uniform vec4 uAtm[6];
+#define SUN_DIR uAtm[5].xyz
+#define SUN_GLOW uAtm[4].yzw
+#define DAYLIGHT uAtm[4].x
 /** Clear-sky radiance towards a unit direction (Z up), without the sun's disc. */
 vec3 atmSky(vec3 d) {
   float h = max(d.z, 0.0);
-  vec3 c = mix(${col(HORIZON)}, ${col(ZENITH)}, 1.0 - exp(-3.4 * h));
+  vec3 c = mix(uAtm[0].rgb, uAtm[1].rgb, 1.0 - exp(-3.4 * h));
   float m = max(dot(d, SUN_DIR), 0.0), m2 = m * m, m8 = m2 * m2 * m2 * m2;
-  return c + SUN_GLOW * (0.10 * m2 * m2 + 0.16 * m8 * m8 * m8);
+  return c + SUN_GLOW * uAtm[1].w * (0.10 * m2 * m2 + 0.16 * m8 * m8 * m8) + vec3(0.55, 0.6, 0.75) * uAtm[3].x;
 }
 /**
  * Aerial perspective: air density falls off exponentially with altitude, so valleys fill with haze
  * while summits stay crisp. Blue is scattered most: distant ground first turns blue, then fades into
  * the sky's own colour in that direction, which brightens towards the sun.
  */
-vec3 atmHaze(vec3 color, vec3 cam, vec3 pos) {
+/** What the air lets through and what it adds; atmHaze applies them. */
+void atmAir(vec3 cam, vec3 pos, out vec3 T, out vec3 glow) {
   const float H = 1900.0; // m, scale height of the haze
   vec3 v = pos - cam;
   float dist = max(length(v), 0.01);
   float k = v.z / H;
   float avg = abs(k) < 1e-3 ? 1.0 - 0.5 * k : (1.0 - exp(-k)) / k;
   float od = exp(-max(cam.z, 0.0) / H) * avg * dist;
-  vec3 T = exp(-vec3(1.3e-5, 1.8e-5, 2.9e-5) * od) * (1.0 - smoothstep(80000.0, 165000.0, dist));
+  T = exp(-vec3(1.3e-5, 1.8e-5, 2.9e-5) * od) * (1.0 - smoothstep(80000.0, 165000.0, dist)) * exp(-uAtm[0].w * dist);
   vec3 d = v / dist;
-  return color * T + atmSky(normalize(vec3(d.xy, max(d.z, 0.0)))) * (1.0 - T);
+  glow = atmSky(normalize(vec3(d.xy, max(d.z, 0.0)))) * (1.0 - T);
+}
+vec3 atmHaze(vec3 color, vec3 cam, vec3 pos) {
+  vec3 T, glow;
+  atmAir(cam, pos, T, glow);
+  return color * T + glow;
 }
 #endif
 `;
@@ -49,22 +64,33 @@ vec3 atmHaze(vec3 color, vec3 cam, vec3 pos) {
  */
 export function installHaze(): void {
   const c = THREE.ShaderChunk as Record<string, string>;
+  for (const s of Object.values(THREE.ShaderLib)) s.uniforms.uAtm = uAtm;
   c.fog_pars_vertex = '#ifdef USE_FOG\n  varying vec3 vHazePos;\n#endif';
-  c.fog_vertex = '#ifdef USE_FOG\n  vHazePos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif';
+  c.fog_vertex = `#ifdef USE_FOG
+    vec4 hazePos = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      hazePos = instanceMatrix * hazePos;
+    #endif
+    vHazePos = (modelMatrix * hazePos).xyz;
+  #endif`;
   c.fog_pars_fragment = `#ifdef USE_FOG\n  varying vec3 vHazePos;\n${ATMOSPHERE_GLSL}\n#endif`;
   c.fog_fragment = '#ifdef USE_FOG\n  gl_FragColor.rgb = atmHaze(gl_FragColor.rgb, cameraPosition, vHazePos);\n#endif';
 }
 
-/** Sky dome that follows the camera; drawn first, behind everything. */
+/** Sky dome that follows the camera; drawn after everything solid, only where nothing covers it. */
 export function createSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: skyTime },
+    uniforms: { uTime: skyTime, uAtm },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
         vDir = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_Position.z = gl_Position.w * 0.5; // depth is neither tested nor written: just stay unclipped
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position.z = 0.0; // as far as it goes
+        #else
+          gl_Position.z = gl_Position.w;
+        #endif
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
@@ -95,20 +121,36 @@ export function createSky(): THREE.Mesh {
           float warp = fbm(p * 0.7 + 3.1);
           float n = fbm(vec2(p.x * 0.7 + warp, p.y * 1.7 - warp)); // stretched into streaks
           float cover = smoothstep(0.42, 0.62, fbm(p * 0.22 + 11.0)); // patches of cloud and clear sky
-          float a = smoothstep(0.38, 0.85, n) * cover * smoothstep(0.015, 0.16, d.z) * 0.8;
-          c = mix(c, vec3(0.86, 0.89, 0.93) + SUN_GLOW * 0.3 * pow(m, 12.0), a);
+          float a = smoothstep(0.38, 0.85, n) * cover * smoothstep(0.015, 0.16, d.z) * 0.8 * (1.0 - uAtm[2].w);
+          c = mix(c, vec3(0.86, 0.89, 0.93) * DAYLIGHT + SUN_GLOW * uAtm[1].w * 0.3 * pow(m, 12.0), a);
         }
-        c += vec3(1.0, 0.95, 0.85) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
+        // The low ones of bad weather, at 5 km. The horizon stays clear of them: the haze hides it.
+        float over = uAtm[2].w;
+        if (over > 0.0 && d.z > 0.01) {
+          vec2 p = (cameraPosition.xy + d.xy / d.z * (5200.0 - cameraPosition.z) + uTime * vec2(26.0, 11.0)) / 3400.0;
+          float n = fbm(p + 0.6 * fbm(p * 1.7 + 4.0)), a = smoothstep(0.72 - 0.75 * over, 1.0 - 0.75 * over, n) * smoothstep(0.02, 0.22, d.z);
+          vec3 cloud = uAtm[2].rgb * (0.62 + 0.85 * n) + SUN_GLOW * uAtm[1].w * 0.35 * pow(m, 8.0) + vec3(0.7, 0.75, 0.95) * uAtm[3].x * (0.4 + n);
+          c = mix(c, cloud, a);
+          m *= 1.0 - 0.0006 * a; // no sun's disc through them
+        }
+        // Stars, where neither clouds nor haze hide them.
+        float dark = smoothstep(0.3, 0.08, DAYLIGHT) * (1.0 - over) * smoothstep(0.05, 0.35, d.z);
+        if (dark > 0.0) {
+          vec3 q = d * 210.0, cell = floor(q);
+          float pick = hash(cell.xy + cell.z * 17.3);
+          vec3 at = fract(q) - 0.5 - 0.3 * (vec3(hash(cell.yz), hash(cell.zx), hash(cell.xy + 5.0)) - 0.5);
+          c += vec3(0.85, 0.92, 1.0) * dark * step(0.988, pick) * (0.15 + 0.85 * fract(pick * 977.0)) * smoothstep(0.16, 0.03, length(at));
+        }
+        c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.95, 0.85), 0.6 * DAYLIGHT) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
         c += (hash(gl_FragCoord.xy) - 0.5) / 400.0; // dither: no banding in the gradient
         gl_FragColor = vec4(max(c, 0.0), 1.0);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), mat);
-  sky.renderOrder = -1;
+  sky.renderOrder = 100; // among the opaque: the see-through ones always come later
   sky.frustumCulled = false;
   return sky;
 }

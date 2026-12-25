@@ -76,6 +76,25 @@ The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. 
 - **Auto quality** (`src/output.ts`): below 45 fps the resolution and detail step down, above 57 fps they
   step back up. "Detail" sets the ceiling; the checkbox in the menu turns it off.
 
+## Weather and time of day
+
+**Weather** and **Time** in the menu, or `V` and `T`; both are remembered. The default, a clear day, has no clouds to draw.
+
+- `src/weather.ts` blends the look of the air, the light and the ground. Above the clouds the sky is always clear, whatever
+  falls below them. Rain darkens the ground; snow lies where it is flat; storms have lightning.
+- `src/clouds.ts` draws clouds with a volume, at low resolution. Their height follows the average height of the land
+  within 9 km (`updateWeather` in `src/main.ts`), so they work on the coast and in the Pyrenees, where peaks may stick out.
+- At dusk, dawn and night the 3D towns have lit windows, and all of Catalonia its lights (`src/lamps.ts`): 760,000 along
+  17,800 km of streets, floodlit stadiums, churches and castles, runways, wind turbines, masts and lighthouses. Every
+  lamp is drawn up to 12 km away, and one in eight from there to the horizon. They light the ground and walls up to 4 km away.
+  Their places come from OpenStreetMap (© OpenStreetMap contributors, ODbL) with `node scripts/build-lamps.mjs <folder>`,
+  which needs GDAL and writes `public/lamps/` (3.5 MB). The map says where streets are, seldom where each lamp is: they are
+  spaced regularly next to buildings. Nothing outside Catalonia.
+- They look different, but the aircraft flies the same: there is no wind or turbulence.
+- On a Mac they add about 3 ms a frame to a clear day's 6–8; Auto quality also lowers the clouds' resolution.
+
+The three files come from `combat/` and have changed since; fixes have to be carried over by hand.
+
 ## Adding a LiDAR region
 
 ```sh

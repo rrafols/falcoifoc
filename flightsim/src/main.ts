@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { Aircraft, BOOST } from './aircraft';
 import { Input } from './input';
 import { Terrain, terrainUniforms } from './terrain/terrain';
-import { Cities } from './cities';
+import { Cities, cityLight } from './cities';
+import { Lamps } from './lamps';
 import { ROUTES, RouteGuide } from './route';
 import type { DemRegion } from './terrain/dem';
 import { PointCloud } from './lidar/pointcloud';
 import { SizeMode } from './lidar/material';
 import { PLACES } from './places';
 import { createSky, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
+import { Clouds } from './clouds';
+import { CLOUD_HEIGHT, TIMES, Weather, WEATHERS, type TimeId, type WeatherId } from './weather';
 import { AutoQuality, SceneOutput } from './output';
 import { Minimap } from './minimap';
 import { WORLD_ORIGIN, fromUTM, toUTM } from './geo';
@@ -40,7 +43,8 @@ camera.up.set(0, 0, 1);
 
 const sky = createSky();
 scene.add(sky);
-scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, Math.PI * 0.8));
+const skylight = new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, Math.PI * 0.8);
+scene.add(skylight);
 const sun = new THREE.DirectionalLight(0xfff4e0, Math.PI * 0.55);
 sun.position.copy(SUN_DIR);
 scene.add(sun, sun.target);
@@ -50,6 +54,9 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(512, 512);
 Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 1500 });
 sun.shadow.camera.up.set(0, 0, 1);
+const weather = new Weather(sun, skylight), heaps = new Clouds();
+weather.light.value = cityLight.value;
+scene.add(weather, heaps);
 function updateShadow() {
   sun.target.position.copy(aircraft.position);
   sun.position.copy(aircraft.position).addScaledVector(SUN_DIR, 60);
@@ -72,6 +79,9 @@ void cities.load().then(
   () => (minimap.cities = cities.list),
   (err) => console.warn('3D city models unavailable', err),
 );
+
+const lamps = new Lamps(WORLD_ORIGIN, import.meta.env.BASE_URL);
+scene.add(lamps);
 
 /** Visible ground: the 3D city mesh where one is loaded, otherwise the terrain. */
 function groundAt(x: number, y: number): number | null {
@@ -119,6 +129,7 @@ async function loadRegions() {
       u.uMaxSize.value = 14 * pr;
       u.uBrightness.value = 1.35;
       u.uGamma.value = 1.15;
+      u.uLight.value = weather.light.value;
       pc.visible = showPoints;
       clouds.push(pc);
       scene.add(pc);
@@ -141,7 +152,8 @@ placeSel.addEventListener('change', () => {
 });
 let detail = Number($<HTMLInputElement>('quality').value); // starts at maximum (index.html)
 /** Resolution scale and share of the chosen detail, from the automatic quality control. */
-const auto = new AutoQuality((scale, share) => {
+const auto = new AutoQuality((scale, share, clouds) => {
+  heaps.quality = clouds;
   output.scale = scale;
   const v = Math.max(1.2, detail * share);
   terrain.lodFactor = v;
@@ -171,6 +183,53 @@ $<HTMLInputElement>('invert').addEventListener('change', (e) => {
   input.invertPitch = (e.target as HTMLInputElement).checked;
 });
 
+// ---------- Weather and time of day ----------
+const weatherSel = $<HTMLSelectElement>('weather'), timeSel = $<HTMLSelectElement>('time');
+function setWeather(id: WeatherId, time: TimeId, gradually = true) {
+  weatherSel.value = id;
+  timeSel.value = time;
+  if (time !== weather.time) gradually = false;
+  weather.set(id, time, gradually);
+  localStorage.setItem('flightsim-weather', id);
+  localStorage.setItem('flightsim-time', time);
+}
+for (const el of [weatherSel, timeSel])
+  el.addEventListener('change', () => {
+    setWeather(weatherSel.value as WeatherId, timeSel.value as TimeId);
+    el.blur();
+  });
+{
+  const id = localStorage.getItem('flightsim-weather') as WeatherId, time = localStorage.getItem('flightsim-time') as TimeId;
+  setWeather(WEATHERS.includes(id) ? id : 'clear', TIMES.includes(time) ? time : 'day', false);
+}
+
+/** Heights of the ground up to 9 km around the aircraft, measured one after another: the clouds hang over them. */
+const heights = new Array<number | null>(24).fill(null);
+let nextHeight = 0, settling = 4; // s left in which the clouds jump to their height, after going to another place
+function resetClouds() {
+  heights.fill(null);
+  settling = 4;
+}
+function updateWeather(dt: number, frame: number) {
+  if (frame % 5 === 0) {
+    const i = nextHeight++ % heights.length, a = i * 2.4, r = 9000 * Math.sqrt((i + 0.5) / heights.length);
+    heights[i] = terrain.heightAt(aircraft.position.x + Math.cos(a) * r, aircraft.position.y + Math.sin(a) * r);
+  }
+  const known = heights.filter((h) => h !== null);
+  if (known.length > 3) {
+    const land = known.reduce((s, h) => s + Math.max(0, h), 0) / known.length;
+    const wanted = THREE.MathUtils.clamp(land + CLOUD_HEIGHT[weather.kind], 1000, 3700), most = settling > 0 ? Infinity : (8 + aircraft.speed * 0.05) * dt;
+    weather.land = land;
+    weather.base += THREE.MathUtils.clamp(wanted - weather.base, -most, most);
+    settling -= dt;
+  }
+  weather.update(dt, camera, output.height);
+  const { now } = weather;
+  heaps.base = weather.base;
+  heaps.update(dt, weather.wind, now.heaps, now.beam, now.zenith, now.horizon, now.light, now.day, now.cloud, now.cover);
+  sun.intensity *= 1 - 0.6 * heaps.shadeAt(aircraft.position) * Math.min(1, now.sun * 2);
+}
+
 // ---------- Routes ----------
 const routeSel = $<HTMLSelectElement>('route');
 ROUTES.forEach((r, i) => routeSel.add(new Option(r.name, String(i))));
@@ -196,6 +255,7 @@ function startRoute(i: number) {
   const [a, b] = guide.points;
   const heading = (THREE.MathUtils.radToDeg(Math.atan2(b.x - a.x, b.y - a.y)) + 360) % 360;
   aircraft.reset(new THREE.Vector3(a.x, a.y, a.z), heading, 60);
+  resetClouds();
   camInit = false;
   routeSel.value = String(i);
   minimap.route = guide.points;
@@ -217,6 +277,7 @@ function goTo(i: number) {
   const p = PLACES[i];
   const [E, N] = toUTM(p.lat, p.lon);
   aircraft.reset(new THREE.Vector3(E - WORLD_ORIGIN[0], N - WORLD_ORIGIN[1], p.alt), p.heading, 60);
+  resetClouds();
   camInit = false;
 }
 
@@ -287,6 +348,12 @@ input.onKey = (code) => {
     toast(terrain.wireframe ? 'Wireframe on' : 'Wireframe off', 1200);
   }
   else if (code === 'KeyR') (guide.route ? stopRoute() : startRoute(0));
+  else if (code === 'KeyV' || code === 'KeyT') {
+    const next = <T,>(list: T[], v: T) => list[(list.indexOf(v) + 1) % list.length];
+    if (code === 'KeyV') setWeather(next(WEATHERS, weather.kind), weather.time);
+    else setWeather(weather.kind, next(TIMES, weather.time));
+    toast(`${weatherSel.selectedOptions[0].text} · ${timeSel.selectedOptions[0].text.toLowerCase()}`, 1500);
+  }
   else if (code === 'KeyN') guide.skip();
   else if (code === 'KeyF') screenshot();
   else if (code === 'KeyL') {
@@ -397,7 +464,7 @@ function updateMinimap() {
 }
 
 // ---------- Loop ----------
-let last = performance.now();
+let last = performance.now(), frameCount = 0;
 function tick(now: number) {
   requestAnimationFrame(tick);
   auto.frame(now - last);
@@ -419,6 +486,8 @@ function tick(now: number) {
   if (cities.visible) cities.update();
   for (const c of clouds) if (c.visible) c.update(camera, output.height);
   updateShadow();
+  updateWeather(paused ? 0 : dt, frameCount++);
+  lamps.update(camera, output.height, (x, y) => terrain.heightAt(x, y));
   output.render(scene, camera);
   updateHud(now);
   updateMinimap();
@@ -475,5 +544,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { lamps, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

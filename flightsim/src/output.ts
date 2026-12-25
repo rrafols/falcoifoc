@@ -61,14 +61,14 @@ export class SceneOutput {
   }
 }
 
-/** Quality steps, best first: resolution scale and share of the "Detail" slider's setting. */
+/** Quality steps, best first: resolution scale, share of the "Detail" slider's setting and quality of the clouds. */
 const STEPS = [
-  { scale: 1, detail: 1 },
-  { scale: 0.85, detail: 1 },
-  { scale: 0.85, detail: 0.8 },
-  { scale: 0.7, detail: 0.8 },
-  { scale: 0.7, detail: 0.62 },
-  { scale: 0.58, detail: 0.5 },
+  { scale: 1, detail: 1, clouds: 1 },
+  { scale: 0.85, detail: 1, clouds: 1 },
+  { scale: 0.85, detail: 0.8, clouds: 0.9 },
+  { scale: 0.7, detail: 0.8, clouds: 0.7 },
+  { scale: 0.7, detail: 0.62, clouds: 0.5 },
+  { scale: 0.58, detail: 0.5, clouds: 0.3 },
 ] as const;
 const WINDOW = 60; // frames per decision
 
@@ -89,7 +89,7 @@ export class AutoQuality {
   private lowered = 0;
   private hold = 0; // windows to leave things alone
 
-  constructor(private apply: (scale: number, detail: number) => void) {}
+  constructor(private apply: (scale: number, detail: number, clouds: number) => void) {}
 
   get step() {
     return STEPS[this.enabled ? this.level : 0];
@@ -100,7 +100,7 @@ export class AutoQuality {
     this.level = this.good = this.lowered = this.hold = 0;
     this.patience = 4;
     this.raisedAgo = Infinity;
-    this.apply(this.step.scale, this.step.detail);
+    this.apply(this.step.scale, this.step.detail, this.step.clouds);
   }
 
   /** `ms`: time since the previous frame. */
@@ -143,6 +143,6 @@ export class AutoQuality {
   private set(level: number): void {
     if (level === this.level) return;
     this.level = level;
-    this.apply(this.step.scale, this.step.detail);
+    this.apply(this.step.scale, this.step.detail, this.step.clouds);
   }
 }

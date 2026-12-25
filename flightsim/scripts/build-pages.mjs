@@ -21,8 +21,8 @@ await build({
   build: { outDir: out, emptyOutDir: true },
 });
 
-// 3D city index.
-await fs.cp(path.join(root, 'public', 'cities'), path.join(out, 'cities'), { recursive: true });
+// 3D city index, and the lights at night.
+for (const dir of ['cities', 'lamps']) await fs.cp(path.join(root, 'public', dir), path.join(out, dir), { recursive: true });
 
 // LiDAR regions: elevation models only (no point clouds), if small enough.
 const regions = JSON.parse(await fs.readFile(path.join(root, 'public', 'regions', 'regions.json'), 'utf8'));

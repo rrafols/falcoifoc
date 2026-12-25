@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo';
+import { CLOUD_MAP_GLSL, cloudUniforms } from '../clouds';
+import { LAMP_LIGHT_GLSL, lampUniforms } from '../lamps';
 import { ATMOSPHERE_GLSL, skyTime } from '../sky';
 import { heightsOnParent, tileIndices, vertexCount } from './mesh';
 import type { BuiltTile, TerrainWorkerMsg } from './terrain.worker';
@@ -59,7 +61,7 @@ interface TileUniforms {
  * lets the GPU skip hidden pixels.
  */
 function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: number, tile: TileUniforms): void {
-  Object.assign(shader.uniforms, terrainUniforms, tile);
+  Object.assign(shader.uniforms, terrainUniforms, cloudUniforms, lampUniforms, tile);
   shader.uniforms.uTime = skyTime;
   shader.uniforms.uSeg = { value: seg };
   shader.uniforms.uGridVerts = { value: (seg + 1) * (seg + 1) };
@@ -95,6 +97,8 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       uniform sampler2D uParentMap;
       uniform sampler2D uParentNormals;
       ${ATMOSPHERE_GLSL}
+      ${CLOUD_MAP_GLSL}
+      ${LAMP_LIGHT_GLSL}
 
       /** The outer samples of a normal grid lie on the tile's edges, not half a texel inside. */
       vec2 normalXY(sampler2D grid, vec2 uv) {
@@ -144,6 +148,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         vec2 s = waves(vWorldPos.xy, footprint, rough);
         // Slow, broad patches of wind.
         float gust = 0.75 + 0.25 * sin(vWorldPos.x / 610.0 + 2.0 * sin(vWorldPos.y / 940.0)) * sin(vWorldPos.y / 730.0 + uTime * 0.02);
+        gust *= uAtm[3].w;
         s *= gust;
         rough *= gust * gust;
         vec3 n = normalize(vec3(-s, 1.0));
@@ -152,13 +157,16 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) * mix(1.0, 0.55, smoothstep(0.0, 0.03, rough));
         vec3 r = reflect(-view, n);
         r.z = abs(r.z) + sqrt(rough) * 0.6;
-        vec3 c = mix(vec3(0.006, 0.035, 0.062), atmSky(normalize(r)), F);
+        vec3 sky = atmSky(normalize(r));
+        // The clouds in it: where the reflected ray meets their base.
+        if (uCloud[0].w > 0.5) sky = mix(sky, uCloud[2].rgb, 0.3 * cloudOver(vWorldPos.xy + r.xy / max(r.z, 0.05) * uCloud[0].x).x * smoothstep(0.03, 0.3, r.z));
+        vec3 c = mix(vec3(0.006, 0.035, 0.062) * DAYLIGHT, sky, F);
         // Sun: the share of wave facets tilted exactly right (Cox-Munk).
         vec3 h = normalize(view + SUN_DIR);
         vec2 t = h.xy / max(h.z, 0.05) + s;
         float facets = exp(-dot(t, t) / (2.0 * rough)) / (6.2831853 * rough);
         float FS = 0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0);
-        c += vec3(1.0, 0.93, 0.8) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
+        c += uAtm[1].w * (1.0 - 0.85 * cloudShade(vWorldPos)) * mix(SUN_GLOW, vec3(1.0, 0.93, 0.8), DAYLIGHT) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
         return c;
       }`,
     )
@@ -201,12 +209,21 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       '#include <normal_fragment_begin>',
       `vec2 nxy = normalXY(uNormals, vMapUv);
       if (uMorph < 1.0) nxy = mix(normalXY(uParentNormals, parentUv), nxy, uMorph);
+      // Snow lies where it is flat, in patches; rain darkens the ground.
+      diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
+      if (uAtm[3].y > 0.0 && water < 1.0) {
+        float lies = smoothstep(0.5, 0.85, sqrt(max(1.0 - dot(nxy, nxy), 0.0)) + 0.12 * (hash(floor(vWorldPos.xy * 0.6)) - 0.5)) * (0.72 + 0.28 * smoothstep(0.02, 0.12, luma));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * lies * 0.85);
+      }
       vec3 normal = normalize((viewMatrix * vec4(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.01)), 0.0)).xyz);
       vec3 nonPerturbedNormal = normal;`,
     )
     .replace(
       '#include <opaque_fragment>',
-      `if (water > 0.0) {
+      `if (water < 1.0) outgoingLight *= 1.0 - 0.58 * cloudShade(vWorldPos);
+      float lampNight = lampsOn();
+      if (lampNight > 0.0 && water < 1.0) outgoingLight += lampNight * (lampLight(vWorldPos, diffuseColor.rgb) + floodLight(vWorldPos, diffuseColor.rgb));
+      if (water > 0.0) {
         vec3 toEye = cameraPosition - vWorldPos;
         float eyeDist = length(toEye);
         outgoingLight = mix(outgoingLight, waterColor(toEye / eyeDist, eyeDist), water);
@@ -356,7 +373,6 @@ export class Terrain extends THREE.Group {
   private flatNormals: THREE.Texture;
   private frustum = new THREE.Frustum();
   private projScreen = new THREE.Matrix4();
-  private raycaster = new THREE.Raycaster();
   private maxAnisotropy: number;
   private lidarBoxes: THREE.Box2[] = [];
   private regions: DemRegion[] = [];
@@ -713,7 +729,7 @@ export class Terrain extends THREE.Group {
     const mat = new THREE.MeshLambertMaterial({ map: photo, side: THREE.DoubleSide });
     const uniforms = t.uniforms;
     mat.onBeforeCompile = (shader) => patchTerrain(shader, seg, uniforms);
-    mat.customProgramCacheKey = () => 'terrain-v5';
+    mat.customProgramCacheKey = () => 'terrain-v7';
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true; // the aircraft's
     mesh.position.set(built.center[0], built.center[1], 0);
@@ -814,25 +830,30 @@ export class Terrain extends THREE.Group {
       const h = sampleRegion(r, wx + this.origin[0], wy + this.origin[1]);
       if (h !== null) return h;
     }
-    // Otherwise raycast the finest loaded tile under the point.
+    // Otherwise the finest loaded tile under the point, on its own triangles.
     const [lat, lon] = fromUTM(wx + this.origin[0], wy + this.origin[1]);
-    let best: Tile | null = null;
+    let best: Tile | null = null, u = 0, v = 0;
     for (const root of this.roots) {
       let t: Tile | null = root;
       while (t) {
         const fx = lonToTileX(lon, t.z), fy = latToTileY(lat, t.z);
         if (Math.floor(fx) !== t.x || Math.floor(fy) !== t.y) break;
-        if (t.state === 'ready') best = t;
+        if (t.state === 'ready') {
+          best = t;
+          u = fx - t.x;
+          v = fy - t.y;
+        }
         if (!t.children) break;
         t = t.children[(Math.floor(fy * 2) - t.y * 2) * 2 + (Math.floor(fx * 2) - t.x * 2)] ?? null;
       }
       if (best) break;
     }
     if (!best?.mesh) return null;
-    this.raycaster.set(new THREE.Vector3(wx, wy, 10000), new THREE.Vector3(0, 0, -1));
-    this.raycaster.far = 20000;
-    const hit = this.raycaster.intersectObject(best.mesh, false)[0];
-    return hit ? hit.point.z : null;
+    const z = best.mesh.geometry.getAttribute('position').array, n = best.seg;
+    const i = Math.min(n - 1, Math.floor(u * n)), j = Math.min(n - 1, Math.floor(v * n)), x = u * n - i, y = v * n - j, k = j * (n + 1) + i;
+    const a = z[k * 3 + 2], b = z[k * 3 + 5], c = z[(k + n + 1) * 3 + 2], d = z[(k + n + 2) * 3 + 2];
+    // Same diagonal as tileIndices (mesh.ts).
+    return x + y <= 1 ? a + (b - a) * x + (c - a) * y : d + (c - d) * (1 - x) + (b - d) * (1 - y);
   }
 }
 

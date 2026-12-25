@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
+import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
+import { LAMP_LIGHT_GLSL, lampUniforms } from './lamps';
 
 const BASE = 'https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/';
 const ROOT = `${BASE}tilesetV1.0.json`;
@@ -105,9 +107,36 @@ const COVER_SIZE = 256; // ~31 m per texel
  * is nearest (relative to its radius) wins. Nothing is cut away, so there are no holes; the terrain
  * is pushed back further than any city tile.
  */
+/** Light on level ground, 1 on a clear day (weather.ts): Barcelona's models are unlit. */
+export const cityLight = { value: new THREE.Color(1, 1, 1) };
+/** Lit windows, on walls only and not on the trees, which are part of the same mesh. From far away, their average. */
+const WINDOWS_GLSL = /* glsl */ `
+  float cityHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  vec3 cityWindows(vec3 p, vec3 n, vec3 paint, vec2 dx, vec2 dy, float dz) {
+    vec3 c = lampLight(p, paint) + floodLight(p, paint);
+    float wall = smoothstep(0.4, 0.25, abs(n.z)) * smoothstep(1.12, 1.0, paint.g / max(max(paint.r, paint.b), 1e-3));
+    if (wall <= 0.0) return c;
+    // Along the wall, whichever way it faces, in steps of 15° so that a wall is all one.
+    float a = floor(atan(n.y, n.x) / 0.2617994 + 0.5) * 0.2617994;
+    vec2 along = vec2(-sin(a), cos(a));
+    vec2 q = vec2(dot(p.xy, along) / 3.4, p.z / 3.3), cell = floor(q), f = abs(fract(q) - 0.5);
+    float wide = max(max(abs(dot(dx, along)), abs(dot(dy, along))) / 3.4, dz / 3.3);
+    float pick = cityHash(cell + floor(dot(p.xy, vec2(along.y, -along.x)) / 9.0) * 7.0);
+    vec2 soft = vec2(0.03 + wide * 0.5);
+    vec2 pane = smoothstep(vec2(0.2, 0.24) + soft, vec2(0.2, 0.24) - soft, f);
+    float lit = step(0.8, pick) * pane.x * pane.y * (0.3 + 0.7 * fract(pick * 91.7));
+    vec3 tint = mix(vec3(1.0, 0.62, 0.28), vec3(0.9, 0.92, 1.0), step(0.95, pick));
+    return c + wall * mix(lit * tint, vec3(1.0, 0.66, 0.34) * 0.045, smoothstep(0.35, 0.9, wide)) * 1.3;
+  }`;
 export const CITY_MAX_BIAS = 25; // m; keep below the terrain's bias (terrain.ts)
 function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number): void {
+  const unlit = (material as THREE.MeshBasicMaterial).isMeshBasicMaterial === true;
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, cloudUniforms, lampUniforms, { uCityLight: cityLight });
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
     shader.uniforms.uSelf = { value: self };
@@ -115,7 +144,7 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;',
+        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;\nvarying vec3 vCity;',
       )
       .replace(
         '#include <logdepthbuf_vertex>',
@@ -123,7 +152,8 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
         {
           // Per vertex, so that the fragment shader leaves the depth alone (with a reversed depth
           // buffer) and the GPU can reject hidden pixels early.
-          vec2 cityPos = (modelMatrix * vec4(transformed, 1.0)).xy;
+          vCity = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vec2 cityPos = vCity.xy;
           float w = max(gl_Position.w, 1.0); // view depth
           float selfScore = distance(cityPos, uSelf.xy) / uSelf.z;
           vBias = uLodBias + 0.004 * w;
@@ -138,7 +168,20 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
         }`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vBias;')
+      .replace('#include <common>', '#include <common>\nvarying float vBias;\nvarying vec3 vCity;\nuniform vec3 uCityLight;')
+      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${CLOUD_MAP_GLSL}\n${LAMP_LIGHT_GLSL}\n${WINDOWS_GLSL}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 cityDx = dFdx(vCity), cityDy = dFdy(vCity), cityFace = cross(cityDx, cityDy);
+        cityFace /= max(length(cityFace), 1e-9);
+        diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * smoothstep(0.55, 0.9, abs(cityFace.z)) * 0.78);`)
+      .replace('#include <opaque_fragment>', `{
+          ${unlit ? 'outgoingLight *= uCityLight;' : ''}
+          outgoingLight *= 1.0 - 0.58 * cloudShade(vCity);
+          float night = lampsOn();
+          if (night > 0.0) outgoingLight += night * cityWindows(vCity, cityFace, diffuseColor.rgb, cityDx.xy, cityDy.xy, abs(cityDx.z) + abs(cityDy.z));
+        }
+        #include <opaque_fragment>`)
       .replace(
         '#include <logdepthbuf_fragment>',
         `#if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
@@ -146,7 +189,7 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
         #endif`,
       );
   };
-  material.customProgramCacheKey = () => 'city-owner';
+  material.customProgramCacheKey = () => (unlit ? 'city-unlit' : 'city-lit');
 }
 
 /**

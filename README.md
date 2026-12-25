@@ -8,7 +8,7 @@ Catalonia. Each app is a separate npm project with its own README.
 | [`viewer/`](viewer/README.md) | 5173 | COPC point-cloud viewer: streams a COPC file with HTTP Range requests and decodes LAZ in Web Workers (laz-perf). LOD streaming, eye-dome lighting, colour modes, picking, measuring. Data: 12 tiles around Pedraforca (228.6 M points). |
 | [`viewer2/`](viewer2/README.md) | 5175 | Copy of the viewer for a single tile (393563, Vilanova i la Geltrú, 16.1 M points). |
 | [`viewer3/`](viewer3/README.md) | 5176 | Copy of the viewer for 64 older ICGC "lidarcat v01" 2 km tiles (2015, no RGB). |
-| [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
+| [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap, weather and time of day. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
 | [`combat/`](combat/README.md) | 5177 | Arcade air combat between two fictional squadrons over 1956–57 aerial photos and the 3D city of Barcelona: missions, endless waves, and quick fights with up to 150 aircraft. |
 
 ## Live demo
@@ -109,6 +109,7 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 |---|---|---|
 | LiDAR territorial v3r1 (2021–2023), lidarcat v01 (2015) | ICGC, `datacloud.icgc.cat` | viewers; flightsim LiDAR regions |
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
+| Streets, stadiums, monuments, airports (lights at night) | © OpenStreetMap contributors, ODbL; extract by Geofabrik | flightsim, combat |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |
 | Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain |
 | Orthophotos of France | IGN France, [Géoplateforme](https://geoservices.ign.fr/), Licence Ouverte 2.0 | flightsim terrain in France |
