@@ -17,6 +17,16 @@ Ideas for the combat game, not started. Size in brackets. Suggested next: wingma
 - [ ] **Online leaderboard for the daily challenge** (medium): needs a small server, protection against cheating and a privacy note.
 - [ ] **Two-player co-op** (large).
 
+## In progress (2026-12-26)
+
+Written, not finished checking: bullet holes on iOS (`Render/Torn.swift`, `Render/Skin.swift`), holes on the corner drawing that match the aircraft (`src/chart.ts`, `Core/Chart.swift`), idle pilots of quick fights that roam instead of sharing one circle (`roam` in both pilots). `docs/` is not rebuilt yet: the live site is still the version before this.
+
+- [ ] **Failing test:** iOS Sim `testLargest` never ends with seed 7, realistic. The test's robot player, last of its side, flies round and round just at the edge (3030 m out, 155 m/s) and never fires; the enemies wait for their turn or turn back from the edge about 1.2 km behind. No idle friend is alive by then, so roaming only led to it by another course of the battle. Fix: the robot (`Tests/SimTests/Bot.swift`) should head back inside; consider whether a real player could sit there too.
+- [ ] iOS: run the whole Render suite again (its hole tests pass alone) and the UI tests.
+- [ ] iOS: look at the iPad, and at holes in photo mode, replay and on broken-off wings; speed with holes; release build for a device.
+- [ ] Web: compare holes and drawing on a Bf 109 G; build, try the build, publish `docs/`.
+- [ ] A line about the holes in `ios/README.md`.
+
 ## To check
 - [ ] Frame rate and quality level on a real phone (Settings → Graphics quality).
 - [ ] Photo mode with a real gamepad.
@@ -24,7 +34,6 @@ Ideas for the combat game, not started. Size in brackets. Suggested next: wingma
 
 ## Optional
 
-- [ ] **Bullet holes on iOS** (medium): like those of `src/planes/torn.ts`; it only has soot so far.
 - [ ] **Hundreds of bombers overhead** (medium): a huge formation with vapour trails; the distant ones simplified.
 - [ ] **Forest fires and firefighting aircraft** (medium to large): fire spreads with the wind; scoop water from the sea or a reservoir.
 - [ ] **Bullet time** (small): fill a meter with good flying, then slow everything down.

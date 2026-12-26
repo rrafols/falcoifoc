@@ -350,6 +350,11 @@ struct HUDPainter {
             let x: CGFloat = n == 1 || inline ? 0 : 15 * (CGFloat(n - 1) / 2 - CGFloat(i)) * -2 / CGFloat(max(1, n - 1)), y: CGFloat = inline && i == 1 ? 15 : n > 1 && !inline ? -14 : -21
             shape(me.deadEngines.contains(i) ? 0 : part("engine\(i)"), [(x - 4, y - 10), (x + 4, y - 10), (x + 4, y + 10), (x - 4, y + 10)])
         }
+        // The same holes as on the aircraft: the ones underneath are only rings.
+        for m in hud.marks {
+            let r = CGFloat(min(3.4, max(1.1, m.radius * 13))) * k, dot = Path(ellipseIn: CGRect(x: c.x + CGFloat(m.x) * k - r, y: c.y + CGFloat(m.y) * k - r, width: r * 2, height: r * 2))
+            if m.below { g.stroke(dot, with: .color(Color(hex: 0x10161c).opacity(0.6)), lineWidth: 0.8 * k) } else { g.fill(dot, with: .color(Color(hex: 0x10161c))) }
+        }
     }
 
     private func warnings(_ me: PlaneInstance) {

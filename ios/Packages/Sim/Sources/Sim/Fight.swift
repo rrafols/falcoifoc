@@ -182,7 +182,7 @@ extension World {
                 guard let k = body ?? wing else { continue }
                 bullets[i].life = 0
                 let at = mix(b.prev, b.pos, t: k), hit = punch(b, p)
-                impact(p, mix(from, to, t: k), body == nil, hit, b.by, at)
+                impact(p, mix(from, to, t: k), body == nil, hit, b.by, at, b.vel)
                 effects.spark(at, p.vel)
                 // Engine, pilot and tanks are in the fuselage.
                 hurt(p, hit * (body != nil ? 0.8 + dice() * 1.2 : 0.35 + dice() * 0.4), b.by)
@@ -210,9 +210,11 @@ extension World {
     }
 
     /// A bullet has gone in at a point of the body frame.
-    private func impact(_ p: Plane, _ inside: Vec3, _ wing: Bool, _ raw: Float, _ by: Plane, _ at: Vec3) {
+    private func impact(_ p: Plane, _ inside: Vec3, _ wing: Bool, _ raw: Float, _ by: Plane, _ at: Vec3, _ vel: Vec3) {
         if p === player && (safe || post != nil) { return }
         let d = p.harm!, me = player
+        // Farther away nobody sees them.
+        if let me, distance(at, me.pos) < 500 { d.mark(inside, p.quat.inverse.act(vel - p.vel), raw > 2 ? 0.34 : 0.22, burnt: p === me) }
         var damage = raw * grip(p, by)
         if quick && !real && p.boss == nil && p !== me && by !== me && dice() < raw * even.lucky * 80 * hardship(p) / p.spec.hp { damage = p.spec.hp * 0.7 }
         if let boss = p.boss { return hit(boss, inside, damage, by) }
@@ -405,7 +407,12 @@ extension World {
         if power >= p.hp && !isBomber(p) { breakOff(p, side > 0 ? .wingL : .wingR) } else {
             // Fragments: several hits around one engine or wing.
             let y = side * p.spec.span * (0.1 + dice() * 0.2)
-            for _ in 0..<5 { fails(p, p.harm.hit([(dice() - 0.3) * 3, y + (dice() - 0.5) * 3, 0], wing: true, power * 0.16 / p.spec.hp), by) }
+            let way = p.quat.inverse.act(p.pos - by.pos).unit
+            for i in 0..<5 {
+                let spot = Vec3((dice() - 0.3) * 3, y + (dice() - 0.5) * 3, 0)
+                fails(p, p.harm.hit(spot, wing: true, power * 0.16 / p.spec.hp), by)
+                p.harm.mark(spot, way + Vec3(0, Float(i - 2) * 0.12, i % 2 == 0 ? -0.3 : 0.3), 0.7, burnt: false)
+            }
         }
         effects.scrap(p.pos, p.vel, 6)
         sound(.boom, p.pos)
@@ -687,6 +694,7 @@ extension World {
         var out = PlaneInstance(id: -1000 - p.id, plane: p.spec.id, side: p.side, paint: p.paint, position: p.pos, orientation: p.quat, velocity: .zero)
         out.throttle = 0
         out.damage = 1
+        out.hits = p.harm.hits; out.owner = p.id
         out.missing = [.wingL, .wingR, .tail]
         out.deadEngines = Set(p.harm.engines.indices)
         return out

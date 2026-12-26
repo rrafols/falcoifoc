@@ -1850,7 +1850,6 @@ export class ArcadeWorld extends World {
   /** A blow to a wing or to the fuselage, `where` metres to the left or forward; 1 = enough to tear it off. */
   private knock(p: Plane, wing: boolean, where: number, share: number, by: Plane | null): void {
     const d = this.damages.get(p)!, { span, length } = p.spec;
-    d.mark(wing ? 0 : where, wing ? where : 0);
     const part: Loose | null = wing && Math.abs(where) > span * 0.12 ? (where > 0 ? 'wingL' : 'wingR') : !wing && where < -length * 0.22 ? 'tail' : null;
     if (part) {
       if (d.lost.has(part)) return;
@@ -2337,6 +2336,9 @@ export class ArcadeWorld extends World {
     return Math.min(5, 1 + Math.ceil(this.wave / 2));
   }
   /** The fight is around the player: many enemies go for them, and friends for whoever is close to them. */
+  override get roaming(): number | null {
+    return this.quick ? this.rules.radius * 0.7 : null;
+  }
   override worth(p: Plane, e: Plane, others: number): number | null {
     const me = this.player;
     if (!me) return null;

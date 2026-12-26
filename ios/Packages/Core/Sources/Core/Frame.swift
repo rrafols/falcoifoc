@@ -29,6 +29,20 @@ public struct Conditions: Sendable, Equatable {
     public init(weather: WeatherID = .sunny, time: TimeOfDay = .day) { self.weather = weather; self.time = time; clock = time.clock }
 }
 
+/// A bullet or a fragment that has gone into an aircraft: the renderer makes the hole.
+public struct Hit: Sendable, Equatable {
+    public var id: Int
+    /// In the body frame: about where, and which way it was going.
+    public var at: Vec3, way: Vec3
+    /// Size of what hit it, m; larger than life, to be seen. `wear`: how weak that part is already, 0..1.
+    public var size: Float, wear: Float
+    /// With burnt paint all round.
+    public var burnt: Bool
+    public init(id: Int, at: Vec3, way: Vec3, size: Float, wear: Float = 0, burnt: Bool = false) { self.id = id; self.at = at; self.way = way; self.size = size; self.wear = wear; self.burnt = burnt }
+    /// More than these in one aircraft aren't kept.
+    public static let most = 48
+}
+
 public struct PlaneInstance: Sendable, Identifiable {
     /// The same for as long as the aircraft exists.
     public var id: Int
@@ -47,6 +61,9 @@ public struct PlaneInstance: Sendable, Identifiable {
     /// By number: engines that have stopped, and burnt gas cells of airships.
     public var deadEngines: Set<Int> = []
     public var burntCells: Set<Int> = []
+    public var hits: [Hit] = []
+    /// A wreck: the aircraft that it was, whose holes it has.
+    public var owner: Int?
     public var isPlayer = false
     /// In the cockpit view the player's own aircraft isn't drawn.
     public var hidden = false
@@ -70,7 +87,9 @@ public struct BodyInstance: Sendable {
         case mount
     }
     public var kind: Kind, position: Vec3, orientation: Quat
-    public init(kind: Kind, position: Vec3, orientation: Quat) { self.kind = kind; self.position = position; self.orientation = orientation }
+    /// Sections: the aircraft that they come from, whose holes they have.
+    public var owner: Int?
+    public init(kind: Kind, position: Vec3, orientation: Quat, owner: Int? = nil) { self.kind = kind; self.position = position; self.orientation = orientation; self.owner = owner }
 }
 
 /// Things on the ground and at sea. `position` is at ground or sea level.

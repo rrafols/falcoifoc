@@ -1,6 +1,6 @@
 #if DEBUG
 // Only in builds for development: starts a battle at once and flies it by itself, to look at the game in the simulator.
-//   -battle barcelona [-plane spitfire] [-weather storm] [-time night] [-realistic YES] [-passing YES] [-paint own] [-ruins YES: watches a building fall] [-pilot YES] [-log YES] [-measure YES: time of each pass on the GPU, ms] [-tour YES: low over the middle instead of fighting]
+//   -battle barcelona [-plane spitfire] [-weather storm] [-time night] [-realistic YES] [-passing YES] [-paint own] [-holes YES] [-ruins YES: watches a building fall] [-pilot YES] [-log YES] [-measure YES: time of each pass on the GPU, ms] [-tour YES: low over the middle instead of fighting]
 import Core
 import Foundation
 import GameUI
@@ -32,6 +32,17 @@ import simd
         c.passing = d.bool(forKey: "passing")
         c.paint = Paint(rawValue: d.string(forKey: "paint") ?? "") ?? .blue
         choice = c
+    }
+
+    /// -holes YES: the player's aircraft full of them.
+    func riddle(_ f: inout Frame) {
+        guard UserDefaults.standard.bool(forKey: "holes"), let i = f.planes.firstIndex(where: \.isPlayer) else { return }
+        let s = f.planes[i].plane.spec
+        f.planes[i].hits = (0..<22).map { k in
+            let a = Float(k * 37 % 23) / 23, b = Float(k * 17 % 19) / 19, wing = k % 3 != 0
+            let at = wing ? Vec3(-0.1 - b * s.area / s.span * 0.6, (k % 2 == 0 ? 1 : -1) * s.span * (0.1 + 0.33 * a), 0) : Vec3(s.length * (0.25 - 0.65 * a), 0, 0)
+            return Hit(id: 900_000 + k, at: at, way: simd_normalize(Vec3(-0.3, 0.1, k % 4 == 0 ? 1 : -1)), size: k % 3 == 1 ? 0.34 : 0.22, burnt: true)
+        }
     }
 
     private var bombed = 0.0, seen: Vec3?

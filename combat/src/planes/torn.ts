@@ -124,9 +124,17 @@ interface Hole {
   under: { p: number[]; c: number[] };
   owner: Torn;
 }
-export interface Mark { remove(): void }
+export interface Mark {
+  /** Body frame of the aircraft, m. */
+  at: THREE.Vector3;
+  /** On the underside. */
+  below: boolean;
+  /** It grows. */
+  readonly radius: number;
+  remove(): void;
+}
 
-const inverse = new THREE.Matrix4(), color = new THREE.Color();
+const inverse = new THREE.Matrix4(), back = new THREE.Matrix4(), color = new THREE.Color();
 const V = () => new THREE.Vector3();
 const from = V(), way = V();
 
@@ -198,12 +206,13 @@ export class Torn {
       at: here, out, u, w: V().crossVectors(out, u), radius, most, depth: 0, thick: 0, seed: Math.random() * 6.28, ragged: 0, soot, stuff: this.stuffAt(at), exit, under: { p: [], c: [] }, owner: this,
     };
     hole.ragged = { metal: 0.36, fabric: 0.42, wood: 0.5 }[hole.stuff];
-    const back = this.meet(V().copy(here).addScaledVector(out, -0.012), way.copy(out).negate().clone(), 6);
-    hole.thick = back ? back.distanceTo(here) : 6;
+    const other = this.meet(V().copy(here).addScaledVector(out, -0.012), way.copy(out).negate().clone(), 6);
+    hole.thick = other ? other.distanceTo(here) : 6;
     this.size(hole);
     this.holes.push(hole);
     this.rebuild();
-    return { remove: () => this.remove(hole) };
+    const root = this.root, up = normal.clone().transformDirection(back.copy(root.matrixWorld).invert()).z;
+    return { at: root.worldToLocal(at.clone()), below: up < -0.3, get radius() { return hole.radius; }, remove: () => this.remove(hole) };
   }
 
   private remove(h: Hole): void {

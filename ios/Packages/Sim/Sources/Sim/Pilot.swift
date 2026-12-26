@@ -83,6 +83,8 @@ final class Pilot {
     /// Least climb angle that clears the ground ahead, and the way around it if too steep.
     private var climb: Float = -.infinity, around: Float = 0
     private var evadeUntil: Float = 0, evadeDir = Vec3.zero, extendUntil: Float = 0, wobble: Float
+    /// Where it is going while there is nobody to attack, and until when.
+    private var roamTo = Vec3.zero, roamUntil: Float = -1
 
     init(_ plane: Plane, _ orders: Orders, _ dice: Dice) {
         self.plane = plane; self.orders = orders; self.dice = dice
@@ -112,7 +114,7 @@ final class Pilot {
         if orders.role == .bomber { flyBomber(world) }
         else if world.time < evadeUntil { steer(p, evadeDir, 1) }
         else if let target { attack(target, world) }
-        else { patrol() }
+        else { patrol(world) }
         avoidGround()
         world.keepIn(p)
         if p.physical { mind() }
@@ -171,7 +173,7 @@ final class Pilot {
     private func attack(_ t: Plane, _ world: World) {
         let p = plane, skill = orders.skill
         if let wait = world.waitingPlace(p) { return steer(p, (wait - p.pos).unit, 0.7, 2) }
-        guard let gun = p.spec.guns.first else { return patrol() }
+        guard let gun = p.spec.guns.first else { return patrol(world) }
         let d = distance(p.pos, t.pos)
         // Too close: break off, then come back.
         if world.time < extendUntil { return steer(p, p.fwd.with(z: 0.25).unit, 0.8) }
@@ -198,7 +200,22 @@ final class Pilot {
         if d < 260 && p.spec.id != .me163 && dot(p.fwd, t.fwd) > 0.6 && p.speed > t.speed * 1.12 { p.controls.throttle = 0.25 }
     }
 
-    private func patrol() {
+    /// Somewhere in the area, at a height of its own; half of the time near an enemy, to be at hand when there is room.
+    private func roam(_ world: World) -> Vec3 {
+        let p = plane, radius = world.rules.radius * 0.7
+        if world.time > roamUntil || (roamTo - p.pos).flatLen < 450 {
+            roamUntil = world.time + 18 + dice() * 16
+            let foes = dice() < 0.5 ? world.enemies(of: p.side).filter { $0.alive && $0 !== p } : [], a = dice() * 2 * .pi
+            let foe = foes.isEmpty ? nil : foes[min(foes.count - 1, Int(dice() * Float(foes.count)))]
+            let d = foe != nil ? 500 + dice() * 900 : dice().squareRoot() * radius
+            // Never towards the edge.
+            let off = ((foe?.pos ?? orders.goal) + Vec3(cos(a), sin(a), 0) * d - orders.goal).flat
+            roamTo = (orders.goal + off * min(1, radius / max(1, off.len))).with(z: orders.altitude + (dice() - 0.4) * 500)
+        }
+        return roamTo
+    }
+
+    private func patrol(_ world: World) {
         let p = plane
         var aim: Vec3
         if let l = orders.leader, l.alive, l !== p {
@@ -207,6 +224,9 @@ final class Pilot {
             aim.z += slot.z
             let behind = dot(l.pos + l.fwd * slot.x - p.pos, l.fwd)
             p.controls.throttle = clamp(0.75 + behind * 0.01 + (l.speed - p.speed) * 0.05, 0.1, 1)
+        } else if world.quick {
+            aim = roam(world)
+            p.controls.throttle = 0.85
         } else {
             // To the area, then circle it.
             let to = (orders.goal - p.pos).flat, d = to.len

@@ -110,11 +110,23 @@ final class Damage {
     /// Incendiary rounds: sets fire to an engine.
     func alight() { if fire == 0 { ignite(enginesAt.first ?? .zero) } }
 
+    /// Where bullets have gone in.
+    private(set) var hits: [Hit] = []
+    private var hitCount = 0
+    func mark(_ at: Vec3, _ way: Vec3, _ size: Float, burnt: Bool) {
+        guard hits.count < Hit.most, way.len > 1e-3, plane.boss == nil else { return }
+        hitCount += 1
+        // Weakened wings tear further.
+        let wing = abs(at.y) > plane.spec.span * 0.09 ? (at.y > 0 ? wingL : wingR) : 1
+        hits.append(Hit(id: plane.id * 1000 + hitCount, at: at, way: way.unit, size: size, wear: 1 - wing, burnt: burnt))
+    }
+
     /// Slow repairs in flight: only of what still works.
     func mend(_ share: Float) { better { $0 > 0 ? min(1, $0 + share) : 0 } }
     func repair(_ share: Float) {
         better { min(1, $0 + share) }
         fire = 0
+        hits.removeFirst(Int((Float(hits.count) * min(1, share)).rounded(.up)))
     }
     private func better(_ f: (Float) -> Float) {
         for i in engines.indices { engines[i] = f(engines[i]) }
@@ -149,7 +161,7 @@ final class Damage {
 
 /// Large parts that have come off, tumbling down.
 final class Debris {
-    enum What { case section(PlaneID, Section, Paint), hull(PlaneInstance) }
+    enum What { case section(PlaneID, Section, Paint, of: Int), hull(PlaneInstance) }
     struct Piece {
         var what: What
         /// The middle of it, which it turns round, in the world.
@@ -166,7 +178,7 @@ final class Debris {
 
     private func loosen(_ p: Plane, _ part: Section, _ vel: Vec3, _ spin: Vec3, _ life: Float) {
         let middle = Shape.middle(of: part, p.spec.id)
-        add(Piece(what: .section(p.spec.id, part, p.paint), at: p.pos + p.quat.act(middle), turned: p.quat, vel: vel, spin: spin, life: life, rest: 0.35))
+        add(Piece(what: .section(p.spec.id, part, p.paint, of: p.id), at: p.pos + p.quat.act(middle), turned: p.quat, vel: vel, spin: spin, life: life, rest: 0.35))
     }
     private func add(_ piece: Piece) {
         if pieces.count >= most { pieces.removeFirst() }

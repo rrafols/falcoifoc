@@ -20,13 +20,16 @@ const save = (name, data) => {
 };
 try {
   const load = (f) => server.ssrLoadModule(`/src/${f}.ts`);
-  const [specs, shapes, arcade, progress, upgrades, ca, es, own] = await Promise.all(['planes/specs', 'planes/shapes', 'arcade', 'progress', 'upgrades', 'lang/ca', 'lang/es', 'planes/own'].map(load));
+  const [specs, shapes, arcade, progress, upgrades, ca, es, own, stuffs] = await Promise.all(['planes/specs', 'planes/shapes', 'arcade', 'progress', 'upgrades', 'lang/ca', 'lang/es', 'planes/own', 'planes/stuffs'].map(load));
   save('specs', specs.SPECS);
   save('shapes', shapes.SHAPES);
   save('battles', { arenas: arcade.ARENAS, historic: arcade.HISTORIC, campaign: arcade.CAMPAIGN, quick: arcade.QUICK });
   save('arcade', { planes: arcade.ARCADE_PLANES, about: arcade.ARCADE_ABOUT, bosses: arcade.BOSSES, bossAbout: arcade.BOSS_ABOUT, needs: progress.NEEDS, stages: arcade.STAGES,
     handling: Object.fromEntries(arcade.ARCADE_PLANES.map((p) => [p, { arcade: arcade.handling(p), realistic: arcade.handling(p, true) }])) });
   save('own', { palette: own.PALETTE, patterns: own.PATTERNS, first: own.FIRST, emblems: own.EMBLEMS.map((e) => ({ ...e, layers: e.layers.map(([colour, path]) => ({ colour, path })) })), digits: own.DIGITS, patternMedals: own.PATTERN_MEDALS });
+  // What each aircraft is covered with, and how wide its fuselage is: how it tears.
+  save('skins', Object.fromEntries(Object.entries(stuffs.SKINS).map(([id, { wing, nose, tail, back, controls, primer }]) =>
+    [id, { wing, nose, tail, back: back ?? -1000, controls, primer, half: Math.max(...shapes.SHAPES[id].fuselage.map((f) => f[1])) }])));
   save('medals', progress.MEDALS);
   save('upgrades', upgrades.UPGRADES);
   save('ca', ca.ca);

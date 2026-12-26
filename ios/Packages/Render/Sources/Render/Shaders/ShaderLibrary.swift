@@ -34,7 +34,7 @@ enum Blend {
 
 /// All the pipelines, made once.
 struct Pipelines {
-    let terrain, city, sea, sky, model, glass: MTLRenderPipelineState
+    let terrain, city, sea, sky, model, glass, torn, bones: MTLRenderPipelineState
     let shape, ruin, relief: MTLRenderPipelineState
     let clouds, flatClouds: MTLRenderPipelineState
     /// The last pass draws into our own picture or straight into the drawable, whose format may differ.
@@ -72,6 +72,8 @@ struct Pipelines {
         sky = try solid("fullVertex", "skyFragment")
         model = try solid("modelVertex", "modelFragment")
         glass = try solid("modelVertex", "modelFragment", .over)
+        torn = try solid("tornVertex", "tornFragment")
+        bones = try solid("modelVertex", "boneFragment")
         shape = try make("shapeVertex", function("shapeFragment"), [.r8Unorm])
         func cloud(_ flat: Bool) throws -> MTLRenderPipelineState {
             let c = MTLFunctionConstantValues()

@@ -1,4 +1,5 @@
 // Everything drawn over the view: sights, aircraft markers, instruments, map and messages.
+import { onChart } from './chart';
 import * as THREE from 'three';
 import { ArcadeWorld } from './arcade';
 import type { Boss } from './boss';
@@ -606,12 +607,16 @@ export class Hud {
       shape(k, [[ex - 4, ey - 10], [ex + 4, ey - 10], [ex + 4, ey + 10], [ex - 4, ey + 10]]);
     });
     // Bullet holes, where they went in.
-    const { span, length } = me.spec;
+    // The same as on the aircraft: the ones underneath are only rings.
     g.fillStyle = '#10161c';
-    for (const m of d.marks) {
+    g.strokeStyle = 'rgba(16,22,28,0.6)';
+    g.lineWidth = 0.8;
+    for (const m of d.holes) {
+      const [a, b] = onChart(me.spec.id, m.at.x, m.at.y, m.at.z);
       g.beginPath();
-      g.arc(x - THREE.MathUtils.clamp(m.y / span, -0.49, 0.49) * 80, y - 14 + THREE.MathUtils.clamp(-3 - (m.x / length) * 66, -30, 37), 1.7, 0, Math.PI * 2);
-      g.fill();
+      g.arc(x + a, y - 14 + b, THREE.MathUtils.clamp(m.radius * 13, 1.1, 3.4), 0, Math.PI * 2);
+      if (m.below) g.stroke();
+      else g.fill();
     }
     if (!w.magazine) return;
     // Missiles.

@@ -30,6 +30,21 @@ public struct UpgradeInfo: Codable, Sendable, Identifiable {
     public var post: Bool?
 }
 
+/// What an aircraft is covered with (combat/src/planes/stuffs.ts): how it tears.
+public struct Covering: Codable, Sendable {
+    public enum Stuff: String, Codable, Sendable { case metal, fabric, wood }
+    /// `nose` is the fuselage in front of `back`, and `tail` behind it.
+    public var wing: Stuff, nose: Stuff, tail: Stuff, controls: Stuff
+    public var back: Float
+    /// The paint inside, #rrggbb.
+    public var primer: String
+    /// Half the width of the fuselage.
+    public var half: Float
+    public init(wing: Stuff, nose: Stuff, tail: Stuff, controls: Stuff, back: Float, primer: String, half: Float) {
+        self.wing = wing; self.nose = nose; self.tail = tail; self.controls = controls; self.back = back; self.primer = primer; self.half = half
+    }
+}
+
 /// What a mission of the campaign brings if it is won: aircraft, pilots, and the wounded back at once.
 public struct Reward: Codable, Sendable, Equatable { public var i15: Int?, i16: Int?, pilots: Int?, rest: Bool? }
 public struct Stage: Codable, Sendable { public var id: String; public var reward: Reward }
@@ -37,6 +52,7 @@ public struct Stage: Codable, Sendable { public var id: String; public var rewar
 public enum GameData {
     public static let own: OwnData = load("own")
     public static let specs: [PlaneID: PlaneSpec] = load("specs")
+    public static let skins: [PlaneID: Covering] = load("skins")
     public static let battles: Battles = load("battles")
     public static let arcade: ArcadeData = load("arcade")
     public static let medals: [MedalInfo] = load("medals")

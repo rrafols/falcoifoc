@@ -197,6 +197,10 @@ export class World extends THREE.Group {
     return undefined;
   }
   /** Arcade: how attractive a target is (lower = more), given how many friends are already after it; null = the usual rules. */
+  /** How far from the middle pilots with nobody to attack fly about, each on their own; null = they all circle it. */
+  get roaming(): number | null {
+    return null;
+  }
   worth(_p: Plane, _e: Plane, _others: number): number | null {
     return null;
   }

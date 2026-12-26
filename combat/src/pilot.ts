@@ -99,6 +99,9 @@ export class Pilot {
   private extendUntil = 0;
   private wobble = Math.random() * 100;
   private strafeAt: THREE.Vector3 | null = null;
+  /** Where it is going while there is nobody to attack, and until when. */
+  private roamTo = new THREE.Vector3();
+  private roamUntil = -1;
 
   constructor(readonly plane: Plane, readonly orders: Orders) {}
 
@@ -130,7 +133,7 @@ export class Pilot {
     else if (this.target) this.attack(world);
     else if (this.orders.role === 'strafe' && this.strafe(world)) {
       /* attacking the ground */
-    } else this.patrol();
+    } else this.patrol(world);
     this.avoidGround();
     world.keepIn(p);
     if (p.arcade?.real && !p.arcade.aim) this.mind();
@@ -292,7 +295,24 @@ export class Pilot {
     return d * (1.6 - rel.dot(this.plane.fwd) / d) + ((pos.x * 7 + this.plane.id * 131) % 90);
   }
 
-  private patrol(): void {
+  /** Somewhere in the area, at a height of its own; half of the time near an enemy, to be at hand when there is room. */
+  private roam(world: World, radius: number): THREE.Vector3 {
+    const p = this.plane, o = this.orders;
+    if (world.time > this.roamUntil || Math.hypot(this.roamTo.x - p.pos.x, this.roamTo.y - p.pos.y) < 450) {
+      this.roamUntil = world.time + 18 + Math.random() * 16;
+      const foes = Math.random() < 0.5 ? world.enemiesOf(p.side).filter((e) => e.alive && e !== p) : [], foe = foes[Math.floor(Math.random() * foes.length)];
+      const a = Math.random() * Math.PI * 2, d = foe ? 500 + Math.random() * 900 : Math.sqrt(Math.random()) * radius;
+      this.roamTo.copy(foe ? foe.pos : o.goal);
+      this.roamTo.x += Math.cos(a) * d;
+      this.roamTo.y += Math.sin(a) * d;
+      // Never towards the edge.
+      const x = this.roamTo.x - o.goal.x, y = this.roamTo.y - o.goal.y, k = Math.min(1, radius / Math.max(1, Math.hypot(x, y)));
+      this.roamTo.set(o.goal.x + x * k, o.goal.y + y * k, o.altitude + (Math.random() - 0.4) * 500);
+    }
+    return this.roamTo;
+  }
+
+  private patrol(world: World): void {
     const p = this.plane, o = this.orders;
     const charge = o.charge?.find((b) => b.alive);
     if (charge) {
@@ -308,6 +328,9 @@ export class Pilot {
       aim.z += o.slot.z;
       const behind = tmp.copy(l.pos).addScaledVector(l.fwd, o.slot.x).sub(p.pos).dot(l.fwd);
       p.controls.throttle = THREE.MathUtils.clamp(0.75 + behind * 0.01 + (l.speed - p.speed) * 0.05, 0.1, 1);
+    } else if (world.roaming !== null) {
+      aim.copy(this.roam(world, world.roaming));
+      p.controls.throttle = 0.85;
     } else {
       // To the area, then circle it.
       rel.copy(o.goal).sub(p.pos).setZ(0);

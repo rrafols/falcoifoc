@@ -178,6 +178,43 @@ import XCTest
         print(String(format: "%d aircraft alive: median %.3f ms, 99%% %.3f, worst %.3f", g.world.planes.filter(\.alive).count, times[1800], times[3564], times[3599]))
         XCTAssertLessThan(times[3564], 4)
     }
+    /// With one enemy left for many, those who have to wait don't all fly round the same circle.
+    func testIdlePilotsSpreadOut() {
+        let b = GameData.battles.quick.first { $0.id == "quick-pedraforca" }!
+        var c = choice(b, false, .spitfire)
+        c.planes = 80; c.blue = 40
+        let g = Game(c, ground: Hills(b.arcade), career: career(), seed: 5)
+        for n in 0..<60 * 70 {
+            if n == 600 { for p in g.world.planes.filter({ $0.side == RED && $0.alive }).dropFirst() { g.world.hurt(p, 1e6, nil) } }
+            for p in g.world.planes where p.state == .flying { p.hp = p.spec.hp }
+            _ = g.advance(1 / 60, input: PlayerInput())
+        }
+        let idle = g.world.planes.filter { $0.side == BLUE && $0.alive && $0 !== g.world.player && $0.pilot.target == nil }
+        XCTAssertGreaterThan(idle.count, 8)
+        let far = idle.map { ($0.pos - $0.pilot.orders.goal).flatLen }, mean = far.reduce(0, +) / Float(far.count), spread = (far.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Float(far.count)).squareRoot()
+        print("IDLE \(idle.count): \(mean) m from the middle, give or take \(spread); at the edge \(far.max()!) of \(b.arcade.radius)")
+        XCTAssertGreaterThan(spread, 450)
+        XCTAssertLessThan(far.max()!, b.arcade.radius)
+    }
+    /// Hits are kept with the aircraft, up to a limit, and repairs take them away.
+    func testHitsLeaveMarks() {
+        let b = GameData.battles.quick.first { $0.id == "quick-pedraforca" }!
+        let g = Game(choice(b, false, .spitfire), ground: Hills(b.arcade), career: career(), seed: 5)
+        var bot = Bot(), most = 0, marks = 0
+        for _ in 0..<60 * 60 where g.result == nil {
+            let f = g.advance(1 / 60, input: bot.input(g))
+            for p in f.planes { most = max(most, p.hits.count); XCTAssertEqual(Set(p.hits.map(\.id)).count, p.hits.count) }
+            marks = max(marks, f.planes.filter { !$0.hits.isEmpty }.count)
+        }
+        XCTAssertGreaterThan(marks, 3)
+        XCTAssertLessThanOrEqual(most, Hit.most)
+        let p = g.world.planes.first { $0.boss == nil }!
+        p.harm.repair(1)
+        XCTAssertTrue(p.harm.hits.isEmpty)
+        for _ in 0..<10 { p.harm.mark(.zero, Vec3(0, 0, -1), 0.3, burnt: false) }
+        p.harm.repair(0.45)
+        XCTAssertEqual(p.harm.hits.count, 5)
+    }
     func testSameSeedSameBattle() {
         func run() -> [Float] {
             var c = GameChoice(battle: "quick-nuria", plane: .zero)

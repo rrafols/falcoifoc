@@ -438,6 +438,7 @@ import simd
             o.boosting = p.boosting
             o.damage = p.alive ? clamp(p.damage, 0, 0.99) : 1
             o.missing = p.harm.lost
+            o.hits = p.harm.hits
             if let b = p.boss {
                 for part in b.vital where part.hp <= 0 { if part.kind == .cell { o.burntCells.insert(part.i) } else { o.deadEngines.insert(part.i) } }
             } else { for (i, h) in p.harm.engines.enumerated() where h <= 0 { o.deadEngines.insert(i) } }
@@ -451,7 +452,7 @@ import simd
         // Of a section, `position` is the middle, round which it tumbles; the orientation is still that of the aircraft's body.
         for d in w.debris.pieces {
             switch d.what {
-            case .section(let id, let part, let paint): out.bodies.append(BodyInstance(kind: .section(id, part, paint), position: d.at, orientation: d.turned))
+            case .section(let id, let part, let paint, let owner): out.bodies.append(BodyInstance(kind: .section(id, part, paint), position: d.at, orientation: d.turned, owner: owner))
             case .hull(var hull):
                 hull.position = d.at; hull.orientation = d.turned; hull.velocity = d.vel
                 out.planes.append(hull)

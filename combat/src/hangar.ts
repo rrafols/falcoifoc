@@ -65,7 +65,7 @@ renderer.setAnimationLoop((now) => {
 /** Shoots at a model from the front, rear, side and top with the game's own bullet holes. */
 function shoot(root: THREE.Object3D, perSide = 6): number {
   const plane = { holder: root.parent!, vel: new THREE.Vector3(), model: { root }, spec: SPECS[shown[0]] } as unknown as Plane;
-  const damage = { holes: [] as { remove(): void }[] };
+  const damage = { holes: [] as Damage['holes'] };
   root.parent!.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), ray = new THREE.Raycaster(), r = () => Math.random() - 0.5;
   for (const v of ['front', 'rear', 'side', 'top']) {

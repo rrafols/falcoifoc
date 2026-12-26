@@ -47,8 +47,7 @@ bool posed(const device ModelV &v, constant PartU &part, const device InstU &ins
     n = turned(n, part.axis.xyz, angle);
     return true;
 }
-vertex ModelOut modelVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant FrameU &U [[buffer(0)]],
-                            const device ModelV *v [[buffer(2)]], const device ushort *partOf [[buffer(3)]], constant PartU *parts [[buffer(4)]], const device InstU *insts [[buffer(5)]]) {
+ModelOut modelPoint(uint id, uint instance, constant FrameU &U, const device ModelV *v, const device ushort *partOf, constant PartU *parts, const device InstU *insts) {
     constant PartU &part = parts[partOf[id]];
     const device InstU &inst = insts[instance];
     ModelOut o;
@@ -66,12 +65,13 @@ vertex ModelOut modelVertex(uint id [[vertex_id]], uint instance [[instance_id]]
     if (int(part.pivot.w) == 2) o.color.a *= smoothstep(0.02h, 0.3h, o.light.w);
     return o;
 }
-fragment half4 modelFragment(ModelOut in [[stage_in]], constant FrameU &U [[buffer(0)]], texture2d<half> livery [[texture(0)]], texture2d<float> dice [[texture(2)]]) {
-    float3 V = normalize(-in.rel), N = normalize(in.normal);
-    if (max3(in.color.r, in.color.g, in.color.b) > 1.0h) return half4(half3(encoded(min(float3(in.color.rgb), 1.0) * float3(in.air) + float3(in.glow))), in.color.a); // shines by itself
-    half3 base = in.look.z > 0.5h ? livery.sample(skinSampler, in.uv).rgb : in.color.rgb;
-    half rough = clamp(in.look.x, 0.08h, 1.0h), metal = in.look.y, damage = in.light.y;
-    // Soot in patches that grow; all black when it is destroyed.
+vertex ModelOut modelVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant FrameU &U [[buffer(0)]],
+                            const device ModelV *v [[buffer(2)]], const device ushort *partOf [[buffer(3)]], constant PartU *parts [[buffer(4)]], const device InstU *insts [[buffer(5)]]) {
+    return modelPoint(id, instance, U, v, partOf, parts, insts);
+}
+/// Soot in patches that grow; all black when it is destroyed.
+inline void sooted(ModelOut in, texture2d<float> dice, thread half3 &base, thread half &rough, thread half &metal) {
+    half damage = in.light.y;
     if (damage > 0.02h) {
         float n = 0.6 * noise2(dice, in.body.xz * 1.7 + in.body.y * 0.6) + 0.4 * noise2(dice, in.body.xy * 4.3);
         half soot = half(smoothstep(1.02 - 0.75 * float(damage), 1.25 - 0.75 * float(damage), n + 0.35)) * 0.85h;
@@ -79,6 +79,9 @@ fragment half4 modelFragment(ModelOut in [[stage_in]], constant FrameU &U [[buff
         base = mix(base, half3(0.02h, 0.018h, 0.016h), soot);
         rough = mix(rough, 0.9h, soot); metal *= 1.0h - soot;
     }
+}
+/// `dim`: how much of the light reaches it.
+half4 lit(ModelOut in, constant FrameU &U, float3 N, float3 V, half3 base, half rough, half metal, float dim) {
     float nl = max(dot(N, SUN_DIR), 0.0), nv = max(dot(N, V), 0.05), r = float(rough);
     float3 sun = U.sun.rgb * float(in.light.x), paint = float3(base);
     float3 mean = 0.5 * (U.atm[0].rgb + U.atm[1].rgb), under = float3(0.12, 0.13, 0.09) * DAYLIGHT;
@@ -97,9 +100,106 @@ fragment half4 modelFragment(ModelOut in [[stage_in]], constant FrameU &U [[buff
     // In the beam of a searchlight.
     c += (paint + 0.04) * float3(0.78, 0.88, 1.0) * float(in.light.z) * (0.35 + 0.65 * max(-N.z, 0.0));
     half alpha = in.color.a;
+    c *= dim;
     c = c * float3(in.air) + float3(in.glow);
     if (alpha < 0.99h) alpha = half(min(1.0, float(alpha) + (alpha > 0.15h ? 0.5 * pow(1.0 - nv, 4.0) : 0.0))); // glass
     return half4(half3(encoded(c)), alpha);
+}
+
+fragment half4 modelFragment(ModelOut in [[stage_in]], constant FrameU &U [[buffer(0)]], texture2d<half> livery [[texture(0)]], texture2d<float> dice [[texture(2)]]) {
+    float3 V = normalize(-in.rel), N = normalize(in.normal);
+    if (max3(in.color.r, in.color.g, in.color.b) > 1.0h) return half4(half3(encoded(min(float3(in.color.rgb), 1.0) * float3(in.air) + float3(in.glow))), in.color.a); // shines by itself
+    half3 base = in.look.z > 0.5h ? livery.sample(skinSampler, in.uv).rgb : in.color.rgb;
+    half rough = clamp(in.look.x, 0.08h, 1.0h), metal = in.look.y;
+    sooted(in, dice, base, rough, metal);
+    return lit(in, U, N, V, base, rough, metal, 1.0);
+}
+
+// ---------- Aircraft with holes in their skin (Torn.swift) ----------
+struct HoleU {
+    float4 at;      // middle, radius
+    float4 out;     // way out of the skin, how deep it cuts
+    float4 edge;    // seed, raggedness, material (0 metal, 1 fabric, 2 wood), how far the soot reaches
+    float4 inside;  // colour of the inside
+};
+struct TornOut {
+    float4 position [[position]];
+    float3 rel; float3 normal; float2 uv; float3 body; float3 rest;
+    half3 air; half3 glow;
+    half4 color [[flat]]; half4 look [[flat]]; half4 light [[flat]];
+    uint2 range [[flat]];
+    float3 row0 [[flat]]; float3 row1 [[flat]]; float3 row2 [[flat]];
+};
+/// Uneven, with a few narrow cracks running outwards; the same as `jag` in Torn.swift.
+inline float jagged(float a, float s) {
+    float c = 1.0 - abs(sin(2.5 * a + s * 1.3 + 0.35 * sin(2.0 * a + s))), k = 1.0 - abs(sin(5.5 * a + s * 2.9 + 0.3 * sin(3.0 * a)));
+    return 0.42 * sin(2.0 * a + s) + 0.3 * sin(3.0 * a + s * 1.7) + 0.22 * sin(7.0 * a + s * 2.3) + 0.12 * sin(17.0 * a + s * 3.1) + 1.5 * c * c * c * c + 0.7 * k * k * k - 0.4;
+}
+vertex TornOut tornVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant FrameU &U [[buffer(0)]],
+                          const device ModelV *v [[buffer(2)]], const device ushort *partOf [[buffer(3)]], constant PartU *parts [[buffer(4)]], const device InstU *insts [[buffer(5)]],
+                          const device uint2 *ranges [[buffer(6)]]) {
+    ModelOut m = modelPoint(id, instance, U, v, partOf, parts, insts);
+    const device InstU &inst = insts[instance];
+    TornOut o;
+    o.position = m.position; o.rel = m.rel; o.normal = m.normal; o.uv = m.uv; o.body = m.body; o.air = m.air; o.glow = m.glow; o.color = m.color; o.look = m.look; o.light = m.light;
+    o.rest = float3(v[id].p);
+    o.range = partOf[id] < 128 ? ranges[partOf[id]] : uint2(0);
+    o.row0 = inst.row0.xyz; o.row1 = inst.row1.xyz; o.row2 = inst.row2.xyz;
+    return o;
+}
+fragment half4 tornFragment(TornOut t [[stage_in]], bool front [[front_facing]], constant FrameU &U [[buffer(0)]], const device HoleU *holes [[buffer(6)]],
+                            texture2d<half> livery [[texture(0)]], texture2d<float> dice [[texture(2)]]) {
+    float to = 1e3, near = 1e3, soot = 0.0;
+    uint by = t.range.x;
+    float3 away = 0.0;
+    for (uint i = t.range.x; i < t.range.x + t.range.y; i++) {
+        float3 v = t.rest - holes[i].at.xyz, n = holes[i].out.xyz;
+        float whole = length(v), r = holes[i].at.w;
+        if (whole - r < near) { near = whole - r; by = i; }
+        float h = dot(v, n);
+        if (abs(h) > holes[i].out.w || whole > r * 2.0 + 1.6) continue;
+        float3 q = v - n * h, u = normalize(cross(n, abs(n.x) < 0.8 ? float3(1, 0, 0) : float3(0, 1, 0)));
+        float l = length(q), e = l - r * (1.0 + holes[i].edge.y * jagged(atan2(dot(q, cross(n, u)), dot(q, u)), holes[i].edge.x));
+        soot = max(soot, 1.0 - e / max(holes[i].edge.w, 0.001));
+        if (e < to) away = q / max(l, 1e-4);
+        float k = r * 0.3, m = max(k - abs(to - e), 0.0) / k;
+        to = min(to, e) - m * m * k * 0.25;
+    }
+    if (to < 0.0) discard_fragment();
+    ModelOut in;
+    in.position = t.position; in.rel = t.rel; in.normal = t.normal; in.uv = t.uv; in.body = t.body; in.air = t.air; in.glow = t.glow; in.color = t.color; in.look = t.look; in.light = t.light;
+    if (max3(in.color.r, in.color.g, in.color.b) > 1.0h) return half4(half3(encoded(min(float3(in.color.rgb), 1.0) * float3(in.air) + float3(in.glow))), in.color.a);
+    float3 V = normalize(-in.rel), N = normalize(in.normal) * (front ? 1.0 : -1.0);
+    half3 base = in.look.z > 0.5h ? livery.sample(skinSampler, in.uv).rgb : in.color.rgb;
+    half rough = clamp(in.look.x, 0.08h, 1.0h), metal = in.look.y;
+    float dim = 1.0;
+    if (t.range.y > 0 && !front) {
+        base = half3(holes[by].inside.rgb) * half(0.72 + 0.4 * noise2(dice, t.rest.xz * 9.0 + t.rest.y * 5.0));
+        rough = 0.75h; metal = 0.0h; dim = 0.3;
+    } else if (front && t.range.y > 0 && (soot > 0.0 || to < 0.12)) {
+        float n = noise2(dice, t.rest.xz * 34.0 + t.rest.y * 21.0), wide = noise2(dice, t.rest.xz * 7.0 + t.rest.y * 4.3), style = holes[by].edge.z;
+        half bare = half(smoothstep(0.004, 0.0, to - 0.045 * n * n * n * (0.3 + 1.6 * wide)));
+        half3 under = style < 0.5 ? half3(0.42h, 0.44h, 0.46h) : style < 1.5 ? half3(0.42h, 0.34h, 0.22h) : half3(0.42h, 0.27h, 0.13h);
+        base = mix(base, under * half(0.75 + 0.5 * n), bare);
+        float s = clamp(soot, 0.0, 1.0);
+        half burnt = half(clamp(s * s * (0.35 + 1.1 * wide), 0.0, 0.88)) * (1.0h - 0.6h * bare);
+        base = mix(base, half3(0.014h, 0.012h, 0.01h), burnt);
+        rough = mix(mix(rough, style < 0.5 ? 0.38h : 0.9h, bare), 0.92h, burnt);
+        metal = mix(metal, style < 0.5 ? 0.85h : 0.0h, bare) * (1.0h - burnt);
+        // The skin sinks towards the hole.
+        if (to < 0.12) N = normalize(N - float3(dot(t.row0, away), dot(t.row1, away), dot(t.row2, away)) * 0.7 * smoothstep(0.1, 0.0, to));
+    }
+    sooted(in, dice, base, rough, metal);
+    return lit(in, U, N, V, base, rough, metal, dim);
+}
+/// What the holes uncover: `uv` is how bright it is and the number of its colour.
+fragment half4 boneFragment(ModelOut in [[stage_in]], bool front [[front_facing]], constant FrameU &U [[buffer(0)]], constant float4 *tints [[buffer(6)]], texture2d<float> dice [[texture(2)]]) {
+    float3 N = normalize(in.normal) * (front ? 1.0 : -1.0);
+    half3 base = half3(tints[int(in.uv.y + 0.5)].rgb * in.uv.x);
+    half rough = 0.55h, metal = 0.35h;
+    sooted(in, dice, base, rough, metal);
+    in.color.a = 1.0h;
+    return lit(in, U, N, normalize(-in.rel), base, rough, metal, 1.0);
 }
 
 // ---------- Their shape as the sun sees it, for the shadows ----------

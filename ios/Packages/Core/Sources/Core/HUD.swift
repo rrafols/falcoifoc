@@ -35,6 +35,8 @@ public struct HUDState: Sendable {
     public var missiles = 0, bombs = 0
     /// Health of parts from 0 to 1, for the drawing of the aircraft: "wingL", "wingR", "tail", "cockpit", "tank", "engine0"...
     public var parts: [String: Float] = [:]
+    /// The holes in the aircraft, for the same drawing. From the renderer, which makes them.
+    public var marks: [ChartMark] = []
     public var onFire = false
     /// World points: where the guns point, where to aim to hit the target, and where a bomb would fall.
     public var sight: Vec3?, lead: Vec3?, bombSight: Vec3?

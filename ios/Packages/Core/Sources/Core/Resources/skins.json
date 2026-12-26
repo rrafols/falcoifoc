@@ -1,0 +1,272 @@
+{
+ "i15": {
+  "wing": "fabric",
+  "nose": "metal",
+  "tail": "fabric",
+  "back": 0.35,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.5
+ },
+ "i16": {
+  "wing": "fabric",
+  "nose": "metal",
+  "tail": "wood",
+  "back": 0.75,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.63
+ },
+ "cr32": {
+  "wing": "fabric",
+  "nose": "metal",
+  "tail": "fabric",
+  "back": -1.7,
+  "controls": "fabric",
+  "primer": "#8f9a80",
+  "half": 0.43
+ },
+ "bf109": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.43
+ },
+ "bf109g": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.45
+ },
+ "ju52": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "metal",
+  "primer": "#75806a",
+  "half": 0.92
+ },
+ "he111": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.88
+ },
+ "me262": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "metal",
+  "primer": "#75806a",
+  "half": 0.62
+ },
+ "ju87": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "metal",
+  "primer": "#75806a",
+  "half": 0.54
+ },
+ "do335": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.66
+ },
+ "fw190": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.6
+ },
+ "me163": {
+  "wing": "wood",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.6
+ },
+ "ho229": {
+  "wing": "wood",
+  "nose": "metal",
+  "tail": "wood",
+  "back": 1.4,
+  "controls": "wood",
+  "primer": "#8d948f",
+  "half": 1.2
+ },
+ "me323": {
+  "wing": "fabric",
+  "nose": "metal",
+  "tail": "fabric",
+  "back": 8.6,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 1.65
+ },
+ "spitfire": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.45
+ },
+ "p51": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8b8d46",
+  "half": 0.45
+ },
+ "p38": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "metal",
+  "primer": "#8b8d46",
+  "half": 0.5
+ },
+ "f4u": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8b8d46",
+  "half": 0.66
+ },
+ "b17": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8b8d46",
+  "half": 1.13
+ },
+ "titan": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8b8d46",
+  "half": 2.26
+ },
+ "sb2": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.58
+ },
+ "zero": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#7d5a48",
+  "half": 0.55
+ },
+ "mosquito": {
+  "wing": "wood",
+  "nose": "wood",
+  "tail": "wood",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.68
+ },
+ "hurricane": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "fabric",
+  "back": -1.5,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.55
+ },
+ "p47": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#8b8d46",
+  "half": 0.72
+ },
+ "bf110": {
+  "wing": "metal",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "fabric",
+  "primer": "#75806a",
+  "half": 0.47
+ },
+ "he162": {
+  "wing": "wood",
+  "nose": "metal",
+  "tail": "metal",
+  "back": -1000,
+  "controls": "metal",
+  "primer": "#75806a",
+  "half": 0.53
+ },
+ "yak3": {
+  "wing": "wood",
+  "nose": "metal",
+  "tail": "wood",
+  "back": 0.4,
+  "controls": "fabric",
+  "primer": "#8d948f",
+  "half": 0.42
+ },
+ "sm79": {
+  "wing": "wood",
+  "nose": "metal",
+  "tail": "fabric",
+  "back": 2.2,
+  "controls": "fabric",
+  "primer": "#8f9a80",
+  "half": 0.9
+ },
+ "sm81": {
+  "wing": "wood",
+  "nose": "metal",
+  "tail": "fabric",
+  "back": 2.4,
+  "controls": "fabric",
+  "primer": "#8f9a80",
+  "half": 0.98
+ }
+}

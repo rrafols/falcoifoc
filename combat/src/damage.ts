@@ -27,8 +27,6 @@ export class Damage {
   fireAt = new THREE.Vector3();
   readonly lost = new Set<Loose>();
   readonly holes: Mark[] = [];
-  /** Where the last bullets went in, for the HUD: metres forward and to the left. */
-  readonly marks: { x: number; y: number }[] = [];
   readonly enginesAt: THREE.Vector3[];
   /** Engines that push, and a jet on the back, are in the rear half: they only take the hits near them. */
   private readonly rear: boolean[];
@@ -49,7 +47,6 @@ export class Damage {
    */
   hit(at: THREE.Vector3, wing: boolean, share: number): Loose | 'fatal' | null {
     const { spec } = this.plane;
-    this.mark(at.x, at.y);
     const e = this.enginesAt.findIndex((p, i) => Math.abs(p.y - at.y) < 0.85 && (this.rear[i] ? Math.abs(at.x - p.x) < 1.6 : at.x > p.x - (this.engines.length > 1 ? 3 : 1)));
     if (e >= 0) {
       const before = this.engines[e];
@@ -91,10 +88,6 @@ export class Damage {
     return this.power <= 0;
   }
 
-  mark(x: number, y: number): void {
-    this.marks.push({ x, y });
-    if (this.marks.length > MAX_HOLES) this.marks.shift();
-  }
   /** Health of the part in the worst state. */
   get worst(): number {
     return Math.min(this.wingL, this.wingR, this.tail, this.cockpit, this.tank, ...this.engines);
@@ -138,7 +131,6 @@ export class Damage {
     }
     for (const k of ['wingL', 'wingR', 'tail', 'cockpit', 'tank'] as const) this[k] = Math.min(1, this[k] + share);
     this.fire = 0;
-    this.marks.splice(0, Math.ceil(this.marks.length * share));
     for (const h of this.holes.splice(0, Math.ceil(this.holes.length * share))) h.remove();
   }
 
@@ -323,7 +315,7 @@ export function bulletHole(p: Plane, damage: Damage, at: THREE.Vector3, vel: THR
   }
   p.marked = true;
   hit.object.add(hole);
-  damage.holes.push({ remove: () => void hole.removeFromParent() });
+  damage.holes.push({ at: p.model.root.worldToLocal(hit.point.clone()), below: false, radius: width * 0.3, remove: () => void hole.removeFromParent() });
   if (damage.holes.length > MAX_HOLES) damage.holes.shift()!.remove();
 }
 

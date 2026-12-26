@@ -91,6 +91,9 @@ public struct Lamp: Sendable {
     // Used again in every frame, to save allocations.
     private struct Batch { var model: GPUModel; var far: Bool; var insts: [InstU] }
     private var batches: [Batch] = [], batchOf: [ObjectIdentifier: SIMD2<Int>] = [:], batchCount = 0
+    /// Aircraft and pieces of them that are drawn with their holes, one by one.
+    private struct Holed { var batch: Batch; var torn: Torn }
+    private var holed: [Holed] = [], torn: [Int: Torn] = [:]
     private var streaks: [StreakV] = [], glows: [GlowV] = [], beams: [BeamV] = [], decals: [DecalV] = []
     private struct Caster { var model: GPUModel; var inst: InstU; var shape: ShapeU; var far: Bool }
     private var casters: [Caster] = []
@@ -198,11 +201,15 @@ public struct Lamp: Sendable {
     }
 
     public func repaint() { store.forgetOwn() }
+    /// The holes of an aircraft, as they are drawn.
+    public func marks(of p: PlaneInstance) -> [ChartMark] { p.hits.isEmpty ? [] : torn[p.id]?.marks(missing: p.missing) ?? [] }
+    /// For the tests.
+    func model(_ plane: PlaneID, _ paint: Paint) -> GPUModel? { store.model(.plane(plane, paint)) }
 
     /// Forgets smoke, weather and marks. By itself when the time of the frames goes back: another game.
     public func reset() {
         weather.reset(); puffs.reset(); sea.reset()
-        scorched.removeAll(); spins.removeAll(); burning.removeAll(); shownThings.removeAll()
+        scorched.removeAll(); spins.removeAll(); burning.removeAll(); shownThings.removeAll(); torn.removeAll()
         reliefOf = Array(repeating: nil, count: Ruin.most)
         lastEye = nil; lastStrike = nil; lastFlash = 0; lastTime = -1
     }
@@ -382,6 +389,7 @@ public struct Lamp: Sendable {
     private func gather(_ frame: Frame, terrain: TerrainSource?, _ U: FrameU) {
         batchOf.removeAll(keepingCapacity: true)
         batchCount = 0
+        holed.removeAll(keepingCapacity: true)
         streaks.removeAll(keepingCapacity: true); glows.removeAll(keepingCapacity: true); beams.removeAll(keepingCapacity: true)
         decals.removeAll(keepingCapacity: true); casters.removeAll(keepingCapacity: true); candidates.removeAll(keepingCapacity: true)
         stats.planesNear = 0; stats.planesFar = 0
@@ -406,7 +414,8 @@ public struct Lamp: Sendable {
             }
         }
 
-        // Aircraft.
+        // Aircraft. New holes are made a few at a time, so that no picture waits for many.
+        var budget = 3
         for p in frame.planes {
             let spec = p.plane.spec, ready = store.model(.plane(p.plane, p.paint)), size = ready?.radius ?? max(spec.span, spec.length) / 2, d = distance(p.position, eye)
             var s = spins[p.id] ?? (Float(p.id % 7), false, 0)
@@ -430,10 +439,22 @@ public struct Lamp: Sendable {
             for c in p.burntCells where c >= 0 && c < 32 { inst.bits.z |= 1 << UInt32(c) }
             candidates.append(Candidate(model: ready ?? store.plane, inst: inst, at: p.position, flies: true, near: p.isPlayer ? 0 : d))
             if lit > 0.3 { glows.append(GlowV(at: F4(p.position - eye, spec.span * 0.9), color: F4(Vec3(0.75, 0.83, 1) * 0.045 * lit * night, 2))) }
+            // From the cockpit too, for the drawing of the aircraft in the corner.
+            if p.isPlayer, p.hidden, !p.hits.isEmpty, let skin = ready?.skin {
+                let t = torn[p.id].flatMap { $0.skin === skin ? $0 : nil } ?? Torn(skin, p.plane)
+                torn[p.id] = t
+                t.seen = frameCount
+                _ = t.update(p.hits, missing: p.missing, budget: &budget, device: device)
+            }
             guard !p.hidden, seen(p.position, size) else { continue }
             // The simple version is in one piece.
             let far = s.far && ready?.far != nil && (inst.bits == .zero || pixels < 9)
-            add(ready ?? store.plane, far: far, inst)
+            if !far, !p.hits.isEmpty, d < Torn.to, let ready, let skin = ready.skin {
+                let key = p.owner ?? p.id, t = torn[key].flatMap { $0.skin === skin ? $0 : nil } ?? Torn(skin, p.plane)
+                torn[key] = t
+                t.seen = frameCount
+                if t.update(p.hits, missing: p.missing, budget: &budget, device: device) { holed.append(Holed(batch: Batch(model: ready, far: false, insts: [inst]), torn: t)) } else { add(ready, far: false, inst) }
+            } else { add(ready ?? store.plane, far: far, inst) }
             if far { stats.planesFar += 1 } else { stats.planesNear += 1 }
             // Navigation lights: red on the left, green on the right, white behind.
             if night > 0, p.damage < 1 {
@@ -451,7 +472,10 @@ public struct Lamp: Sendable {
                 }
             }
         }
-        if frameCount % 300 == 0 { spins = spins.filter { $0.value.seen > frameCount - 300 } }
+        if frameCount % 300 == 0 {
+            spins = spins.filter { $0.value.seen > frameCount - 300 }
+            torn = torn.filter { $0.value.seen > frameCount - 300 }
+        }
 
         // Missiles, bombs, what has come off.
         for b in frame.bodies {
@@ -475,7 +499,10 @@ public struct Lamp: Sendable {
                 if let m = store.model(.plane(plane, paint)) {
                     let off = b.orientation.act(m.middles.count > n ? m.middles[n] : .zero)
                     inst.row0.w -= off.x; inst.row1.w -= off.y; inst.row2.w -= off.z
-                    add(m, far: false, inst)
+                    if let owner = b.owner, d < Torn.to, let t = torn[owner], t.skin === m.skin, t.buffer != nil {
+                        t.seen = frameCount
+                        holed.append(Holed(batch: Batch(model: m, far: false, insts: [inst]), torn: t))
+                    } else { add(m, far: false, inst) }
                 }
             }
         }
@@ -672,6 +699,7 @@ public struct Lamp: Sendable {
         for b in batches[..<batchCount] { triangles += drawModels(e, b, memory, clear: false) }
 
         e.setCullMode(.none)
+        for h in holed { triangles += drawHoled(e, h, memory) }
         let city = terrain?.city ?? []
         if !city.isEmpty {
             e.setRenderPipelineState(pipelines.city)
@@ -724,6 +752,7 @@ public struct Lamp: Sendable {
         // Glass and the discs of the propellers.
         e.setCullMode(.back)
         for b in batches[..<batchCount] { triangles += drawModels(e, b, memory, clear: true) }
+        for h in holed { triangles += drawModels(e, h.batch, memory, clear: true) }
         e.endEncoding()
         stats.triangles = triangles
     }
@@ -739,6 +768,28 @@ public struct Lamp: Sendable {
         e.setFragmentTexture(b.model.livery ?? store.blank, index: 0)
         e.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: clear ? mesh.solid * 4 : 0, instanceCount: b.insts.count)
         return count / 3 * b.insts.count
+    }
+
+    /// An aircraft without what lies inside its holes, seen from both sides, and what they uncover.
+    private func drawHoled(_ e: MTLRenderCommandEncoder, _ h: Holed, _ memory: FrameMemory) -> Int {
+        let mesh = h.batch.model.near
+        guard mesh.solid > 0, let holes = h.torn.buffer, let inst = memory.copy(h.batch.insts) else { return 0 }
+        e.setRenderPipelineState(pipelines.torn)
+        e.setVertexBuffer(mesh.vertices, offset: 0, index: 2)
+        e.setVertexBuffer(mesh.partOf, offset: 0, index: 3)
+        e.setVertexBuffer(mesh.parts, offset: 0, index: 4)
+        e.setVertexBuffer(inst.buffer, offset: inst.offset, index: 5)
+        e.setVertexBuffer(holes, offset: 0, index: 6)
+        e.setFragmentBuffer(holes, offset: Torn.parts * 8, index: 6)
+        e.setFragmentTexture(h.batch.model.livery ?? store.blank, index: 0)
+        e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.solid, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: 0)
+        guard h.torn.boneCount > 0, let bones = h.torn.bones, let parts = h.torn.boneParts else { return mesh.solid / 3 }
+        e.setRenderPipelineState(pipelines.bones)
+        e.setVertexBuffer(bones, offset: 0, index: 2)
+        e.setVertexBuffer(parts, offset: 0, index: 3)
+        e.setFragmentBytes(h.torn.tints, length: h.torn.tints.count * 16, index: 6)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: h.torn.boneCount)
+        return (mesh.solid + h.torn.boneCount) / 3
     }
 
     private func drawClouds(_ commands: MTLCommandBuffer, _ t: Targets, _ veil: Veil, _ style: CloudStyle, _ uniform: Place, _ shot: PassTimer.Shot?) {

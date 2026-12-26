@@ -19,16 +19,19 @@ final class GPUModel: @unchecked Sendable {
     let exhausts: [Vec3]
     /// Middle of each section, which a loose one turns round. A wing has its tip with it.
     let middles: [Vec3]
+    /// Of aircraft that can have holes.
+    let skin: Skin?
     let bytes: Int
 
-    init(near: Mesh, far: Mesh?, livery: MTLTexture?, radius: Float, exhausts: [Vec3], middles: [Vec3] = []) {
+    init(near: Mesh, far: Mesh?, livery: MTLTexture?, radius: Float, exhausts: [Vec3], middles: [Vec3] = [], skin: Skin? = nil) {
+        self.skin = skin
         self.middles = middles
         self.near = near; self.far = far; self.livery = livery; self.radius = radius; self.exhausts = exhausts
         let all = [near, far].compactMap { $0 }.map { $0.vertices.length + $0.partOf.length + $0.indices.length }
         bytes = all.reduce(0, +) + (livery?.allocatedSize ?? 0)
     }
 
-    static func make(_ model: Model, device: MTLDevice, queue: MTLCommandQueue, squeeze: MTLComputePipelineState) -> GPUModel? {
+    static func make(_ model: Model, device: MTLDevice, queue: MTLCommandQueue, squeeze: MTLComputePipelineState, tears: Bool = false) -> GPUModel? {
         guard let near = mesh(model.parts, device) else { return nil }
         var r2: Float = 0.25
         var lo = [Vec3](repeating: Vec3(repeating: .infinity), count: 5), hi = [Vec3](repeating: Vec3(repeating: -.infinity), count: 5)
@@ -41,14 +44,18 @@ final class GPUModel: @unchecked Sendable {
             }
         }
         let middles = zip(lo, hi).map { $0.x <= $1.x ? ($0 + $1) / 2 : .zero }
-        return GPUModel(near: near, far: mesh(model.far, device), livery: model.livery.flatMap { texture($0, device, queue, squeeze) }, radius: r2.squareRoot(), exhausts: model.exhausts, middles: middles)
+        return GPUModel(near: near, far: mesh(model.far, device), livery: model.livery.flatMap { texture($0, device, queue, squeeze) }, radius: r2.squareRoot(), exhausts: model.exhausts, middles: middles, skin: tears ? Skin(inOrder(model.parts)) : nil)
     }
 
     static func number(_ s: Section) -> Int { switch s { case .wingL: 0; case .wingR: 1; case .tipL: 2; case .tipR: 3; case .tail: 4 } }
 
-    private static func mesh(_ parts: [ModelPart], _ device: MTLDevice) -> Mesh? {
+    /// As they are in the table.
+    private static func inOrder(_ parts: [ModelPart]) -> [ModelPart] {
         let parts = parts.filter { !$0.vertices.isEmpty && $0.indices.count >= 3 }
-        let sorted = parts.filter { $0.opacity >= 0.99 } + parts.filter { $0.opacity < 0.99 }
+        return parts.filter { $0.opacity >= 0.99 } + parts.filter { $0.opacity < 0.99 }
+    }
+    private static func mesh(_ parts: [ModelPart], _ device: MTLDevice) -> Mesh? {
+        let sorted = inOrder(parts)
         guard !sorted.isEmpty, sorted.count < 65536 else { return nil }
         var vertices: [ModelVertex] = [], partOf: [UInt16] = [], indices: [UInt32] = [], table: [PartU] = [], solid = 0
         vertices.reserveCapacity(sorted.reduce(0) { $0 + $1.vertices.count })
@@ -245,7 +252,10 @@ enum ModelKey: Hashable, Sendable {
             case .barrel: model = source.heavyGun().barrel
             case .mount: model = source.machineGun()
             }
-            let made = model.flatMap { GPUModel.make($0, device: device, queue: queue, squeeze: squeeze) }
+            // Airships are of another make.
+            var tears = false
+            if case .plane(let id, _) = key { tears = id.spec.hull == nil }
+            let made = model.flatMap { GPUModel.make($0, device: device, queue: queue, squeeze: squeeze, tears: tears) }
             await gate.leave()
             return made
         }

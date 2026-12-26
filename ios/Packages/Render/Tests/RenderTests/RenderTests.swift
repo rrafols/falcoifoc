@@ -64,8 +64,8 @@ func difference(_ a: [UInt8], _ b: [UInt8]) -> Int { zip(a, b).reduce(0) { max($
 
 @Test func sizesAreTheSameInTheShaders() throws {
     let device = try #require(MTLCreateSystemDefaultDevice()), queue = try #require(device.makeCommandQueue())
-    let names = ["FrameU", "TileU", "PartU", "InstU", "ShapeU", "PuffV", "StreakV", "GlowV", "BeamV", "DecalV", "FinishU", "ModelV", "TerrainV", "RuinsU", "RuinU"]
-    let here = [MemoryLayout<FrameU>.stride, MemoryLayout<TileU>.stride, MemoryLayout<PartU>.stride, MemoryLayout<InstU>.stride, MemoryLayout<ShapeU>.stride, MemoryLayout<PuffV>.stride, MemoryLayout<StreakV>.stride, MemoryLayout<GlowV>.stride, MemoryLayout<BeamV>.stride, MemoryLayout<DecalV>.stride, MemoryLayout<FinishU>.stride, MemoryLayout<ModelVertex>.stride, 32, RuinsU(holes: [], tops: []).packed.count * 16, MemoryLayout<RuinU>.stride]
+    let names = ["FrameU", "TileU", "PartU", "InstU", "ShapeU", "PuffV", "StreakV", "GlowV", "BeamV", "DecalV", "FinishU", "ModelV", "TerrainV", "RuinsU", "RuinU", "HoleU"]
+    let here = [MemoryLayout<FrameU>.stride, MemoryLayout<TileU>.stride, MemoryLayout<PartU>.stride, MemoryLayout<InstU>.stride, MemoryLayout<ShapeU>.stride, MemoryLayout<PuffV>.stride, MemoryLayout<StreakV>.stride, MemoryLayout<GlowV>.stride, MemoryLayout<BeamV>.stride, MemoryLayout<DecalV>.stride, MemoryLayout<FinishU>.stride, MemoryLayout<ModelVertex>.stride, 32, RuinsU(holes: [], tops: []).packed.count * 16, MemoryLayout<RuinU>.stride, MemoryLayout<HoleU>.stride]
     let source = ShaderLibrary.source + "\nkernel void sizes(device uint *out [[buffer(0)]]) {\n" + names.enumerated().map { "out[\($0)] = sizeof(\($1));" }.joined(separator: "\n") + "\n}"
     let function = try #require(try device.makeLibrary(source: source, options: nil).makeFunction(name: "sizes"))
     let state = try device.makeComputePipelineState(function: function), out = try #require(device.makeBuffer(length: 256, options: .storageModeShared))

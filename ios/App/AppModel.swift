@@ -282,7 +282,9 @@ import simd
         var f = game.advance(Float(dt), input: i)
         #if DEBUG
         trial.bomb(&f, terrain)
+        trial.riddle(&f)
         #endif
+        if let me = f.planes.first(where: \.isPlayer) { f.hud.marks = renderer.marks(of: me) }
         f.puffs += terrain.collapse(f.blasts, f.dt, eye: f.camera.position)
         frame = f
         recorder.note(f)

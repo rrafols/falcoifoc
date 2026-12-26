@@ -43,7 +43,7 @@ simulator needs six times the processor. Remove it for a while to debug step by 
 | `install.sh` | Installs on a device |
 
 Arguments to try things in the simulator: `-battle barcelona -plane bf110 -time night -pilot YES -tour YES -log YES`,
-`-passing YES` (time goes by), `-paint own` (an example of own paint), `-ruins YES -tour YES` (watches a building fall), `-page aircraft` (straight to the menu).
+`-passing YES` (time goes by), `-paint own` (an example of own paint), `-ruins YES -tour YES` (watches a building fall), `-holes YES` (an aircraft full of holes), `-page aircraft` (straight to the menu).
 How long the GPU takes over each pass, on the Mac: `TIMING=1 swift test --filter passTimes` in `Packages/Render`.
 
 ## Not there yet
