@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Garage · cars of the thirties</title>
+    <link rel="icon" href="data:," />
+    <style>body{color:#f1ece2;background:#2a2622;margin:0;font:14px system-ui;overflow:hidden}button{font:inherit;color:inherit;cursor:pointer}canvas{display:block}#list{gap:6px;width:210px;display:grid;position:fixed;top:16px;left:16px}#list a{color:inherit;background:#181411c7;border-radius:6px;padding:8px 12px;text-decoration:none}#list a:hover{background:#3c3228e6}#list a.on{color:#1a1408;background:#e0a312;font-weight:600}#list small{float:right;opacity:.7}#about{text-align:center;background:#181411c7;border-radius:10px;width:min(560px,100% - 620px);padding:12px 18px;position:fixed;bottom:20px;left:50%;transform:translate(-50%)}#about h1{margin:0 0 4px;font-size:20px}#about p{margin:0;line-height:1.4}#about small{opacity:.65}#tries{background:#181411d6;border-radius:10px;width:250px;padding:14px 16px;position:fixed;bottom:16px;right:16px}#tries h2{color:#f0c04a;margin:12px 0 6px;font-size:13px}#tries h2:first-child{margin-top:0}#tries label{cursor:pointer;justify-content:space-between;align-items:center;min-height:28px;display:flex}#tries input[type=range]{accent-color:#e0a312;width:125px}#tries input[type=checkbox]{accent-color:#e0a312;width:18px;height:18px}#paints{flex-wrap:wrap;gap:8px;display:flex}#paints button{border:2px solid #6b6055;border-radius:50%;width:38px;height:38px;padding:0}#paints button.on{border-color:#fff;outline:2px solid #e0a312}@media (width<=900px){#list{width:auto;padding:8px;display:flex;top:0;left:0;right:0;overflow-x:auto}#list a{white-space:nowrap}#list small,#about{display:none}#tries{width:auto;max-height:34vh;bottom:8px;left:8px;right:8px;overflow:auto}}</style>
+    <script type="module" crossorigin src="./assets/cars-A82K7gWb.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/_virtual_texts-ClpK7c8X.js">
+    <link rel="modulepreload" crossorigin href="./assets/coat-BxhZBHjo.js">
+    <link rel="modulepreload" crossorigin href="./assets/output-DzPpr9Of.js">
+    <link rel="modulepreload" crossorigin href="./assets/OrbitControls-CXB9LfxL.js">
+    <link rel="modulepreload" crossorigin href="./assets/models-Bik-vdoG.js">
+  </head>
+  <body>
+    <nav id="list"></nav>
+    <section id="about"><h1></h1><p></p><small></small></section>
+    <form id="tries">
+      <h2>Paint</h2>
+      <div id="paints"></div>
+      <h2>On the road</h2>
+      <label>Speed, km/h <input type="range" id="t-speed" min="0" max="60" step="1" value="0" /></label>
+      <label>Steering <input type="range" id="t-steer" min="-1" max="1" step="0.05" value="0" /></label>
+      <label>Dust and mud <input type="range" id="t-dirt" min="0" max="1" step="0.05" value="0.15" /></label>
+      <label>Wear and tear <input type="range" id="t-wear" min="0" max="1" step="0.05" value="0.1" /></label>
+      <label>Rain <input type="range" id="t-rain" min="0" max="1" step="0.05" value="0" /></label>
+      <h2>Light</h2>
+      <label>Night <input type="checkbox" id="t-night" /></label>
+      <label>Lamps <input type="checkbox" id="t-lamps" /></label>
+      <label>Turn by itself <input type="checkbox" id="t-turn" checked /></label>
+    </form>
+  </body>
+</html>

@@ -4,14 +4,34 @@
     <meta charset="UTF-8" />
     <title>Hangar · aircraft models</title>
     <link rel="icon" href="data:," />
-    <style>body{margin:0;overflow:hidden}#label{font:14px system-ui;position:fixed;top:12px;left:16px}#label a{color:#14324a;margin-right:12px}</style>
-    <script type="module" crossorigin src="./assets/hangar-BLX-Dj8z.js"></script>
+    <style>body{margin:0;overflow:hidden}#label{font:14px system-ui;position:fixed;top:12px;left:16px}#label a{color:#14324a;margin-right:12px}body.night #label a{color:#b9cfe2}#tries{color:#e8eef4;background:#101822db;border-radius:10px;width:270px;padding:14px 16px;font:14px system-ui;position:fixed;bottom:16px;right:16px}#tries h2{color:#f0c04a;margin:12px 0 6px;font-size:13px}#tries h2:first-child{margin-top:0}#tries label{cursor:pointer;justify-content:space-between;align-items:center;gap:10px;min-height:28px;display:flex}#tries input[type=range]{width:130px}#tries input[type=checkbox]{width:18px;height:18px}#tries button{min-height:32px;color:inherit;font:inherit;cursor:pointer;background:#24384c;border:1px solid #5d7389;border-radius:6px;margin:2px 6px 2px 0;padding:4px 12px}@media (width<=700px){#tries{width:auto;max-height:38vh;bottom:8px;left:8px;right:8px;overflow:auto}}</style>
+    <script type="module" crossorigin src="./assets/hangar-CfPOgzl6.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/_virtual_texts-ClpK7c8X.js">
-    <link rel="modulepreload" crossorigin href="./assets/coded-BdsesOJC.js">
-    <link rel="modulepreload" crossorigin href="./assets/shapes-D6QfPF2b.js">
-    <link rel="modulepreload" crossorigin href="./assets/models-DW_NE4BB.js">
+    <link rel="modulepreload" crossorigin href="./assets/coat-BxhZBHjo.js">
+    <link rel="modulepreload" crossorigin href="./assets/output-DzPpr9Of.js">
+    <link rel="modulepreload" crossorigin href="./assets/OrbitControls-CXB9LfxL.js">
+    <link rel="modulepreload" crossorigin href="./assets/coded-BCsqLMHS.js">
+    <link rel="modulepreload" crossorigin href="./assets/shapes-5mVxQMFB.js">
+    <link rel="modulepreload" crossorigin href="./assets/models-CtCX1AxU.js">
   </head>
   <body>
     <div id="label"></div>
+    <form id="tries">
+      <h2>1 · Wear and bullets</h2>
+      <label>Wear <input type="range" id="t-wear" min="0" max="7" step="1" value="1" /></label>
+      <label>Bullet damage <input type="range" id="t-hits" min="0" max="10" step="1" value="0" /></label>
+      <h2>2 · Engine and guns</h2>
+      <button type="button" id="t-start">Stop engine</button><button type="button" id="t-fire">Fire (hold)</button>
+      <label>Full power <input type="checkbox" id="t-boost" /></label>
+      <h2>3 · Glow</h2>
+      <label>Halos <input type="checkbox" id="t-glow" checked /></label>
+      <label>Night <input type="checkbox" id="t-night" /></label>
+      <h2>4 · Movement</h2>
+      <label>Turn, in g <input type="range" id="t-load" min="1" max="9" step="0.1" value="1" /></label>
+      <label>Shaking <input type="range" id="t-shake" min="0" max="1" step="0.05" value="0" /></label>
+      <label>Pilot looks at you <input type="checkbox" id="t-look" checked /></label>
+      <h2>5 · Weather</h2>
+      <label>Rain <input type="range" id="t-rain" min="0" max="1" step="0.05" value="0" /></label>
+    </form>
   </body>
 </html>
