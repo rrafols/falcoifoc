@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, CAMPAIGN, BOSSES, handling, HISTORIC, QUICK, quickTypes, STAGES, waveTypes, type Reward } from './arcade';
+import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, CAMPAIGN, BOSSES, handling, HISTORIC, QUICK, quickTypes, RED_ARENAS, RED_CAMPAIGN, RED_HISTORIC, strikeType, waveTypes, type Gift, type Reward } from './arcade';
 import { Audio } from './audio';
 import { BATTLES, type Battle } from './battles';
 import { lite, touch } from './device';
 import { Effects } from './effects';
 import { FpsHistory } from './fps';
+import { HERO, otherFaction, type Faction } from './factions';
+import { Front } from './front';
 import { Fleet } from './fleet';
 import { setZone, toUTM } from './geo';
 import { Hud, setColours } from './hud';
@@ -17,7 +19,9 @@ import { Clouds } from './clouds';
 import { Sea } from './sea';
 import { AutoQuality, SceneOutput, type Quality } from './output';
 import { Recorder, Replay } from './replay';
-import { savePicture, Studio } from './studio';
+import { Birds } from './birds';
+import { drawFrontPage, type Story } from './newspaper';
+import { keep, savePicture, Studio } from './studio';
 import { Traffic } from './traffic';
 import { padMenu } from './padmenu';
 import { leadPoint, steer } from './pilot';
@@ -32,7 +36,7 @@ import { setReflections } from './planes/coded';
 import { useCompression } from './planes/paint';
 import { SCHEMES, swatch, type Scheme } from './planes/livery';
 import { EMBLEMS, emblemSvg, ownName, PALETTE, PATTERNS, type OwnPaint } from './planes/own';
-import { Campaign, rankOf, TYPES, type Report } from './campaign';
+import { Campaign, giftOf, honours, rankOf, STAGES, type Hangar, type Report, type Wingman } from './campaign';
 import { Career, MEDALS, NEEDS, type Gains } from './progress';
 import { Radio } from './radio';
 import { Showcase, type Free } from './showcase';
@@ -43,13 +47,14 @@ import { useModernPhotos } from './terrain/photos';
 import { Terrain, terrainUniforms } from './terrain/terrain';
 import { runUploads } from './uploads';
 import { TouchControls, wholeScreen } from './touch';
+import { elongation, phaseIcon } from './moon';
 import { TIMES, Weather, WEATHERS, type TimeId, type WeatherId } from './weather';
 import { World, type WorldEvents } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Settings ----------
-const settings = /* @saved */ { side: 'rep' as Side, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, passing: true, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys> };
+const settings = /* @saved */ { side: 'rep' as Side, faction: 'blue' as Faction, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, passing: true, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys> };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('combat') ?? '{}'));
 } catch {
@@ -86,20 +91,37 @@ const firstWave = Math.max(1, Math.floor(Number(params.get('wave'))) || 1);
 const massive = Math.min(200, Math.max(0, Math.floor(Number(params.get('planes'))) || 0));
 let daily = dailyFor(today());
 // The battle whose ground is loaded: `openBattle` changes them all.
-const asked = [...ARENAS, ...QUICK, ...HISTORIC, ...CAMPAIGN, ...BATTLES, daily.battle].find((b) => b.id === params.get('battle'));
-let battle: Battle = asked ?? ARENAS.find((b) => b.id === 'pedraforca')!; // where the title screen is
+const asked = [...ARENAS, ...RED_ARENAS, ...QUICK, ...HISTORIC, ...RED_HISTORIC, ...CAMPAIGN, ...RED_CAMPAIGN, ...BATTLES, daily.battle].find((b) => b.id === params.get('battle'));
+/** What each faction can play. */
+const SIDES = { blue: { arenas: ARENAS, historic: HISTORIC, campaign: CAMPAIGN }, red: { arenas: RED_ARENAS, historic: RED_HISTORIC, campaign: RED_CAMPAIGN } };
+if (settings.faction !== 'red') settings.faction = 'blue';
+const mine = () => SIDES[settings.faction];
+let battle: Battle = asked ?? mine().arenas.find((b) => b.id.startsWith('pedraforca'))!; // where the title screen is
+/** The faction the player flies for; the quick fight and the daily challenge are always flown in blue. */
+const faction = (): Faction => battle.faction ?? 'blue';
+/** Battles of the real war: the Republic and Franco's side. */
+const isReal = (b = battle) => Object.values(SIDES).some((s) => s.historic.includes(b) || s.campaign.includes(b));
+const twoSided = (b = battle) => isReal(b) || Object.values(SIDES).some((s) => s.arenas.includes(b));
+if (twoSided()) settings.faction = faction();
+/** The same battle from the other side. */
+const twin = (b: Battle): Battle => {
+  const id = b.faction ? b.id.replace(/-red$/, '') : `${b.id}-red`;
+  return Object.values(SIDES).flatMap((s) => [...s.arenas, ...s.historic, ...s.campaign]).find((o) => o.id === id)!;
+};
 let arcade = false, quick = false;
 /** Full games, not started halfway nor made larger from the address. */
 const whole = firstWave === 1 && !massive;
 const ranked = () => whole && !quick && !inCampaign();
-const campaign = new Campaign();
-const inCampaign = () => CAMPAIGN.includes(battle);
+const campaigns = { blue: new Campaign('blue'), red: new Campaign('red') };
+/** The one of the side the player is on. */
+let campaign = campaigns[settings.faction];
+const inCampaign = () => CAMPAIGN.includes(battle) || RED_CAMPAIGN.includes(battle);
 /** The mission that comes next; the last one once it is over. */
 /** One of those to choose from: the one on the menu, if it is one of them. */
 const nextMission = (): Battle => (campaign.options.includes(battle) ? battle : campaign.options[0]);
 const isDaily = () => battle === daily.battle;
 /** Campaign: the squadron has none of these any more. */
-const gone = (id: PlaneId) => inCampaign() && !battle.arcade!.post && !campaign.hangar[id as 'i15'];
+const gone = (id: PlaneId) => inCampaign() && !battle.arcade!.post && !campaign.hangar[id as keyof Hangar];
 /** The daily challenge chooses the aircraft, the weather and the enemy's skill. */
 const myPlane = (): PlaneId => {
   const all = battle.arcade?.planes, mine = settings.plane as PlaneId, left = all?.filter((id) => !gone(id));
@@ -111,8 +133,11 @@ const myTime = (): TimeId => (!arcade || isDaily() ? 'day' : battle.arcade!.time
 /** Seconds from one hour to the next during the battle; Infinity = always the same. */
 const pace = (): number => (!arcade || isDaily() ? Infinity : battle.arcade!.passes ?? (settings.passing && !battle.arcade!.time ? HOURS : Infinity));
 const HOURS = 300;
-/** What the blue side flies: the player's aircraft, and in attacks the bombers and the gunner's escort. */
-const blues = (): PlaneId[] => [...new Set<PlaneId>([myPlane(), ...(battle.arcade?.strike ? ['sb2' as const] : []), ...(myPlane() === 'sb2' && !battle.arcade?.post ? ['i16' as const] : [])])];
+/** Tonight's real moon, or that of the date of a historical battle; ?moon=90 chooses it (0 new, 90 first quarter, 180 full). */
+const moonAhead = (): number => (params.has('moon') ? (((Number(params.get('moon')) || 0) % 360) + 360) % 360 : elongation(battle.arcade?.night ? new Date(`${battle.arcade.night}T22:00Z`) : opened));
+const opened = new Date();
+/** What the player's side flies: their aircraft, and in attacks the bombers of this wave and the next, and the gunner's escort. */
+const blues = (n = firstWave): PlaneId[] => [...new Set<PlaneId>([myPlane(), ...(battle.arcade?.strike ? [...strikeType(battle.arcade, n), ...strikeType(battle.arcade, n + 1)] : []), ...(myPlane() === 'sb2' && !battle.arcade?.post ? ['i16' as const] : [])])];
 const myWeather = () => (isDaily() ? daily.weather : settings.weather);
 const mySkill = () => (isDaily() ? '0.5' : settings.skill);
 /** Flight and guns by the laws of physics; the older historical battles always are. */
@@ -168,11 +193,16 @@ const otherWeather = (): WeatherId => {
   const rest = WEATHERS.filter((w) => w !== weather.kind);
   return rest[Math.floor(Math.random() * rest.length)];
 };
-/** The one chosen in the menu, at once. */
-const setWeather = () => {
-  const wanted = myWeather();
-  weather.set(!arcade ? 'sunny' : wanted === 'changing' ? otherWeather() : wanted, false, myTime());
+/** The one chosen in the menu, at once or little by little. */
+const setWeather = (smooth = false) => {
+  weather.moonAhead = moonAhead();
+  const wanted = myWeather(), was = shuffled;
+  shuffled = wanted === 'changing';
+  weather.set(!arcade ? 'sunny' : wanted !== 'changing' ? wanted : was && smooth ? weather.kind : otherWeather(), smooth, myTime());
 };
+let shuffled = false;
+/** The menu is on the screen: what changes in the sky can be watched. */
+let watched = false;
 
 /** Pixels a city tile may be off before a finer one is loaded. */
 const CITY_ERROR = lite ? 5 : 1.6;
@@ -217,15 +247,21 @@ function openGround(): void {
     terrain.hasCity = (box) => town.touches(box);
     void town.load().catch((err) => console.warn('3D city unavailable', err));
   }
+  nesting = battle.arcade && (battle.arcade.coast || battle.arcade.city) ? battle.arcade.radius : 0;
   setDetail();
   hud.loadMap(battle.centre, arcade && !battle.arcade!.old);
 }
+/** How far from the middle there may be birds; 0 = none, inland. They are put there once, when the ground has changed. */
+let nesting: number | null = null;
 const cloudBase = ({ arcade: a }: Battle) => (a ? a.level + 0.5 * (a.ceiling - a.level) : 1900);
 const groundOf = (b: Battle) => `${b.zone} ${b.centre} ${b.arcade?.city} ${!!b.arcade && !b.arcade.old}`;
 let ground = '';
 /** Chooses a battle; only a different place has to be loaded. */
 function openBattle(b: Battle): void {
   battle = b;
+  if (twoSided(b)) settings.faction = faction();
+  campaign = campaigns[settings.faction];
+  setColours(settings.colours, faction() === 'red');
   arcade = !!b.arcade;
   quick = b.arcade?.mode === 'quick';
   input.steepest = arcade && !settings.realistic ? 1.15 : 1.45;
@@ -237,7 +273,7 @@ function openBattle(b: Battle): void {
     openGround();
   }
   showcase.level = b.arcade?.level ?? 1200;
-  setWeather();
+  setWeather(watched && !world);
 }
 /** The ground, or the roofs where the city is loaded. */
 function surfaceAt(x: number, y: number): number | null {
@@ -254,6 +290,8 @@ effects.sea = sea;
 scene.add(clouds, sea);
 const traffic = new Traffic(() => output.height, sea);
 scene.add(traffic);
+const birds = new Birds();
+scene.add(birds);
 const batch = new PlaneBatch();
 scene.add(batch);
 scene.onBeforeRender = (_renderer, _scene, cam) => batch.update(world?.planes ?? [], world?.player ?? null, cam);
@@ -304,10 +342,11 @@ function prepare(all = true): Promise<void> {
 async function load(mine: number, all: boolean): Promise<void> {
   const id = myPlane();
   if (arcade) {
-    if (fleet.paint !== career.coat && !world) {
+    if (fleet.paint.rep !== career.coat(faction()) && !world) {
       showcase.take(); // its textures go
-      fleet.paint = career.coat;
+      fleet.paint.rep = career.coat(faction());
     }
+    if (!world) fleet.paint.nat = otherFaction(faction());
     await fleet.load('rep', [id]);
     if (mine !== wanted) return;
     showcase.put(id, fleet.teams.rep.get(id)!);
@@ -382,6 +421,7 @@ async function startBattle(): Promise<void> {
   }
   closeWorld();
   gains = null;
+  moved = false;
   if (arcade) {
     fleet.keep('rep', blues());
     fleet.keep('nat', redsFor(firstWave));
@@ -389,8 +429,8 @@ async function startBattle(): Promise<void> {
   downFor = endIn = cards = 0;
   nextWeather = CHANGES;
   radio.reset();
-  setWeather();
   weather.pace = pace();
+  setWeather();
   hour = weather.time;
   locked = null;
   const events: WorldEvents = {
@@ -406,14 +446,18 @@ async function startBattle(): Promise<void> {
     wave: (n) => {
       if (myWeather() === 'changing' && n > firstWave) changeWeather();
       // Pieces of the last wave are still falling; and of the one before, if the last one was over in no time.
-      const now = world?.time ?? 0, old = [n - 1, ...(now - waveAt < 45 ? [n - 2, n - 3] : [])].filter((k) => k > 0);
+      const now = world?.time ?? 0, rules = battle.arcade!, old = [n - 1, ...(now - waveAt < 45 ? [n - 2, n - 3] : [])].filter((k) => k > 0);
       waveAt = now;
       fleet.keep('nat', [...old.flatMap((k) => [...waveTypes(battle.arcade!, k)]), ...redsFor(n)]);
       void fleet.load('nat', redsFor(n));
+      if (rules.strike) {
+        fleet.keep('rep', [...old.flatMap((k) => strikeType(rules, k)), ...blues(n)]);
+        void fleet.load('rep', blues(n));
+      }
     },
   };
   world = arcade
-    ? new ArcadeWorld(battle, { realistic: realistic(), plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, stock: inCampaign() && !battle.arcade!.post ? campaign.hangar[myPlane() as 'i15'] : undefined, crew: inCampaign() ? campaign.crew(battle, myPlane()) : undefined, weather: weather.now, clouds }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
+    ? new ArcadeWorld(battle, { realistic: realistic(), plane: myPlane(), skill: Number(mySkill()), planes: quick ? settings.quickPlanes : massive, freeForAll: settings.quickGame === 'all', blue: quick ? blueOf() : undefined, bosses: quick ? bossList() : undefined, ground: quick ? GROUND[settings.quickGround] : undefined, stock: inCampaign() && !battle.arcade!.post ? campaign.hangar[myPlane() as keyof Hangar] : undefined, crew: inCampaign() ? campaign.crew(battle, myPlane()) : undefined, weather: weather.now, clouds }, terrain, origin, fleet.teams, effects, events, surfaceAt, marks)
     : new World(battle, settings.side, myPlane(), { enemy: Number(settings.skill), friend: 0.5 }, terrain, origin, models, effects, events);
   if (world instanceof ArcadeWorld) {
     world.wave = Math.min(firstWave, world.waves) - 1;
@@ -455,15 +499,19 @@ let gains: Gains | null = null;
 /** Campaign: missions already written down, and the aircraft that arrived after the last one. */
 const counted = new WeakSet<World>();
 let report: Report | null = null;
+/** Who holds each place of the missions, and whether the last one has changed hands. */
+const front = new Front(ARENAS.filter((b) => b.arcade!.mode === 'mission').map((b) => b.id));
+let moved = false;
 /** When the last wave began, in seconds of the battle. */
 let waveAt = 0;
 /** Counts a game, over or left halfway. */
 function tally(): void {
   if (!(world instanceof ArcadeWorld) || !whole) return;
   const over = world.outcome !== 'running';
-  if (CAMPAIGN.includes(world.battle) && !counted.has(world)) {
+  if (over && battle.arcade!.mode === 'mission' && !isReal() && !isDaily()) moved = front.fought(placeOf(battle), faction(), world.outcome === 'won');
+  if (inCampaign() && !counted.has(world)) {
     counted.add(world);
-    report = campaign.record(world.battle, over ? world.outcome === 'won' : null, world.choice.plane, world.stock, world.crew ?? [], world.score);
+    report = campaign.record(world.battle, over ? world.outcome === 'won' : null, world.choice.plane, world.stock, world.crew ?? [], world.score, { kills: world.playerKills, downs: world.ownLosses });
   }
   const got = career.finish({ w: world, won: world.outcome === 'won', mode: battle.arcade!.mode, weather: weather.kind, day: isDaily() && over ? daily.day : null, planes: quick ? settings.quickPlanes : 0 });
   if (got) gains = got;
@@ -516,9 +564,10 @@ function show(m: Mode): void {
     $('stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${number(v)}</td></tr>`).join('');
     const got = w instanceof ArcadeWorld ? w.loadout.list : [];
     $('p-upgrades').textContent = got.length ? `${t('Upgrades')}: ${got.map(({ upgrade, level }) => t(upgrade.name) + (level > 1 ? ` ×${level}` : '')).join(' · ')}` : '';
-    $('p-gains').innerHTML = (m === 'over' && report && inCampaign() ? reportHtml(report) : '') + (m === 'over' && gains ? gainsHtml(gains) : '');
+    $('p-gains').innerHTML = (m === 'over' && report && inCampaign() ? reportHtml(report) : '') + (m === 'over' && moved ? `<div>⚑ <b>${t('{place} is now in the hands of {side}', { place: placeName(placeOf(battle)), side: HERO[front.holder(placeOf(battle))!] })}</b> · ${frontText()}</div>` : '') + (m === 'over' && gains ? gainsHtml(gains) : '');
     $('resume').hidden = m === 'over';
     $('replay').hidden = !lastKill();
+    $('front-page').hidden = m !== 'over' || !arcade;
     $('again').hidden = inCampaign();
     $('quit').className = m === 'over' && inCampaign() ? $('resume').className : '';
     $('quit').textContent = !inCampaign() ? t('Choose a battle') : m === 'over' && !campaign.over ? t('Next mission') : t('Back to the campaign');
@@ -534,18 +583,18 @@ let step: Step = 'battle', rest = 0;
 const picture = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.webp`;
 /** The same place in another mode, or the first one it has. */
 const MODES = [
-  { of: () => ARENAS.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Six waves and something to protect' },
-  { of: () => ARENAS.filter((b) => b.arcade!.mode === 'endless'), name: 'Endless', about: 'As long as you last' },
-  { of: () => HISTORIC, name: 'Historical', about: 'Real battles over Catalonia, 1938–39' },
-  { of: () => CAMPAIGN, name: 'Campaign', about: 'Choose your missions; what you lose stays lost' },
+  { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Six waves: defend, or attack' },
+  { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'endless'), name: 'Endless', about: 'As long as you last' },
+  { of: () => mine().historic, name: 'Historical', about: 'Real battles over Catalonia, 1938–39' },
+  { of: () => mine().campaign, name: 'Campaign', about: 'Choose your missions; what you lose stays lost' },
   { of: () => QUICK, name: 'Quick fight', about: 'One fight, your way' },
   { of: () => [daily.battle], name: 'Daily challenge', about: 'The same for everyone, new every day' },
 ];
-const placeOf = (b: Battle) => b === daily.battle ? daily.place : b.id.replace(/^(quick|hist|camp)-|-endless$/, '');
+const placeOf = (b: Battle) => b === daily.battle ? daily.place : b.id.replace(/-red$/, '').replace(/^(quick|hist|camp)-|-endless$/, '');
 const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria', costabrava: 'Costa Brava', delta: 'Delta de l’Ebre', guixols: 'Sant Feliu de Guíxols', amposta: 'Amposta', rovira: 'Turó de la Rovira', campredo: 'Campredó', penedes: 'Penedès', ebro: 'Ebre', vilajuiga: 'Vilajuïga', segre: 'Balaguer', senia: 'La Sénia', nit: 'Barcelona' };
 const placeName = (place: string) => (place === 'nit' ? t('Barcelona by night') : PLACES[place]);
 /** How the campaign ended. */
-const verdict = () => `${t(campaign.aircraft <= 0 ? 'The squadron has no aircraft left.' : campaign.won >= 4 ? 'The war was lost, but not in your sky.' : 'The squadron held out to the end.')} ${t('Missions won: {n} of {all}. Aircraft left: {k}. Points: {p}.', { n: campaign.won, all: STAGES.length, k: campaign.aircraft, p: number(campaign.score) })}`;
+const verdict = () => `${t(campaign.aircraft <= 0 ? 'The squadron has no aircraft left.' : campaign.won >= 4 ? (settings.faction === 'red' ? 'The war was won. What it cost was seen from the air.' : 'The war was lost, but not in your sky.') : 'The squadron held out to the end.')} ${t('Missions won: {n} of {all}. Aircraft left: {k}. Points: {p}.', { n: campaign.won, all: STAGES, k: campaign.aircraft, p: number(campaign.score) })}`;
 const goTo = (b: Battle) => {
   if (b === battle) return;
   const before = ground;
@@ -636,14 +685,14 @@ function drawPaints(): void {
   $('paints').hidden = !arcade;
   if (!arcade) return;
   fill('paint', (['blue', ...(Object.keys(SCHEMES) as Scheme[]), 'own'] as const).map((p) => {
-    const medal = MEDALS.find((m) => m.paint === p), mine = career.hasPaint(p), name = t({ own: 'Your own', blue: 'Blue', silver: 'Silver', desert: 'Desert', forest: 'Forest', night: 'Night', sea: 'Sea', gold: 'Gold' }[p]);
+    const medal = MEDALS.find((m) => m.paint === p), mine = career.hasPaint(p), name = t({ own: 'Your own', blue: faction() === 'red' ? 'Red' : 'Blue', silver: 'Silver', desert: 'Desert', forest: 'Forest', night: 'Night', sea: 'Sea', gold: 'Gold' }[p]);
     const el = option(p === 'own' ? '✎' : mine ? '' : '🔒', career.paint === p, () => {
       career.paint = p;
       drawPaints();
       void prepare(false);
     });
     el.disabled = !mine;
-    el.style.background = swatch(p === 'own' ? ownName(career.own) : p);
+    el.style.background = swatch(p === 'own' ? ownName(career.own) : p === 'blue' ? faction() : p);
     el.title = mine || !medal ? name : `${name}: ${t('medal “{name}”', { name: t(medal.name) })}`;
     el.setAttribute('aria-label', el.title);
     return el;
@@ -715,7 +764,7 @@ function drawPlanes(): void {
   if (!all.includes(myPlane())) settings.plane = all[0];
   const mine = myPlane();
   fill('planes', all.map((id) => {
-    const el = option(`<img src="${picture(id)}" alt="" />${shut(id) ? '<i aria-hidden="true">🔒</i>' : ''}${shortName(id)}${inCampaign() ? ` × ${campaign.hangar[id as 'i15']}` : ''}`, false, () => choosePlane(id), shut(id) || gone(id) ? 'shut' : '');
+    const el = option(`<img src="${picture(faction() === 'red' ? `${id}-red` : id)}" alt="" />${shut(id) ? '<i aria-hidden="true">🔒</i>' : ''}${shortName(id)}${inCampaign() ? ` × ${campaign.hangar[id as keyof Hangar] ?? 0}` : ''}`, false, () => choosePlane(id), shut(id) || gone(id) ? 'shut' : '');
     el.disabled = gone(id);
     el.removeAttribute('aria-pressed');
     el.setAttribute('role', 'radio');
@@ -736,7 +785,7 @@ function drawPlanes(): void {
 
 /** What the squadron gets for a mission that is won. */
 function rewardText(r: Reward): string {
-  const all = [...TYPES.flatMap((id) => (r[id] ? [t('{n} × {type}', { n: r[id]!, type: shortName(id) })] : [])), ...(r.pilots ? [t('a new pilot')] : []), ...(r.rest ? [t('the wounded come back')] : [])];
+  const all = [...campaign.types.flatMap((id) => (r[id] ? [t('{n} × {type}', { n: r[id]!, type: shortName(id) })] : [])), ...(r.pilots ? [t('a new pilot')] : []), ...(r.rest ? [t('the wounded come back')] : [])];
   return all.join(' · ');
 }
 const RANK_NAMES = () => [t('novice'), t('trained'), t('veteran'), t('ace')];
@@ -751,9 +800,11 @@ function reportHtml(r: Report): string {
 }
 function drawCampaign(): void {
   $('b-campaign').hidden = !inCampaign();
+  $('c-log').hidden = !inCampaign();
   if (!inCampaign()) return;
-  $('c-state').textContent = campaign.over ? verdict() : `${t('Stage {n} of {all}', { n: campaign.stage + 1, all: STAGES.length })} · ${TYPES.map((id) => `${campaign.hangar[id]} × ${shortName(id)}`).join(', ')} · ${((n) => (n === 1 ? t('1 pilot') : t('{n} pilots', { n })))(campaign.pilots.filter((p) => p.state !== 'lost').length)}`;
-  $('c-path').replaceChildren(...STAGES.map((_, i) => {
+  drawLog();
+  $('c-state').textContent = campaign.over ? verdict() : `${t('Stage {n} of {all}', { n: campaign.stage + 1, all: STAGES })} · ${campaign.types.map((id) => `${campaign.hangar[id] ?? 0} × ${shortName(id)}`).join(', ')} · ${((n) => (n === 1 ? t('1 pilot') : t('{n} pilots', { n })))(campaign.pilots.filter((p) => p.state !== 'lost').length)}`;
+  $('c-path').replaceChildren(...Array.from({ length: STAGES }, (_, i) => {
     const el = document.createElement('li'), p = campaign.playedIn(i);
     el.className = p ? (p.won ? 'won' : 'lost') : i === campaign.stage && !campaign.over ? 'now' : '';
     el.textContent = p ? `${p.won ? '✓' : '✗'} ${placeName(placeOf(p.battle))}` : String(i + 1);
@@ -763,27 +814,79 @@ function drawCampaign(): void {
   $('c-restart').hidden = !campaign.started;
   $('c-restart').textContent = campaign.over ? t('New campaign') : t(sure ? 'Click again to lose this campaign' : 'Start again');
 }
+const GIFT_TEXT = (): Record<Gift, [icon: string, name: string, text: string]> => ({
+  eyes: ['👁️', t('Sharp eyes'), t('While they fly with you, you see aircraft from farther away.')],
+  aim: ['🎯', t('Marksman'), t('Their hits do more damage.')],
+  tough: ['🛡️', t('Tough'), t('Their aircraft takes more hits.')],
+  lucky: ['🍀', t('Lucky'), t('More likely to come back after being shot down.')],
+  guard: ['🤝', t('Guardian'), t('Goes for whoever is chasing you.')],
+  quick: ['📖', t('Fast learner'), t('Gains experience faster.')],
+});
+/** Campaign: a page for the player and for each pilot; those who didn't come back, at the end. */
+function drawLog(): void {
+  const gifts = GIFT_TEXT(), names = RANK_NAMES(), titles = { ace: t('Ace: five victories'), double: t('Double ace: ten victories'), faithful: t('Four missions flown'), wound: t('Wounded in action') };
+  const medals = (p: { kills: number; flown: number; wounds?: number }) => honours(p).map((h) => `<span title="${titles[h.id]}">${h.icon}</span>`).join('');
+  const { own } = campaign, row = (name: string, what: string, p: { kills: number; flown: number; wounds?: number }, state = '') => `<tr class="${state}"><th scope="row">${name}</th><td>${what}</td><td>${p.flown}</td><td>${p.kills}</td><td>${medals(p)}</td></tr>`;
+  const head = `<tr><th scope="col">${t('Pilot')}</th><th scope="col"></th><th scope="col">${t('Missions')}</th><th scope="col">${t('Victories')}</th><th scope="col"></th></tr>`;
+  const page = (p: Wingman) => {
+    const [icon, gift, about] = gifts[giftOf(p.name)];
+    return `<span title="${about}">${icon} ${gift}</span> · ${names[rankOf(p.xp)]}${p.state === 'hurt' ? ` · ✚ ${t('wounded')}` : ''}`;
+  };
+  const here = campaign.pilots.filter((p) => p.state !== 'lost').sort((a, b) => b.kills - a.kills || b.xp - a.xp), gone = campaign.pilots.filter((p) => p.state === 'lost');
+  $('c-pages').innerHTML = `<table>${head}${row(HERO[settings.faction], `${t('You')} · ${t('aircraft lost: {n}', { n: own.downs })}`, own, 'me')}${here.map((p) => row(p.name, page(p), p)).join('')}</table>`
+    + (gone.length ? `<h3>${t('In memory')}</h3><table>${gone.map((p) => {
+      const b = mine().campaign.find((c) => c.id === p.end);
+      return row(`✝ ${p.name}`, b ? t('Lost over {place}', { place: placeName(placeOf(b)) }) : t('lost'), p, 'gone');
+    }).join('')}</table>` : '');
+}
 /** Campaign: the pilots, to choose who flies. */
 function drawCrew(): void {
   const on = inCampaign() && !battle.arcade!.post;
   $('crew').hidden = !on;
   if (!on) return;
-  const plane = myPlane(), flying = campaign.flying(battle, plane), seats = campaign.seats(battle, plane), names = RANK_NAMES();
+  const plane = myPlane(), flying = campaign.flying(battle, plane), seats = campaign.seats(battle, plane), names = RANK_NAMES(), gifts = GIFT_TEXT();
   $('crew-title').textContent = t('Who flies with you: {n} of {all}', { n: flying.length, all: seats });
   fill('pilots', campaign.pilots.map((p) => {
     const rank = rankOf(p.xp), state = p.state === 'lost' ? t('lost') : p.state === 'hurt' ? t('wounded') : names[rank];
-    const el = option(`<b>${p.name}</b><small>${p.state === 'ok' ? `<i aria-hidden="true">${'★'.repeat(rank)}${'☆'.repeat(3 - rank)}</i> ` : p.state === 'hurt' ? '✚ ' : '✝ '}${state}</small>`, flying.includes(p), () => {
+    const el = option(`<b>${p.name}</b><small>${p.state === 'ok' ? `<i aria-hidden="true">${'★'.repeat(rank)}${'☆'.repeat(3 - rank)}</i> ` : p.state === 'hurt' ? '✚ ' : '✝ '}${state}</small><small>${gifts[giftOf(p.name)][0]} ${gifts[giftOf(p.name)][1]}</small>`, flying.includes(p), () => {
       campaign.toggle(p.name, battle, plane);
       drawCrew();
     });
+    el.title = gifts[giftOf(p.name)][2];
     el.disabled = p.state !== 'ok' || (!flying.includes(p) && flying.length >= seats);
     return el;
   }));
 }
+/** Which faction to fly for: both play every battle, one defending and the other attacking. */
+function drawSides(): void {
+  $('side-title').hidden = $('sides').hidden = arcade ? !twoSided() : false;
+  if (!arcade) {
+    fill('sides', (['rep', 'nat'] as const).map((s) => option(`${SIDE_NAME[s]}<small>${battle.orders[s]}</small>`, settings.side === s, changed(() => {
+      settings.side = s;
+      drawPlanes();
+      void prepare();
+    }))));
+    return;
+  }
+  $('front').hidden = !twoSided() || isReal();
+  $('front').textContent = frontText();
+  if (!twoSided()) return;
+  const names = isReal() ? { blue: t('Republic'), red: t('Franco’s side') } : HERO;
+  fill('sides', (['blue', 'red'] as const).map((f) => option(`${names[f]}<small>${t((f === faction() ? battle : twin(battle)).orders.rep)}</small>`, faction() === f, () => {
+    if (f === faction()) return;
+    sure = false;
+    settings.faction = f;
+    campaign = campaigns[f];
+    goTo(inCampaign() ? nextMission() : twin(battle));
+    save();
+  }, `side ${f}`)));
+}
+const frontText = () => `${t('The front')}: ${HERO.blue} ${front.count('blue')} · ${HERO.red} ${front.count('red')}`;
 /** Starting again has been asked for once. */
 let sure = false;
 
 function drawMenu(): void {
+  drawSides();
   drawCampaign();
   const place = placeOf(battle);
   fill('modes', MODES.map((m) => option(`<b>${t(m.name)}</b><small>${t(m.about)}</small>`, m.of().includes(battle), () => goTo(m.name === 'Campaign' ? nextMission() : m.of().find((b) => placeOf(b) === place) ?? m.of()[0]))));
@@ -793,12 +896,13 @@ function drawMenu(): void {
     const best = quick ? 0 : b === daily.battle ? bests[`daily ${daily.day}${realistic() ? ' realistic' : ''}`] : bests[b.id + (realistic() ? ' realistic' : '')];
     const el = option(`<span>${placeName(placeOf(b))}<small>${inCampaign() ? (rewardText(campaign.rewardOf(b)) && `${t('If you win')}: ${rewardText(campaign.rewardOf(b))}`) : best ? `${t('Best score')}: ${number(best)}` : ''}</small></span>`, b === battle, () => goTo(b), inMode.length > 2 ? 'small-one' : '');
     el.style.backgroundImage = `url("${picture(placeOf(b))}")`;
+    const holder = twoSided(b) && !isReal(b) && front.holder(placeOf(b));
+    if (holder) el.insertAdjacentHTML('beforeend', `<em class="${holder}">⚑ ${HERO[holder]}</em>`);
     return el;
   }));
   $('quick').hidden = !quick;
   document.querySelector('.panel')!.classList.toggle('wide', quick);
   $('b-text').hidden = quick;
-  $('side-title').hidden = $('sides').hidden = arcade;
   $('b-name').textContent = tb(battle.name);
   $('b-date').textContent = isDaily() ? new Date(daily.day).toLocaleDateString(language(), { dateStyle: 'long', timeZone: 'UTC' }) : tb(battle.date);
   $('b-daily').hidden = !isDaily();
@@ -807,11 +911,6 @@ function drawMenu(): void {
   $('b-simple').textContent = tb(battle.simplified);
   $('b-sources').innerHTML = !battle.sources.length ? '' : `${t('Read more')}: ` + battle.sources.map(([label, u]) => `<a href="${u}" target="_blank" rel="noopener">${label}</a>`).join(' · ');
   const choice = (title: string, text: string, on: boolean, pick: () => void) => option(`${title}<small>${text}</small>`, on, changed(pick));
-  fill('sides', (['rep', 'nat'] as const).map((s) => choice(SIDE_NAME[s], battle.orders[s], settings.side === s, () => {
-    settings.side = s;
-    drawPlanes();
-    void prepare();
-  })));
   fill('games', [
     choice(t('Two teams'), t('Blue against red. You choose how many on each side.'), settings.quickGame === 'teams', () => (settings.quickGame = 'teams')),
     choice(t('Free for all'), t('Everyone against everyone. The last one flying wins.'), settings.quickGame === 'all', () => (settings.quickGame = 'all')),
@@ -866,11 +965,11 @@ function drawMenu(): void {
     changing: [t('Changing'), quick ? t('A different one every so often.') : t('A different one in every wave.')],
   };
   $('weather').hidden = !arcade || isDaily();
-  const hours: Record<TimeId, [string, string]> = { day: ['☀️', t('Day')], dawn: ['🌅', t('Dawn')], dusk: ['🌇', t('Dusk')], night: ['🌙', t('Night')] };
+  const hours: Record<TimeId, [string, string]> = { day: ['☀️', t('Day')], dawn: ['🌅', t('Dawn')], dusk: ['🌇', t('Dusk')], night: [phaseIcon(moonAhead()), t('Night')] };
   const fixed = battle.arcade?.time;
   fill('hours', (fixed ? [fixed] : TIMES).map((id) => option(`${hours[id][0]} ${hours[id][1]}`, myTime() === id, changed(() => {
     if (!fixed) settings.time = id;
-    setWeather();
+    setWeather(true);
   }))));
   $('passing-row').hidden = !!fixed;
   $<HTMLInputElement>('passing').checked = settings.passing;
@@ -878,7 +977,8 @@ function drawMenu(): void {
   if (isDaily()) $('b-daily').innerHTML = [`✈️ <b>${SPECS[daily.plane].name}</b>`, `${SKIES.find(([id]) => id === daily.weather)![1]} <b>${about[daily.weather][0]}</b>`, ...(career.streak ? [`📅 ${t('Days in a row: {n}', { n: career.streak })}`] : [])].join(' &nbsp; ');
   fill('skies', SKIES.map(([id, icon]) => option(`<i aria-hidden="true">${icon}</i>${about[id][0]}`, settings.weather === id, changed(() => {
     settings.weather = id;
-    setWeather();
+    shuffled = false;
+    setWeather(true);
   }), id)));
   $('sky-text').textContent = about[settings.weather][1];
   const skills: [string, string][] = [['0.2', t('Novice')], ['0.5', t('Trained')], ['0.85', t('Veteran')]];
@@ -1122,7 +1222,7 @@ const apply = () => {
   radio.volume = settings.radio;
   radio.voice = settings.voice;
   input.invert = settings.invert;
-  setColours(settings.colours);
+  setColours(settings.colours, faction() === 'red');
 };
 $('passing').addEventListener('input', () => {
   settings.passing = $<HTMLInputElement>('passing').checked;
@@ -1146,6 +1246,7 @@ input.onKey = (code) => {
   }
   if (code === 'Escape') {
     if (!$('settings').hidden) $('s-close').click();
+    else if (!$('paper').hidden) $('paper-close').click();
     else if (!$('medals').hidden) $('m-close').click();
     else if (mode === 'flying') show('paused');
     else if (mode === 'menu') goStep('battle');
@@ -1427,6 +1528,7 @@ function leaveTitle(): void {
   $('title').classList.add('gone');
   title?.leave(() => {
     const wanted = myWeather();
+    weather.moonAhead = moonAhead();
     weather.set(wanted === 'changing' ? otherWeather() : wanted, true, myTime());
   });
 }
@@ -1587,9 +1689,9 @@ function workMenu(pad: MenuPad): void {
     if (pad.ok || pad.start || pad.back || pad.page) leaveTitle();
     return;
   }
-  const open = ['settings', 'medals'].find((id) => !$(id).hidden);
+  const open = ['paper', 'settings', 'medals'].find((id) => !$(id).hidden);
   if (pad.back) {
-    if (open) $(open === 'settings' ? 's-close' : 'm-close').click();
+    if (open) $(open === 'paper' ? 'paper-close' : open === 'settings' ? 's-close' : 'm-close').click();
     else if (mode === 'paused') $('resume').click();
     else if (mode === 'menu' && !$('menu').inert) goStep('battle');
   } else if (!open && (pad.start || pad.page) && !$('menu').inert) {
@@ -1597,6 +1699,66 @@ function workMenu(pad: MenuPad): void {
     else if (pad.start) $(mode === 'paused' ? 'resume' : mode === 'over' ? 'again' : step === 'battle' ? 'to-plane' : 'fly').click();
   } else padMenu($(open ?? (mode === 'menu' ? 'menu' : 'pause')), pad);
 }
+
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible ? ['© OpenStreetMap'] : [])].join(' · ');
+
+// ---------- The front page ----------
+/** What was on the screen just after the player's last victory. */
+let press: HTMLCanvasElement | null = null, pressed: World | null = null, victories = 0, clickIn = 0;
+/** Call when the scene has just been drawn. */
+function pressPhoto(dt: number): void {
+  if (!(world instanceof ArcadeWorld)) return;
+  if (pressed !== world) {
+    pressed = world;
+    press = null;
+    victories = 0;
+    clickIn = 6; // something, if there are no victories
+  }
+  if (mode !== 'flying' || choosing) return;
+  if (world.playerKills > victories) {
+    victories = world.playerKills;
+    clickIn = 0.2;
+  }
+  if (clickIn <= 0 || (clickIn -= dt) > 0) return;
+  press ??= document.createElement('canvas');
+  press.width = 888;
+  press.height = 480;
+  const from = renderer.domElement, k = Math.max(press.width / from.width, press.height / from.height), w = press.width / k, h = press.height / k;
+  press.getContext('2d')!.drawImage(from, (from.width - w) / 2, (from.height - h) / 2, w, h, 0, 0, press.width, press.height);
+}
+function openPaper(): void {
+  if (!(world instanceof ArcadeWorld)) return;
+  const w = world, sober = isReal(), left = w.assets.filter((a) => a.hp > 0).length, crew = w.crew ?? [];
+  const kinds: Record<WeatherId, string> = { sunny: t('Sunny'), cloudy: t('Cloudy'), rain: t('Rain'), storm: t('Thunderstorm'), snow: t('Snow') };
+  const story: Story = {
+    side: w.faction, attack: !!w.rules.strike, place: placeName(placeOf(battle)), won: w.outcome === 'won', sober, night: w.dark, kills: w.playerKills, downs: w.ownLosses, giants: w.felled.size,
+    date: sober ? t(battle.date).split(' · ')[0] : new Date().toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    standing: !w.assets.length || w.rules.strike ? null : left === w.assets.length ? 'all' : left ? 'some' : 'none',
+    heroes: crew.filter((c) => c.kills > 0 && c.fate !== 'lost').map((c) => c.name), lost: crew.filter((c) => c.fate === 'lost').map((c) => c.name),
+    figures: [[t('Score'), number(w.score)], [t('Victories'), number(w.playerKills)], ...(w.quick ? [] : [[t('Wave'), number(w.wave)] as [string, string]]), [t('Longest combo'), `×${w.bestCombo}`]],
+    weather: `${kinds[weather.kind]}. ${w.dark ? `${phaseIcon(moonAhead())} ${t('The moon tonight.')}` : ''}`.trim(), photo: press, credits: credits(),
+  };
+  let other = false;
+  const draw = () => {
+    drawFrontPage($<HTMLCanvasElement>('paper-page'), story, other);
+    $('paper-other').textContent = other ? t('Back to our paper') : t('What does the other side say?');
+  };
+  $('paper-other').hidden = sober || w.quick || isDaily();
+  $('paper-other').onclick = () => {
+    other = !other;
+    draw();
+  };
+  draw();
+  $('paper').hidden = false;
+  $('paper-close').focus();
+}
+$('front-page').onclick = openPaper;
+$('paper-save').onclick = () => keep($<HTMLCanvasElement>('paper-page'), `${battle.id}-${stamp()}-front-page`, touch);
+$('paper-close').onclick = () => {
+  $('paper').hidden = true;
+  $('front-page').focus();
+};
 
 /** Also saves the picture, if photo mode has asked for one: in full resolution. */
 function drawScene(): void {
@@ -1606,8 +1768,7 @@ function drawScene(): void {
   output.scale = 1;
   output.render(scene, camera);
   output.scale = scale;
-  const credits = [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible ? ['© OpenStreetMap'] : [])].join(' · ');
-  savePicture(renderer.domElement, `${battle.id}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`, credits, touch);
+  savePicture(renderer.domElement, `${battle.id}-${stamp()}`, credits(), touch);
   $('st-flash').animate([{ opacity: 0.8 }, { opacity: 0 }], 350);
 }
 
@@ -1666,9 +1827,15 @@ function tick(now: number): void {
   terrain.update(camera);
   lamps?.update((x, y) => terrain.heightAt(x, y));
   traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y));
+  if (nesting !== null) {
+    birds.open(!nesting ? [] : placeOf(battle) === 'delta' || (battle === daily.battle && daily.place === 'delta') ? ['flamingo', 'flamingo', 'gull'] : ['gull'], nesting);
+    nesting = null;
+  }
+  birds.update(mode === 'paused' || (studio.open && !studio.replay) ? 0 : dt * slow, camera.position, world?.planes ?? [], (x, y) => terrain.heightAt(x, y));
   runUploads(renderer);
   updateSun();
   weather.preview = !world;
+  watched = mode === 'menu' && !title;
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
   const { now: sky } = weather;
   clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, weather.heaps, sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
@@ -1685,6 +1852,7 @@ function tick(now: number): void {
   const diver = running && world instanceof ArcadeWorld ? Math.min(...world.divers.map((p) => p.pos.distanceTo(camera.position))) : Infinity;
   audio.siren(diver, running && world instanceof ArcadeWorld ? Math.max(0, ...world.divers.map((p) => p.speed)) : 0);
   drawScene();
+  pressPhoto(dt);
   hud.draw(mode === 'menu' || studio.open ? null : world, {
     camera, locked, cockpit, fps, helper: settings.helper, cinema: killcam.active || choosing, radio: choosing || killcam.active ? null : radio.caption,
     keys: touch ? { boost: '', missile: '' } : { boost: firstKey('boost'), missile: firstKey('missile') },
@@ -1711,7 +1879,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, clouds, sea, recorder, studio, openStudio, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, birds, openPaper, clouds, sea, recorder, studio, openStudio, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

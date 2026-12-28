@@ -1,9 +1,8 @@
 # To do
 
-Ideas for the combat game, not started. Size in brackets. Suggested next: wingman orders, replay as a video, installable app.
+Ideas for the combat game, not started. Size in brackets. Suggested next: replay as a video, installable app.
 
 ## More to play
-- [ ] **Wingman orders** (small): attack my target, cover me, protect the bombers.
 - [ ] **More gunner missions** (small): a night raid, a long flight home in a damaged bomber. Now only in La Sénia.
 - [ ] **Torpedo and ship attacks** (medium): low over the sea against a convoy off Barcelona or Tarragona, through anti-aircraft fire.
 - [ ] **Take-off and landing** (medium): start from the airfield; land between waves to repair and rearm.
@@ -27,7 +26,19 @@ Written, not finished checking: bullet holes on iOS (`Render/Torn.swift`, `Rende
 - [ ] Web: compare holes and drawing on a Bf 109 G; build, try the build, publish `docs/`.
 - [ ] A line about the holes in `ios/README.md`.
 
+## iOS: to bring over from the web (2026-12-28)
+- [ ] The moon (`src/moon.ts`, `src/sky.ts`, `src/weather.ts`).
+- [ ] Hide and hunt (`src/stalk.ts` and its uses in `src/arcade.ts`, `src/pilot.ts`).
+- [ ] Pilots' skills and the campaign's logbook (`src/campaign.ts`).
+- [ ] The two sides and the front (`src/factions.ts`, `src/front.ts`), with a campaign for each.
+- [ ] Front page, birds, vapour trails (`src/newspaper.ts`, `src/birds.ts`, `trails` in `src/arcade.ts`).
+- [ ] Gliding changes of weather and hour in the menu; the smoother sea, sun glitter and shoreline (`src/sea.ts`, `src/terrain/terrain.ts`).
+
 ## To check
+- [ ] How hide and hunt feels for a person: how soon enemies lose you and find you again.
+- [ ] Foc's battles may be too easy: with a player who can't be hit and does nothing, its bombers won 11 of 15 (lost: Núria, Amposta, La Sénia; Montserrat not over after 10 minutes).
+- [ ] Falcó's missions again, now that Foc only flies its own aircraft.
+- [ ] The storm sea has blotches near the camera (it had them before the changes of 2026-12-28).
 - [ ] Frame rate and quality level on a real phone (Settings → Graphics quality).
 - [ ] Photo mode with a real gamepad.
 - [ ] How hard the new missions, the battery and the campaign are for a person: only a robot pilot has played them.
@@ -42,3 +53,7 @@ Written, not finished checking: bullet holes on iOS (`Render/Torn.swift`, `Rende
 - [ ] **Talk to your squadron** (medium): spoken orders; needs wingman orders first, and buttons too.
 - [ ] **Today's real sky** (small to medium): the weather, sun and moon there now; needs a free weather service whose terms suit us.
 - [ ] **An automatic film of the battle** (medium to large): the best moments cut into a 30-second trailer with music.
+
+## Parked
+
+- [ ] **Wingman orders** (small): attack my target, cover me, protect the bombers.

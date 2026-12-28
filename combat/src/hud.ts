@@ -13,11 +13,13 @@ import { enemyOf, type Side } from './planes/specs';
 import type { World } from './world';
 
 const INK = 'rgba(10, 16, 22, 0.55)';
-let FRIEND = '#8ecbff', FOE = '#ff7b6b', GOLD = '#ffd166', GOOD = '#7ee787', safe = false;
-/** Blue and orange with white instead of red, green and yellow, for colour-blind players. */
-export function setColours(blindSafe: boolean): void {
+let FRIEND = '#8ecbff', FOE = '#ff7b6b', BAD = '#ff7b6b', GOLD = '#ffd166', GOOD = '#7ee787', safe = false;
+/** Blue and orange with white instead of red, green and yellow, for colour-blind players. `red`: the player's side is the red one. */
+export function setColours(blindSafe: boolean, red = false): void {
   safe = blindSafe;
   [FRIEND, FOE, GOLD, GOOD] = safe ? ['#6cc0ff', '#ff8a1f', '#ffffff', '#6cc0ff'] : ['#8ecbff', '#ff7b6b', '#ffd166', '#7ee787'];
+  BAD = FOE; // warnings and damage, whoever is red
+  if (red) [FRIEND, FOE] = [FOE, FRIEND];
 }
 const MAP = 'https://www.ign.es/wms/pnoa-historico?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=AMS_1956-1957&STYLES=&CRS=EPSG:3857&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg';
 const MODERN_MAP = 'https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:3857&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg';
@@ -374,7 +376,7 @@ export class Hud {
   private sights(me: Plane, s: HudState, turret: ArcadeWorld | null): void {
     const g = this.g;
     const gun = turret ? { x: this.w / 2, y: this.h / 2, behind: false } : this.project(me.pos.clone().addScaledVector(me.fwd, 350), s.camera);
-    if (turret && !turret.turretFree) this.text(turret.post ? t('The guns can’t point any lower') : t('Your own aircraft is in the way'), this.w / 2, this.h / 2 + 40, 13, FOE, 'center', true);
+    if (turret && !turret.turretFree) this.text(turret.post ? t('The guns can’t point any lower') : t('Your own aircraft is in the way'), this.w / 2, this.h / 2 + 40, 13, BAD, 'center', true);
     if (!gun.behind) {
       g.strokeStyle = 'rgba(255,255,255,0.9)';
       g.lineWidth = 1.6;
@@ -425,9 +427,9 @@ export class Hud {
       this.text(value, x + 186, yy + 7, 11, '#fff', 'right');
     };
     const left = 1 - me.damage, a = me.arcade!, ready = w.shellReady;
-    bar(t('This gun'), left, y + 46, left > 0.6 ? GOOD : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
+    bar(t('This gun'), left, y + 46, left > 0.6 ? GOOD : left > 0.3 ? GOLD : BAD, `${Math.round(left * 100)}%`);
     bar(t('Big guns'), ready, y + 66, ready >= 1 ? GOOD : GOLD, `× ${w.lives}`);
-    bar(t('Gun heat'), a.heat, y + 86, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
+    bar(t('Gun heat'), a.heat, y + 86, a.jammed ? BAD : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
   }
 
   private instruments(me: Plane, s: HudState, w: ArcadeWorld | null): void {
@@ -438,7 +440,7 @@ export class Hud {
     g.roundRect(x - 10, y - 24, 206, 150, 8);
     g.fill();
     this.text(me.spec.name, x, y - 4, 13, GOLD, 'left', true);
-    this.text(`${Math.round(me.speed * 3.6)}`, x + 54, y + 28, 24, me.stalling ? FOE : '#fff', 'right', true);
+    this.text(`${Math.round(me.speed * 3.6)}`, x + 54, y + 28, 24, me.stalling ? BAD : '#fff', 'right', true);
     this.text('km/h', x + 59, y + 28, 11, '#c9d4df');
     this.text(`${Math.round(me.pos.z)}`, x + 164, y + 28, 24, '#fff', 'right', true);
     this.text('m', x + 169, y + 28, 11, '#c9d4df');
@@ -455,9 +457,9 @@ export class Hud {
     else if (a && !a.real) bar(t('Boost'), a.boost, y + 44, a.boosting ? GOLD : FRIEND, s.keys.boost);
     else bar(t('Throttle'), me.controls.throttle, y + 44, '#fff', `${Math.round(me.controls.throttle * 100)}%`);
     const left = 1 - me.damage;
-    bar(t('Airframe'), left, y + 62, left > 0.6 ? GOOD : left > 0.3 ? GOLD : FOE, `${Math.round(left * 100)}%`);
-    if (a && (!a.real || me.spec.id === 'sb2')) bar(t('Gun heat'), a.heat, y + 80, a.jammed ? FOE : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
-    else bar(t('Rounds'), me.ammo / me.spec.ammo, y + 80, me.ammo ? '#fff' : FOE, `${me.ammo * me.spec.guns.length}`);
+    bar(t('Airframe'), left, y + 62, left > 0.6 ? GOOD : left > 0.3 ? GOLD : BAD, `${Math.round(left * 100)}%`);
+    if (a && (!a.real || me.spec.id === 'sb2')) bar(t('Gun heat'), a.heat, y + 80, a.jammed ? BAD : a.heat > 0.7 ? GOLD : '#fff', a.jammed ? t('HOT') : '');
+    else bar(t('Rounds'), me.ammo / me.spec.ammo, y + 80, me.ammo ? '#fff' : BAD, `${me.ammo * me.spec.guns.length}`);
     this.text(`${me.load.toFixed(1)} g${a?.real ? `  ·  ${t('Boost')} ${Math.round(a.boost * 100)}%` : a ? '' : me.bombs ? `  ·  ${t('Bombs')}: ${'●'.repeat(me.bombs)} (B)` : ''}`, x, y + 108, 12, a?.boosting && a.real ? GOLD : me.bombs ? '#ff9f43' : '#c9d4df');
   }
 
@@ -465,9 +467,9 @@ export class Hud {
     const y = this.h * 0.7;
     const h = world.ground(me.pos.x + me.vel.x * 3, me.pos.y + me.vel.y * 3);
     if (me.spec.id === 'sb2') void 0;
-    else if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text(t('PULL UP'), this.w / 2, y, 26, FOE, 'center', true);
-    else if (me.stalling) this.text(t('STALL · lower the nose'), this.w / 2, y, 20, FOE, 'center', true);
-    else if (me.physical && me.speed > me.spec.vne * 0.95) this.text(t('TOO FAST'), this.w / 2, y, 20, FOE, 'center', true);
+    else if (h !== null && me.pos.z + me.vel.z * 3 < h + 15) this.text(t('PULL UP'), this.w / 2, y, 26, BAD, 'center', true);
+    else if (me.stalling) this.text(t('STALL · lower the nose'), this.w / 2, y, 20, BAD, 'center', true);
+    else if (me.physical && me.speed > me.spec.vne * 0.95) this.text(t('TOO FAST'), this.w / 2, y, 20, BAD, 'center', true);
     const wait = world instanceof ArcadeWorld ? world.rearming : 0;
     if (wait) this.text(t('Out of ammunition · {n} s', { n: Math.ceil(wait) }), this.w / 2, this.h * 0.8, 16, GOLD, 'center', true);
     // Blacking out: the sight closes in from the sides.
@@ -512,12 +514,14 @@ export class Hud {
       this.text(p.text, mid, this.h * 0.4 - (recent.length - 1 - i) * 24 - k * 14, 18, GOLD, 'center', true);
     });
     g.globalAlpha = 1;
+    if (w.stalk.state && w.player && w.trails(w.player)) this.text(t('VAPOUR TRAIL · you can be seen from far away'), mid, 148, 14, GOLD, 'center', true);
+    else if (w.stalk.state === 'hidden') this.text(t('HIDDEN · they are looking for you'), mid, 148, 15, GOOD, 'center', true);
     if (w.low) this.text(t('LOW FLYING'), mid, this.h * 0.64, 14, FRIEND, 'center', true);
-    if (w.rules.road) this.text(t('Lorries: {n} on the road   ·   {k} got through, {most} at most', { n: w.lorries, k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? FOE : '#dfe7ee', 'center', true);
-    if (w.player?.alive && !w.gunner && w.nearEdge(w.player) > 0.15) this.text(t('EDGE OF THE AREA'), mid, this.h * 0.75, 18, FOE, 'center', true);
+    if (w.rules.road) this.text(t('Lorries: {n} on the road   ·   {k} got through, {most} at most', { n: w.lorries, k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? BAD : '#dfe7ee', 'center', true);
+    if (w.player?.alive && !w.gunner && w.nearEdge(w.player) > 0.15) this.text(t('EDGE OF THE AREA'), mid, this.h * 0.75, 18, BAD, 'center', true);
     // What has to be protected.
     w.assets.forEach((a, i) => {
-      const x = mid - 150 + i * 102, k = a.hp / 100, color = w.rules.strike ? FOE : k > 0.6 ? GOOD : k > 0.3 ? GOLD : FOE;
+      const x = mid - 150 + i * 102, k = a.hp / 100, color = w.rules.strike ? FOE : k > 0.6 ? GOOD : k > 0.3 ? GOLD : BAD;
       g.fillStyle = INK;
       g.fillRect(x, 78, 96, 24);
       this.text(t(a.name), x + 48, 90, 11, a.hp > 0 ? '#dfe7ee' : '#8a94a0', 'center');
@@ -527,13 +531,13 @@ export class Hud {
       g.fillRect(x + 6, 94, 84 * k, 4);
     });
     const raid = w.planes.filter((p) => p.alive && p.side !== w.side && w.isBomber(p) && !w.bossOf(p) && !w.pilots.get(p)!.bombed);
-    if (w.divers.length && w.time % 0.5 < 0.32) this.text(t('DIVE BOMBER GOING DOWN'), mid, this.h * 0.26, 20, FOE, 'center', true);
+    if (w.divers.length && w.time % 0.5 < 0.32) this.text(t('DIVE BOMBER GOING DOWN'), mid, this.h * 0.26, 20, BAD, 'center', true);
     const bosses = w.flyingBosses;
     if (bosses.length === 1) this.boss(w, bosses[0]);
     else if (bosses.length) this.bossList(w, bosses);
     if (raid.length) {
       const near = Math.min(...raid.map((p) => Math.min(...w.assets.filter((a) => a.hp > 0).map((a) => Math.hypot(a.pos.x - p.pos.x, a.pos.y - p.pos.y) / p.speed))));
-      this.text(t(raid.length > 1 ? '{n} bombers · {s} s to target' : '{n} bomber · {s} s to target', { n: raid.length, s: Math.max(0, Math.round(near)) }), mid, 122, 14, near < 20 && w.time % 0.6 < 0.3 ? '#fff' : FOE, 'center', true);
+      this.text(t(raid.length > 1 ? '{n} bombers · {s} s to target' : '{n} bomber · {s} s to target', { n: raid.length, s: Math.max(0, Math.round(near)) }), mid, 122, 14, near < 20 && w.time % 0.6 < 0.3 ? '#fff' : BAD, 'center', true);
     }
   }
 
@@ -583,7 +587,7 @@ export class Hud {
     if (!d || w.post) return;
     const g = this.g, x = 262, y = this.h - 96;
     // From green through yellow to red, changing from the first hit.
-    const color = (k: number) => (k <= 0 ? '#3a3f45' : safe ? (k > 0.8 ? '#e8f4ff' : k > 0.55 ? '#9fd4ff' : k > 0.3 ? '#ffc27a' : FOE) : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);
+    const color = (k: number) => (k <= 0 ? '#3a3f45' : safe ? (k > 0.8 ? '#e8f4ff' : k > 0.55 ? '#9fd4ff' : k > 0.3 ? '#ffc27a' : BAD) : `hsl(${Math.round(130 * THREE.MathUtils.clamp((k - 0.25) / 0.75, 0, 1) ** 1.6)} 75% 66%)`);
     g.fillStyle = INK;
     g.beginPath();
     g.roundRect(x - 50, y - 78, 100, w.magazine ? 150 : 112, 8);
@@ -638,8 +642,8 @@ export class Hud {
     if (!d) return;
     if (w.gunner) return;
     if (d.fire && w.time % 0.7 < 0.45) this.text(t('FIRE · boost to blow it out'), this.w / 2, this.h * 0.8 + 28, 20, '#ff9f43', 'center', true);
-    else if (d.dead) this.text(t('ENGINE DEAD · you are gliding'), this.w / 2, this.h * 0.8 + 28, 18, FOE, 'center', true);
-    else if (d.power < 0.35) this.text(t('ENGINE FAILING'), this.w / 2, this.h * 0.8 + 28, 16, FOE, 'center', true);
+    else if (d.dead) this.text(t('ENGINE DEAD · you are gliding'), this.w / 2, this.h * 0.8 + 28, 18, BAD, 'center', true);
+    else if (d.power < 0.35) this.text(t('ENGINE FAILING'), this.w / 2, this.h * 0.8 + 28, 16, BAD, 'center', true);
     if (w.inDanger && w.time % 0.6 < 0.4) this.text(t('LIGHTNING · fly lower'), this.w / 2, this.h * 0.22, 20, GOLD, 'center', true);
     if (w.ice > 0.35) this.text(t('ICE {n}% · boost to melt it', { n: Math.round(w.ice * 100) }), this.w / 2, this.h * 0.8, w.ice > 0.7 ? 18 : 14, '#d8f0ff', 'center', true);
   }

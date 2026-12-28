@@ -26,6 +26,8 @@ export interface Wave {
   fighters: [PlaneId, count: number, aces?: boolean][];
   bombers?: [PlaneId, count: number];
   boss?: PlaneId;
+  /** Attacks: bombers of the player's side in this wave. */
+  strike?: [PlaneId, count: number];
   /** Red forces on the ground or at sea (ground.ts). */
   ground?: number;
   /** Lorries on `road`; the wave lasts until they are destroyed or have got through. */
@@ -63,7 +65,9 @@ export interface ArcadeRules {
   /** Missions: these waves instead of the usual ones, and upgrades that are the same for this seed (daily.ts). */
   waves?: Wave[];
   seed?: string;
-  /** Historical missions: the only aircraft to choose from, and how many friends fly along (5 if not given). */
+  /** The enemy is this faction, with its own fighters (factions.ts); otherwise the waves are as written. */
+  foes?: 'blue' | 'red';
+  /** The only aircraft to choose from, and how many friends fly along (5 if not given). */
   planes?: PlaneId[];
   /** No missiles. */
   gunsOnly?: boolean;
@@ -76,9 +80,11 @@ export interface ArcadeRules {
   time?: TimeId;
   /** Time goes by during the battle, and it takes this long from one hour (dawn, day, dusk, night) to the next, s. */
   passes?: number;
+  /** Date whose moon it has, when the day is known (1938-07-25); otherwise tonight's. */
+  night?: string;
   /** Searchlights at night, m from the centre; otherwise around `at`. */
   lights?: [east: number, north: number][];
-  /** Attack: the three targets are the enemy's, and this many blue bombers come with each wave to bomb them. */
+  /** Attack: the three targets are the enemy's, and this many SB-2s come with each wave to bomb them, or those that the wave says. */
   strike?: number;
   /** Bombs of the player's aircraft instead of missiles. */
   bombs?: number;
@@ -103,6 +109,8 @@ export interface Battle {
   centre: [lat: number, lon: number];
   /** Played with the rules of arcade.ts, over modern photos. */
   arcade?: ArcadeRules;
+  /** The player is on the red side; otherwise on the blue one. */
+  faction?: 'red';
   /** What happened, and what is simplified here. */
   history: string;
   simplified: string;

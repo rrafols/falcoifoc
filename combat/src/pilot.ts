@@ -166,7 +166,7 @@ export class Pilot {
       rel.copy(p.pos).sub(e.pos);
       if (rel.lengthSq() > 420 * 420) continue;
       const d = rel.length();
-      if ( rel.dot(e.fwd) < d * 0.93 || p.fwd.dot(rel) < 0) continue;
+      if (rel.dot(e.fwd) < d * 0.93 || p.fwd.dot(rel) < 0 || !world.knows(p, e)) continue;
       if (Math.random() > (0.35 + 0.6 * o.skill) * (p.arcade ? 0.3 : 1)) continue; // not noticed yet
       this.evadeUntil = world.time + 1.6 + Math.random() * 2;
       // Break across the attacker's path, with a bit of up or down; dive away if faster downhill.
@@ -178,10 +178,10 @@ export class Pilot {
     }
 
     // Stay with the current target unless something is clearly better.
-    if (this.target && !this.target.alive) this.target = null;
+    if (this.target && (!this.target.alive || !world.knows(p, this.target))) this.target = null;
     let best = this.target, bestScore = this.target ? this.score(this.target, world) * 0.75 : Infinity;
     for (const e of enemies) {
-      if (!e.alive || e === p) continue;
+      if (!e.alive || e === p || !world.knows(p, e)) continue;
       const s = this.score(e, world);
       if (s < bestScore) {
         best = e;
@@ -314,8 +314,11 @@ export class Pilot {
 
   private patrol(world: World): void {
     const p = this.plane, o = this.orders;
-    const charge = o.charge?.find((b) => b.alive);
-    if (charge) {
+    const charge = o.charge?.find((b) => b.alive), search = world.searchPlace(p);
+    if (search) {
+      aim.copy(search);
+      p.controls.throttle = 0.9;
+    } else if (charge) {
       // Weave above and behind the bombers.
       const s = Math.sin(this.wobble * 0.5 + p.id), side = p.id % 2 ? 1 : -1;
       this.wobble += 0.004;

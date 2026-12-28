@@ -201,6 +201,14 @@ export class World extends THREE.Group {
   get roaming(): number | null {
     return null;
   }
+  /** Arcade: this pilot knows where that aircraft is. */
+  knows(_p: Plane, _e: Plane): boolean {
+    return true;
+  }
+  /** Arcade: where a pilot who has lost sight of the player goes looking, or null. */
+  searchPlace(_p: Plane): THREE.Vector3 | null {
+    return null;
+  }
   worth(_p: Plane, _e: Plane, _others: number): number | null {
     return null;
   }

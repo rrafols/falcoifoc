@@ -74,7 +74,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       uniform vec3 uMaskRect;
       uniform float uTime;
       uniform float uMorph;
-      uniform float uNoPhoto, uInland;
+      uniform float uNoPhoto, uInland, uSkirt;
       uniform vec2 uQuadrant;
       uniform sampler2D uNormals;
       uniform sampler2D uParentMap;
@@ -92,19 +92,24 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
     )
     .replace(
       '#include <map_fragment>',
-      `vec4 photo = texture2D(map, vMapUv);
+      `// By the sea there are only hairline gaps to hide, and long skirts would stand in front of a neighbour under the 3D city.
+      if (vSkirt * uSkirt > 2.0 && vSurfaceZ < 3.0) discard;
+      vec4 photo = texture2D(map, vMapUv);
       vec2 parentUv = (vMapUv + uQuadrant) * 0.5;
       if (uMorph < 1.0) photo = mix(texture2D(uParentMap, parentUv), photo, uMorph);
       diffuseColor.rgb *= photo.rgb;
       // Judged on a blurred photo, so foam, glitter and boats don't punch holes in the sea.
       vec3 smoothed = texture2D(map, vMapUv, 3.0).rgb;
       float luma = dot(smoothed, vec3(0.2126, 0.7152, 0.0722)); // linear
-      float blue = smoothstep(1.3, 1.8, smoothed.b / max(smoothed.r, 1e-3));
-      float darkest = mix(0.055, 0.16, blue);
+      float blue = smoothstep(1.06, 1.6, smoothed.b / max(smoothed.r, 1e-3));
+      float darkest = mix(0.055, 0.24, blue);
       // Terrain models are noisy over shallow water, so
       // sea-coloured ground counts up to 2 m; anything greener only at sea level.
-      float top = mix(0.7, 2.2, smoothstep(0.8, 1.0, smoothed.b / max(smoothed.g, 1e-3)));
-      float water = (1.0 - smoothstep(top * 0.5, top, vSurfaceZ)) * max(1.0 - smoothstep(darkest, darkest * 1.35, luma), uNoPhoto);
+      float top = mix(0.7, 2.2, smoothstep(0.76, 0.96, smoothed.b / max(smoothed.g, 1e-3)));
+      // At the foot of a cliff the terrain model slopes out over the sea, which is black in the photo, and bluer than any wood.
+      vec2 lean = normalXY(uNormals, vMapUv);
+      top = mix(top, 16.0, (1.0 - smoothstep(0.03, 0.05, luma)) * smoothstep(1.0, 1.15, smoothed.b / max(smoothed.g, 1e-3)) * blue * (1.0 - smoothstep(0.25, 0.5, dot(lean, lean))));
+      float water = (1.0 - smoothstep(top * 0.5, top, vSurfaceZ)) * max(1.0 - smoothstep(darkest, darkest * 1.7, luma), uNoPhoto);
       // Rivers near the sea are nearly as low as it: there, only what the photo shows.
       if (uInland > 0.0) water *= smoothstep(uInland, uInland * 1.2, length(vWorldPos.xy));`,
     )
@@ -131,7 +136,11 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         // Size of a pixel on a level sea. Not from vWorldPos: skirts showing through the hairline gaps
         // between tiles are vertical, and would come out as specks.
         vec3 view = toEye / eyeDist;
-        outgoingLight = mix(outgoingLight, waterColor(vWorldPos.xy, view, eyeDist * length(fwidth(view)) / max(view.z, 0.003)), water);
+        // Nor the waves: where the line of sight meets the sea, so that they go on across the seams, at whatever height each tile is.
+        vec2 at = view.z > 0.01 ? cameraPosition.xy - view.xy * (cameraPosition.z / view.z) : vWorldPos.xy;
+        vec3 sea = waterColor(at, view, eyeDist * length(fwidth(view)) / max(view.z, 0.003));
+        // Shallow water lets the bottom through.
+        outgoingLight = mix(outgoingLight, sea, smoothstep(0.0, 1.0, water));
       }
       #include <opaque_fragment>`,
     )

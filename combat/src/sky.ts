@@ -1,10 +1,11 @@
 // Sky, sun, high clouds and aerial perspective. One set of GLSL functions drives the sky dome, the
 // haze on every fogged material and the reflections in the water, so they always agree.
 import * as THREE from 'three';
+import { POLE } from './moon';
 
 export const HORIZON = new THREE.Color('#c3d3e2');
 export const ZENITH = new THREE.Color('#3a6eaa');
-/** Direction towards the sun: by day south-south-west, about 44° up, roughly as in the orthophotos. weather.ts moves it, and makes it the moon at night. */
+/** Direction towards the sun: by day south-south-west, about 44° up, roughly as in the orthophotos. weather.ts moves it, and at night points it to the moon. */
 export const DAY_SUN = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
 export const SUN_DIR = DAY_SUN.clone();
 /** Seconds, for drifting clouds and waves. */
@@ -18,6 +19,11 @@ export const skyTime = { value: 0 };
  * sun's or the moon's glow · 5 direction towards it
  */
 export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1, 1, 1, 0.86, 0.66, ...DAY_SUN.toArray(), 0]) };
+
+/** Towards the moon, whether there is one (0 or 1) · towards the sun that lights it. weather.ts moves it. */
+export const uMoon = { value: new Float32Array(8) };
+/** Radius of its disc: three times the real one, to match the sun's and to make out its phase. */
+const MOON_SIZE = 0.0135;
 
 export const ATMOSPHERE_GLSL = /* glsl */ `
 #ifndef ATMOSPHERE
@@ -105,7 +111,7 @@ export function skyReflections(renderer: THREE.WebGLRenderer): THREE.Texture {
 /** Sky dome that follows the camera; drawn after everything solid, only where nothing covers it. */
 export function createSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: skyTime, uAtm },
+    uniforms: { uTime: skyTime, uAtm, uMoon },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -119,6 +125,7 @@ export function createSky(): THREE.Mesh {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
+      uniform vec4 uMoon[2];
       varying vec3 vDir;
       ${ATMOSPHERE_GLSL}
       float hash(vec2 p) {
@@ -136,9 +143,43 @@ export function createSky(): THREE.Mesh {
         for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; }
         return s;
       }
+      /** A dark plain of the moon, at at of its disc. */
+      float mare(vec2 p, vec2 at, vec2 size) {
+        p = (p - at) / size;
+        return smoothstep(1.45, 0.75, length(p));
+      }
+      /** The moon as it is seen towards d: its colour, and how much of the sky it hides. */
+      vec4 moonDisc(vec3 d) {
+        vec3 to = uMoon[0].xyz;
+        float soft = max(length(fwidth(d)) / ${MOON_SIZE}, 0.01); // before any return: next to one it is undefined
+        if (uMoon[0].w < 0.5 || dot(d, to) < 0.999) return vec4(0.0);
+        vec3 right = normalize(cross(to, vec3(${POLE.toArray().map((v) => v.toFixed(5)).join(', ')}))), up = cross(right, to);
+        vec2 p = vec2(dot(d, right), dot(d, up)) / ${MOON_SIZE};
+        float r = length(p), cover = smoothstep(1.0 + soft, 1.0 - soft, r) * smoothstep(-0.02, 0.0, d.z);
+        if (cover <= 0.0) return vec4(0.0);
+        vec3 n = right * p.x + up * p.y - to * sqrt(max(1.0 - r * r, 0.0));
+        float lit = smoothstep(-0.03, 0.3, dot(n, uMoon[1].xyz));
+        vec2 q = p + 0.12 * (vec2(noise(p * 6.0), noise(p * 6.0 + 31.0)) - 0.5);
+        float land = 1.0; // multiplied, so that plains that touch run into each other
+        land *= 1.0 - mare(q, vec2(-0.28, 0.5), vec2(0.32, 0.28));
+        land *= 1.0 - mare(q, vec2(0.27, 0.45), vec2(0.19, 0.17));
+        land *= 1.0 - mare(q, vec2(0.46, 0.14), vec2(0.25, 0.2));
+        land *= 1.0 - mare(q, vec2(0.8, 0.29), vec2(0.08, 0.12));
+        land *= 1.0 - mare(q, vec2(0.72, -0.1), vec2(0.11, 0.2));
+        land *= 1.0 - mare(q, vec2(0.5, -0.27), vec2(0.1, 0.1));
+        land *= 1.0 - mare(q, vec2(-0.68, 0.2), vec2(0.22, 0.42));
+        land *= 1.0 - mare(q, vec2(-0.56, -0.41), vec2(0.11, 0.11));
+        land *= 1.0 - mare(q, vec2(-0.26, -0.3), vec2(0.26, 0.17));
+        float face = (0.4 + 0.55 * land) * (0.86 + 0.28 * noise(p * 11.0)) + 0.25 * smoothstep(0.16, 0.02, length(p - vec2(-0.14, -0.68)));
+        // The rest of it shows faintly, lit by the earth. Low down it is orange, like the sun.
+        vec3 air = exp(-vec3(0.02, 0.055, 0.12) / (max(d.z, 0.0) + 0.05));
+        vec3 light = vec3(1.0, 0.97, 0.9) * face * air * (lit * mix(0.85, 0.45, smoothstep(0.1, 0.6, DAYLIGHT)) + 0.012);
+        return vec4(light, 1.0) * cover;
+      }
       void main() {
         vec3 d = normalize(vDir);
-        vec3 c = atmSky(d);
+        vec4 moon = moonDisc(d);
+        vec3 c = atmSky(d) + moon.rgb; // the air is in front of it: by day it is pale, and its dark side blue
         float m = max(dot(d, SUN_DIR), 0.0);
         // Thin high clouds on a plane at 11 km, always above the aircraft (9 km ceiling).
         if (d.z > 0.015) {
@@ -159,14 +200,14 @@ export function createSky(): THREE.Mesh {
           m *= 1.0 - 0.0006 * a; // no sun's disc through them
         }
         // Stars, where neither clouds nor haze hide them.
-        float dark = smoothstep(0.3, 0.08, DAYLIGHT) * (1.0 - over) * smoothstep(0.05, 0.35, d.z);
+        float dark = smoothstep(0.3, 0.08, DAYLIGHT) * (1.0 - over) * smoothstep(0.05, 0.35, d.z) * (1.0 - moon.a);
         if (dark > 0.0) {
           vec3 q = d * 210.0, cell = floor(q);
           float pick = hash(cell.xy + cell.z * 17.3);
           vec3 at = fract(q) - 0.5 - 0.3 * (vec3(hash(cell.yz), hash(cell.zx), hash(cell.xy + 5.0)) - 0.5);
           c += vec3(0.85, 0.92, 1.0) * dark * step(0.988, pick) * (0.15 + 0.85 * fract(pick * 977.0)) * smoothstep(0.16, 0.03, length(at));
         }
-        c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.95, 0.85), 0.6 * DAYLIGHT) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
+        c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.95, 0.85), 0.6 * DAYLIGHT) * (smoothstep(0.99985, 0.99995, m) * 4.0 * smoothstep(0.26, 0.33, DAYLIGHT) + 0.5 * pow(m, 1500.0));
         c += (hash(gl_FragCoord.xy) - 0.5) / 400.0; // dither: no banding in the gradient
         gl_FragColor = vec4(max(c, 0.0), 1.0);
         #include <colorspace_fragment>

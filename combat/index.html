@@ -68,6 +68,10 @@
       #p-need { color: #ffd166; font-weight: 600; } #menu #p-need { display: block; margin: 0 0 12px; } #paint { display: flex; gap: 7px; flex-wrap: wrap; } #paint button { width: 32px; height: 28px; padding: 0; text-align: center; font-size: 12px; } #info h3 { margin-top: 14px; }
       .dots { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; } .dots button { height: 24px; padding: 0; min-width: 0; border-radius: 6px; border: 2px solid rgba(255,255,255,0.25); } .dots button[aria-pressed=true] { outline: 2px solid #ffd166; outline-offset: 1px; box-shadow: none; }
       #c-path { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; } #c-path li { flex: 1 1 0; min-width: 26px; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #9fb0bf; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #c-path .won { background: rgba(70,150,90,0.35); color: #d6f5dd; } #c-path .lost { background: rgba(170,50,40,0.35); color: #ffd9d3; } #c-path .now { background: #ffd166; color: #1b1200; font-weight: 700; }
+      #c-pages table { width: 100%; border-collapse: collapse; font-size: 13px; } #c-pages th, #c-pages td { padding: 4px 8px 4px 0; text-align: left; font-variant-numeric: tabular-nums; } #c-pages th[scope=col] { color: #9fb0bf; font-weight: 400; } #c-pages .me th { color: #ffd166; } #c-pages .gone { opacity: 0.75; } #c-pages h3 { margin: 12px 0 2px; font-size: 14px; }
+      #paper { z-index: 5; background: rgba(12,17,22,0.85); text-align: center; } #paper canvas { display: block; margin: 2vh auto 12px; max-width: 94vw; max-height: calc(96vh - 76px); box-shadow: 0 12px 50px rgba(0,0,0,0.6); } #paper .row { justify-content: center; } #paper .row button { flex: 0 1 240px; min-width: 150px; text-align: center; }
+      .side-row { display: flex; justify-content: space-between; align-items: baseline; } .side-row h3 { margin: 12px 0 6px; } #menu #sides button { border-left: 6px solid #3f8fe0; } #menu #sides button.red { border-left-color: #d2473d; }
+      #places em { position: absolute; left: 10px; top: 9px; padding: 2px 9px; border-radius: 12px; font-style: normal; font-size: 13px; font-weight: 650; background: #1f5fae; color: #fff; } #places em.red { background: #b3241d; }
       #crew { padding: 0 var(--pad); } #crew h3 { margin: 10px 0 6px; } #pilots { display: flex; gap: 6px; overflow-x: auto; padding: 3px 2px 6px; scrollbar-width: thin; } #pilots button { flex: 0 0 auto; padding: 6px 11px; text-align: left; } #pilots b, #pilots small { display: block; } #pilots small { font-size: 12px; opacity: 0.85; } #pilots i { font-style: normal; color: #ffd166; letter-spacing: 1px; }
       #own h3 { margin: 10px 0 5px; font-size: 13px; } #own-pattern button { padding: 5px 8px; font-size: 13px; } #own-emblem { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } #own-emblem button { position: relative; padding: 3px; min-width: 0; aspect-ratio: 1; text-align: center; border-radius: 50%; } #own-emblem svg { display: block; width: 100%; } #own-emblem i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; } #own-emblem button:disabled svg { opacity: 0.3; }
       #own-plate { display: grid; grid-template-columns: auto 1fr 2.2em; gap: 10px; margin-top: 12px; } #own-plate input { min-width: 0; } #info.painting #p-about, #info.painting #p-stats { display: none; }
@@ -143,8 +147,11 @@
       <main id="step-battle">
         <div class="panel">
           <div id="modes"></div>
+          <div class="side-row"><h3 id="side-title" data-t>Your side</h3><span id="front" class="dim" hidden></span></div>
+          <div id="sides" class="row"></div>
           <div id="places"></div>
           <div id="b-campaign" hidden><ol id="c-path"></ol><span id="c-state"></span><button id="c-restart"></button></div>
+          <details id="c-log" hidden><summary data-t>Logbook</summary><div id="c-pages"></div></details>
           <div id="b-text">
             <h2 id="b-name"></h2>
             <div id="b-date" class="dim"></div>
@@ -166,8 +173,6 @@
             <div id="bosses"></div>
           </div>
           <div class="more">
-          <h3 id="side-title">Side</h3>
-          <div id="sides" class="row"></div>
           <div id="flight">
             <h3 data-t>Flight</h3>
             <div id="flights" class="row tight"></div>
@@ -230,8 +235,12 @@
         <table id="stats"></table>
         <p id="p-upgrades" class="dim small"></p>
         <p id="p-gains"></p>
-        <div class="row"><button id="resume" class="go" data-t>Continue</button><button id="again" data-t>Fly it again</button><button id="photo" data-t>Photo mode</button><button id="replay" data-t>Watch the last kill</button><button id="p-settings" data-t>Settings</button><button id="quit" data-t>Choose a battle</button></div>
+        <div class="row"><button id="resume" class="go" data-t>Continue</button><button id="again" data-t>Fly it again</button><button id="photo" data-t>Photo mode</button><button id="replay" data-t>Watch the last kill</button><button id="front-page" data-t>Front page</button><button id="p-settings" data-t>Settings</button><button id="quit" data-t>Choose a battle</button></div>
       </div>
+    </div>
+    <div id="paper" class="screen" role="dialog" aria-labelledby="front-page" hidden>
+      <canvas id="paper-page"></canvas>
+      <div class="row"><button id="paper-save" class="go" data-t>Save the picture</button><button id="paper-other"></button><button id="paper-close" data-t>Close</button></div>
     </div>
     <div id="studio" hidden>
       <div id="st-view"></div>

@@ -1,5 +1,6 @@
 // The player's career, kept in this browser: points that open aircraft, and medals, some with a paint scheme.
 import type { ArcadeWorld } from './arcade';
+import type { Faction } from './factions';
 import type { Scheme } from './planes/livery';
 import { EMBLEMS, PATTERN_MEDALS, ownName, tidyOwn, type OwnName, type OwnPaint } from './planes/own';
 import type { PlaneId } from './planes/specs';
@@ -133,8 +134,8 @@ export class Career {
     this.save();
   }
   /** What the squadron wears. */
-  get coat(): Scheme | 'blue' | OwnName {
-    return this.c.paint === 'own' ? ownName(this.c.own) : this.c.paint;
+  coat(side: Faction): Scheme | Faction | OwnName {
+    return this.c.paint === 'blue' ? side : this.c.paint === 'own' ? ownName(this.c.own) : this.c.paint;
   }
   get own(): OwnPaint {
     return this.c.own;

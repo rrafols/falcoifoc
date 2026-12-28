@@ -44,7 +44,7 @@ export function dailyFor(day: string): Daily {
       ground: i === 1 || i === 3 ? 5 : undefined,
     };
   });
-  const rules: ArcadeRules = { ...place.arcade!, mode: 'mission', waves, seed: day };
+  const rules: ArcadeRules = { ...place.arcade!, mode: 'mission', waves, seed: day, foes: undefined, planes: undefined };
   return {
     day, plane, weather, place: place.id,
     battle: {

@@ -1,4 +1,4 @@
-// The aircraft models of the arcade mode in memory: the player's blue type, and the red types of this
+// The aircraft models of the arcade mode in memory: the player's type, and the enemy's types of this
 // wave and the next. Each takes 25 to 100 MB on the GPU, so the rest wait until they are needed.
 import type { ModelFactory } from './planes/model';
 import { loadModel, unloadModel } from './planes/models';
@@ -8,22 +8,24 @@ import { prepareSkin } from './planes/skin';
 import type { PlaneId, Side } from './planes/specs';
 
 export class Fleet {
-  /** By side: 'rep' is blue, 'nat' is red. */
+  /** By side: 'rep' is the player's, 'nat' the enemy's. */
   readonly teams: Record<Side, Map<PlaneId, ModelFactory>> = { rep: new Map(), nat: new Map() };
 
-  /** Colours of the player's team. */
-  paint: Paint = 'blue';
-  private painted: Paint = 'blue';
+  /** Colours of each team, from the next time something is loaded. */
+  readonly paint: Record<Side, Paint> = { rep: 'blue', nat: 'red' };
+  private painted: Record<Side, Paint> = { rep: 'blue', nat: 'red' };
 
   /** Loads what is missing, one at a time so that the page stays responsive. */
   async load(side: Side, ids: Iterable<PlaneId>): Promise<void> {
-    if (side === 'rep' && this.painted !== this.paint) {
-      this.keep('rep', []);
-      this.painted = this.paint;
+    // Both sides before anything is loaded: when they swap colours, one would free the models the other has just taken.
+    for (const s of ['rep', 'nat'] as const) {
+      if (this.painted[s] === this.paint[s]) continue;
+      this.keep(s, []);
+      this.painted[s] = this.paint[s];
     }
     for (const id of ids) {
       if (this.teams[side].has(id)) continue;
-      const make = await loadModel(id, side === 'rep' ? this.painted : 'red');
+      const make = await loadModel(id, this.painted[side]);
       const { root } = make();
       await prepareSkin(root);
       await prepareFar(root);
@@ -38,7 +40,7 @@ export class Fleet {
     for (const id of [...this.teams[side].keys()]) {
       if (wanted.has(id)) continue;
       this.teams[side].delete(id);
-      unloadModel(id, side === 'rep' ? this.painted : 'red');
+      unloadModel(id, this.painted[side]);
     }
   }
 }

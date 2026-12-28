@@ -28,6 +28,7 @@ for (const f of files) {
 const each = (f, re) => { for (const m of read(f).matchAll(re)) if (m[1]) used.add(plain(m[1])); };
 each('src/upgrades.ts', /\b(?:name|text): '((?:[^'\\]|\\.)*)'/g);
 each('src/progress.ts', /\b(?:name|text): '((?:[^'\\]|\\.)*)'/g);
+each('src/factions.ts', /\b(?:orders|history|simplified): '((?:[^'\\]|\\.)*)'/g);
 each('src/daily.ts', /\bhistory: '((?:[^'\\]|\\.)*)'/g);
 const arcade = read('src/arcade.ts');
 for (const re of [/\b(?:history|date|simplified): '((?:[^'\\]|\\.)*)'/g, /\bname: '((?:[^'\\]|\\.)*)'/g, /\brep: '((?:[^'\\]|\\.)*)', nat/g]) for (const m of arcade.matchAll(re)) if (m[1]) used.add(plain(m[1]));

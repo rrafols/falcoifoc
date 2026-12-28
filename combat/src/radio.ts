@@ -10,7 +10,7 @@ import type { WeatherId } from './weather';
 const SHOWN = 3.6; // s
 const BASE = 'Tibidabo'; // the ground station
 /** How long before the same kind of call again, s. */
-const AGAIN: Record<string, number> = { tail: 11, kill: 14, lost: 9, hurt: 25, dive: 12, near: 18, low: 30 };
+const AGAIN: Record<string, number> = { tail: 11, kill: 14, lost: 9, hurt: 25, dive: 12, near: 18, low: 30, hidden: 22, found: 22 };
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 const v = new THREE.Vector3();
 
@@ -33,13 +33,16 @@ export class Radio {
   private said = new Map<string, number>();
   private seen = { wave: 0, kills: 0, lives: 3, friends: 0, behind: 0, boss: false, standing: 0, bombers: false, hurt: false };
   private lines = new Map<Plane, boolean>();
+  private unseen = 0;
+  private hiding = false;
 
   constructor(private audio: Audio) {}
 
   reset(): void {
     this.queue.length = 0;
     this.caption = null;
-    this.quiet = this.current = 0;
+    this.quiet = this.current = this.unseen = 0;
+    this.hiding = false;
     this.said.clear();
     this.lines.clear();
     this.seen = { wave: 0, kills: 0, lives: 3, friends: 0, behind: 0, boss: false, standing: 0, bombers: false, hurt: false };
@@ -120,6 +123,15 @@ export class Radio {
     const hunter = w.planes.find((p) => p.alive && p.side !== me.side && w.targetOf(p) === me && p.spec.guns.length && v.copy(me.pos).sub(p.pos).length() < 480 && v.normalize().dot(p.fwd) > 0.96 && v.dot(me.fwd) > 0.4);
     seen.behind = hunter ? seen.behind + dt : 0;
     if (seen.behind > 0.6) this.say('tail', t(pick(['On your six! Break!', 'Watch your tail!', 'Behind you! Turn!'])), 5, friend);
+    // They have lost us, or found us again. A moment out of sight doesn't count.
+    this.unseen = w.stalk.state === 'hidden' ? this.unseen + dt : 0;
+    if (this.unseen > 1.5 && !this.hiding) {
+      this.hiding = true;
+      this.say('hidden', t(pick(['They have lost you!', 'They can’t see you. Pick your moment!'])), 3, friend);
+    } else if (this.hiding && w.stalk.state !== 'hidden') {
+      this.hiding = false;
+      if (w.stalk.state === 'seen') this.say('found', t(pick(['They have seen you!', 'You have been spotted!'])), 3, friend);
+    }
     if (w.divers.length) this.say('dive', t(pick(['Stuka going down!', 'Dive bomber! Get it!'])), 4, friend);
     const standing = w.assets.filter((a) => a.hp > 0).length;
     if (standing < seen.standing && !w.rules.strike) this.say('asset', t(pick(['We have lost one! Protect the others!', 'That one is gone. Do not let them through again!'])), 4);

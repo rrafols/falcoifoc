@@ -1,7 +1,8 @@
 // The weather: what the air, the light and the ground look like, what falls from the sky, and what it
 // does to the aircraft (WeatherRules, used by arcade.ts).
 import * as THREE from 'three';
-import { DAY_SUN, HORIZON, SUN_DIR, uAtm, ZENITH } from './sky';
+import { Moon } from './moon';
+import { DAY_SUN, HORIZON, SUN_DIR, uAtm, uMoon, ZENITH } from './sky';
 
 export type WeatherId = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow';
 export const WEATHERS: WeatherId[] = ['sunny', 'cloudy', 'rain', 'storm', 'snow'];
@@ -66,7 +67,7 @@ const COLOURS = ['horizon', 'zenith', 'cloud', 'glow', 'beam'] as const;
 type Mixed = Omit<Look, (typeof COLOURS)[number]> & Record<(typeof COLOURS)[number], THREE.Color>;
 const mixed = (l: Look): Mixed => ({ ...l, horizon: new THREE.Color(l.horizon), zenith: new THREE.Color(l.zenith), cloud: new THREE.Color(l.cloud), glow: new THREE.Color(l.glow), beam: new THREE.Color(l.beam) });
 
-/** What the hour does to any weather: factors for its colours (linear) and its light, and where the sun or the moon is. */
+/** What the hour does to any weather: factors for its colours (linear) and its light, and where the sun is. Night: under a full moon. */
 interface Hour {
   horizon: [number, number, number];
   zenith: [number, number, number];
@@ -79,13 +80,13 @@ interface Hour {
   day: number;
   /** Aircraft can't be made out from farther than this, m. */
   sight: number;
-  from: THREE.Vector3;
+  from?: THREE.Vector3;
 }
 const toSun = (east: number, north: number, up: number) => new THREE.Vector3(east, north, up).normalize();
 const HOURS: Record<Exclude<TimeId, 'day'>, Hour> = {
   dawn: { horizon: [1.25, 0.72, 0.56], zenith: [1.2, 0.62, 0.5], cloud: [0.85, 0.5, 0.48], glow: [1.3, 0.62, 0.36], beam: '#ffbf94', sun: 0.85, light: 0.85, ambient: 0.6, day: 0.62, sight: 9000, from: toSun(0.86, -0.42, 0.3) },
   dusk: { horizon: [1.15, 0.56, 0.36], zenith: [1.1, 0.46, 0.42], cloud: [0.8, 0.4, 0.34], glow: [1.45, 0.52, 0.2], beam: '#ffa76a', sun: 0.9, light: 0.85, ambient: 0.52, day: 0.55, sight: 9000, from: toSun(-0.9, -0.33, 0.27) },
-  night: { horizon: [0.05, 0.075, 0.115], zenith: [0.13, 0.085, 0.075], cloud: [0.035, 0.045, 0.06], glow: [0.16, 0.21, 0.3], beam: '#a9c2ff', sun: 0.6, light: 0.17, ambient: 0.14, day: 0.075, sight: 1300, from: toSun(0.35, -0.75, 0.52) },
+  night: { horizon: [0.05, 0.075, 0.115], zenith: [0.13, 0.085, 0.075], cloud: [0.035, 0.045, 0.06], glow: [0.16, 0.21, 0.3], beam: '#a9c2ff', sun: 0.6, light: 0.34, ambient: 0.14, day: 0.075, sight: 1300 },
 };
 function atHour(l: Look, time: TimeId): Mixed {
   const m = mixed(l);
@@ -104,14 +105,31 @@ function atHour(l: Look, time: TimeId): Mixed {
   return m;
 }
 
-/** The look of a weather at any moment: between two of the hours, with the sun and the moon where they are then. */
+const LOW_BEAM = new THREE.Color('#ffb87a'), LOW_GLOW = new THREE.Color(0.3, 0.17, 0.08);
+/** Night as the moon makes it: without one there are only the stars. What pilots can see (`day`, `sight`) stays the same, so that the date doesn't change how hard it is. */
+function atNight(l: Look, moon: Moon): Mixed {
+  const m = atHour(l, 'night'), { light } = moon;
+  m.horizon.multiplyScalar(0.6 + 0.4 * light);
+  m.zenith.multiplyScalar(0.5 + 0.5 * light);
+  m.cloud.multiplyScalar(0.55 + 0.45 * light);
+  m.glow.lerp(LOW_GLOW, moon.low);
+  m.beam.lerp(LOW_BEAM, moon.low * 0.8);
+  m.sun *= light;
+  m.light *= light;
+  m.ambient *= 0.65 + 0.35 * light;
+  return m;
+}
+
+/** The look of a weather at any moment: between two of the hours, with the sun or, at night, the moon where it is then. */
 const low = new THREE.Vector3();
-function atClock(l: Look, clock: number, sun: THREE.Vector3): Mixed {
-  const c = ((clock % 4) + 4) % 4, i = Math.floor(c), u = c - i, a = TIMES[i], b = TIMES[(i + 1) % 4], place = (t: TimeId) => (t === 'day' ? DAY_SUN : HOURS[t].from);
-  const m = atHour(l, a);
+function atClock(l: Look, clock: number, sun: THREE.Vector3, moon: Moon): Mixed {
+  const c = ((clock % 4) + 4) % 4, i = Math.floor(c), u = c - i, a = TIMES[i], b = TIMES[(i + 1) % 4], look = (t: TimeId) => (t === 'night' ? atNight(l, moon) : atHour(l, t));
+  // The moon gives no light when it is down, but shaders divide by the height of the light.
+  const place = (t: TimeId) => (t === 'day' ? DAY_SUN : t === 'night' ? low.copy(moon.dir).setZ(Math.max(moon.dir.z, 0.03)).normalize() : HOURS[t].from!);
+  const m = look(a);
   sun.copy(place(a));
   if (u < 1e-6) return m;
-  const n = atHour(l, b), dark = a === 'night' || b === 'night';
+  const n = look(b), dark = a === 'night' || b === 'night';
   for (const key of Object.keys(m) as (keyof Mixed)[]) {
     const from = m[key], to = n[key];
     if (typeof to === 'number') (m[key] as number) = (from as number) + (to - (from as number)) * u;
@@ -122,17 +140,19 @@ function atClock(l: Look, clock: number, sun: THREE.Vector3): Mixed {
     return m;
   }
   // The sun sets before the moon comes out, and the other way round: in between there is only the sky's own light.
-  const early = u < 0.5, k = Math.abs(2 * u - 1), one = atHour(l, early ? a : b), who = early ? a : b;
+  const early = u < 0.5, k = Math.abs(2 * u - 1), one = look(early ? a : b), who = early ? a : b;
+  // The moon pales only as the sky does, not from midnight on.
+  const shine = who === 'night' ? Math.min(1, 2.2 * k) : k;
   m.glow.copy(one.glow);
   m.beam.copy(one.beam);
-  m.sun = one.sun * k;
-  m.light = one.light * k;
+  m.sun = one.sun * shine;
+  m.light = one.light * shine;
   sun.copy(place(who));
   if (who !== 'night') sun.lerp(low.copy(sun).setZ(-0.03).normalize(), 1 - k).normalize();
   return m;
 }
 
-const CHANGE = 9; // s to go from one weather to another
+const CHANGE = 9, QUICK = 5; // s to go from one weather to another, in the battle and in the menu
 const NEAR = 6; // s of thunder at most
 
 export class Weather extends THREE.Group {
@@ -140,6 +160,14 @@ export class Weather extends THREE.Group {
   /** Time of day, from 0 at dawn to 4, and the seconds it takes from one hour to the next; Infinity = it stands still. */
   clock = 1;
   pace = Infinity;
+  /** How far the moon is ahead of the sun as the battle starts, degrees (moon.ts). */
+  moonAhead = 180;
+  private moon = new Moon();
+  private passed = 0;
+  /** In the menu: on the way to another hour, `by` hours away. */
+  private glide: { from: number; by: number; k: number } | null = null;
+  /** What `to` was made for. */
+  private made = '';
   /** In the menu: thinner air, fewer clouds and a quieter fall, to see the place as well as its weather. The battle has it all. */
   preview = false;
   /** As it is right now; also read by the battle, which keeps this object. */
@@ -169,17 +197,33 @@ export class Weather extends THREE.Group {
   get time(): TimeId {
     return TIMES[Math.round(this.clock) % 4];
   }
+  /** `gradually`: the weather blends into the other, and the clock runs, the shorter way round, to the other hour. */
   set(id: WeatherId, gradually = false, time?: TimeId): void {
     const clock = time ? TIMES.indexOf(time) : this.clock;
-    if (id === this.kind && clock === this.clock && this.k >= 1) return;
+    const make = `${id} ${clock} ${this.moonAhead} ${this.pace}`;
+    if (make === this.made && (gradually || (clock === this.clock && this.k >= 1))) return;
+    this.made = make;
+    if (time) this.passed = 0;
+    const same = this.kind === id;
     this.kind = id;
-    this.clock = clock;
+    this.glide = null;
+    if (gradually) {
+      const by = ((((clock - this.clock) % 4) + 6) % 4) - 2; // two hours away: forwards
+      if (Math.abs(by) > 1e-6) this.glide = { from: this.clock, by: by === -2 ? 2 : by, k: 0 };
+      if (same && this.glide) return;
+    } else this.clock = clock;
     this.from = { ...this.now, horizon: this.now.horizon.clone(), zenith: this.now.zenith.clone(), cloud: this.now.cloud.clone(), glow: this.now.glow.clone(), beam: this.now.beam.clone() };
-    this.to = atClock(LOOKS[id], clock, SUN_DIR);
+    this.turn();
     this.k = gradually ? 0 : 1;
     this.blend();
     this.paint(0);
     if (!gradually) this.onSettled?.();
+  }
+
+  /** Sun, moon and light of this moment. */
+  private turn(): void {
+    this.moon.place(this.moonAhead, this.clock, this.passed, this.pace === Infinity);
+    this.to = atClock(LOOKS[this.kind], this.clock, SUN_DIR, this.moon);
   }
 
   /** How much there is of the clouds to fly into. */
@@ -207,15 +251,32 @@ export class Weather extends THREE.Group {
 
   update(dt: number, camera: THREE.PerspectiveCamera, pixels: number): void {
     if (this.k < 1) {
-      this.k = Math.min(1, this.k + dt / CHANGE);
+      this.k = Math.min(1, this.k + dt / (this.preview ? QUICK : CHANGE));
       this.blend();
       if (this.k === 1) this.onSettled?.();
     }
+    const g = this.glide;
+    if (g && dt > 0) {
+      g.k = Math.min(1, g.k + dt / (2 + 2.2 * Math.abs(g.by)));
+      this.clock = (g.from + g.by * THREE.MathUtils.smoothstep(g.k, 0, 1) + 4) % 4;
+      if (g.k === 1) {
+        this.clock = Math.round(this.clock) % 4;
+        this.glide = null;
+      }
+      this.turn();
+      this.blend();
+      // The aircraft on show reflects the sky.
+      if ((this.reflected += dt) > 0.6 || !this.glide) {
+        this.reflected = 0;
+        this.onSettled?.();
+      }
+    }
     if (this.pace < Infinity && dt > 0) {
       this.clock = (this.clock + dt / this.pace) % 4;
+      this.passed += dt / this.pace;
       if ((this.turning += dt) > 0.1) {
         this.turning = 0;
-        this.to = atClock(LOOKS[this.kind], this.clock, SUN_DIR);
+        this.turn();
         if (this.k >= 1) this.blend();
       }
       if ((this.reflected += dt) > 15) {
@@ -248,6 +309,8 @@ export class Weather extends THREE.Group {
     now.cloud.toArray(u, 8);
     u[11] = now.cover;
     u.set([light, now.snow, now.wet, now.waves, now.day, now.glow.r, now.glow.g, now.glow.b, SUN_DIR.x, SUN_DIR.y, SUN_DIR.z], 12);
+    const { dir, sun: lit } = this.moon;
+    uMoon.value.set([dir.x, dir.y, dir.z, 1, lit.x, lit.y, lit.z, 0]);
     this.sun.color.copy(now.beam);
     this.sun.intensity = this.full.sun * now.light;
     this.sky.intensity = this.full.sky * (now.ambient + light * 1.6);

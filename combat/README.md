@@ -124,6 +124,12 @@ a gap with the rooms showing. Up to twelve at a time; you can fly through what i
 
 **Time of day**, also in the menu: dawn, day, dusk or night (some missions have their own; the daily challenge is always by day).
 With *Time goes by during the battle*, each lasts five minutes and leads to the next.
+**Hide and hunt** (`src/stalk.ts`). Enemy fighters only know where you are while they can see you. Clouds, hills, the sun behind you, flying close to the ground below them and, at night, distance all hide you; firing at night gives you away from farther. Whoever loses you guesses for a second or three, then circles wider and wider round the place where you were last seen; after 25 s with nobody seeing you, the ground reports roughly where you are. Hitting someone who hadn't noticed you and shooting them down within 6 s is an ambush, for extra points. It doesn't apply to the bomber's gunner or the battery, nor to bombers and bosses.
+
+**The logbook** of the campaign (`src/campaign.ts`) has a page for you and one for each pilot: missions, victories, decorations and, for those who didn't come back, where. Each pilot is also good at something: seeing farther, aim, toughness, luck, guarding you or learning fast.
+
+**The moon** (`src/moon.ts`) has tonight's real phase, or that of the day of the historical battles whose date is known. It rises and sets on the same clock as the sun, is lit from the sun's side, and shows by day too. Its light on the ground, the clouds and the sea depends on its phase and height; with a new moon there are only stars. If the hour stands still, it is the one of the night when the moon is best seen. It doesn't change how far you see or how well anyone aims. `?moon=90` chooses it (0 new, 90 first quarter, 180 full, 270 last quarter).
+
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
 Cars drive along the main roads, and off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
 Barcelona has windows, and lamps along its real streets; so do the villages around Núria, Pedraforca and Montserrat, with a light at
@@ -131,6 +137,16 @@ lonely houses. Stadiums and the sanctuaries of Núria and Montserrat are floodli
 
 The historical battles of the Spanish Civil War are off the menu for now, but still in the code:
 `?battle=madrid`, `jarama`, etc. (ids in `src/battles.ts`). The rest of the menu is written for the arcade.
+
+**Two sides** (`src/factions.ts`). Missions, endless, historical battles and the campaign can be flown for Falcó or for Foc (the Republic or Franco's side in the real ones). Each battle has a twin whose id ends in `-red`, turned round: who defended attacks, with bombers of its own to escort. In the code the player's team is always `rep`; `battle.faction` says which side it is. Each side flies its own ten fighters and has its own campaign. Quick fights offer every aircraft that the career points have opened.
+
+**The front** (`src/front.ts`). Each of the six mission places belongs to one side; winning or losing a mission there can change it.
+
+**The front page** (`src/newspaper.ts`). After a battle, a made-up newspaper tells it, with a photo; and the other side's paper tells it its own way.
+
+**Vapour trails** behind aircraft high up, and **birds** (`src/birds.ts`) that fly off when an aircraft comes near.
+
+**The sky of the menu** glides from one weather or hour to another (`glide` in `src/weather.ts`).
 
 ## Controls
 

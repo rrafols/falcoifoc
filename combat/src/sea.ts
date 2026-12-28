@@ -8,6 +8,8 @@ import { ATMOSPHERE_GLSL, skyTime, uAtm } from './sky';
 
 const RINGS = 10, WAKES = 6;
 const RING_LIFE = 9; // s
+/** Places round a point where the shadow of the clouds is looked at. */
+const AROUND = lite ? 3 : 6;
 /** Swell: length (m), height (m), direction (radians). In a storm nearly three times as high. */
 const SWELL = [[88, 0.5, 0.35], [61, 0.34, 0.95], [41, 0.22, -0.15], [27, 0.13, 0.6]] as const;
 
@@ -22,6 +24,8 @@ export const seaUniforms = {
 const SWELL_GLSL = /* glsl */ `
 /** Slope and height of the swell. Waves shorter than what can be seen are left out. */
 vec3 seaSwell(vec2 p, float footprint) {
+  // Crests that aren't quite straight, or the four of them would weave a cloth.
+  p += 9.0 * vec2(sin(p.y / 71.0 + 1.3 * sin(p.x / 113.0)), sin(p.x / 83.0 + 1.1 * sin(p.y / 131.0)));
   float high = uAtm[3].w * uAtm[3].w * 0.9;
   vec3 s = vec3(0.0);
   ${SWELL.map(([long, high, a]) => {
@@ -57,18 +61,20 @@ ${SWELL_GLSL}
  */
 vec2 waves(vec2 p, float footprint, inout float rough) {
   vec2 slope = vec2(0.0);
-  float len = 26.0, dir = 0.5;
-  for (int i = 0; i < 6; i++) {
+  float len = 74.0, dir = 0.15;
+  for (int i = 0; i < 7; i++) {
     float seen = 1.0 - smoothstep(0.08, 0.35, footprint / len);
     if (seen > 0.0) {
       vec2 d = vec2(cos(dir), sin(dir)), s = vec2(-d.y, d.x);
       // Crests are longer across the wind than along it.
       vec2 q = vec2(dot(p, d) - sqrt(1.56 * len) * uTime, dot(p, s) * 0.45) / len;
       vec2 g = noiseSlope(q + float(i) * 17.3).xy * 0.075 * seen;
+      // The longest is for a calm sea: in a storm the swell is bigger, and it would only draw blotches.
+      if (i == 0) g *= 1.0 - smoothstep(1.0, 1.6, uAtm[3].w);
       slope += g.x * d + g.y * 0.45 * s;
     }
-    rough += 0.0011 * (1.0 - seen * seen);
-    len *= 0.5; dir += i % 2 == 0 ? 0.7 : -1.1;
+    rough += 0.0021 * (1.0 - seen * seen);
+    len *= i == 0 ? 0.4 : 0.5; dir += i % 2 == 0 ? 0.7 : -1.1;
   }
   return slope;
 }
@@ -96,26 +102,34 @@ vec3 seaMarks(vec2 p, float footprint) {
   }
   return s;
 }
+/** The shadow of the clouds on the water. The sun is no point and the light gets round them: from up here it has no edge. */
+float seaShade(vec2 p) {
+  float s = 2.0 * cloudShade(vec3(p, 0.0));
+  for (int i = 0; i < ${AROUND}; i++) { float a = float(i) * ${((2 * Math.PI) / AROUND).toFixed(4)}; s += cloudShade(vec3(p + 260.0 * vec2(cos(a), sin(a)), 0.0)); }
+  return s / ${(AROUND + 2).toFixed(1)};
+}
 /** \`p\` on the surface, \`view\` from there to the eye, \`footprint\` the size of a pixel on it (m). */
 vec3 waterColor(vec2 p, vec3 view, float footprint) {
-  float rough = 0.004;
+  float rough = 0.005;
   vec2 s = waves(p, footprint, rough);
   // Slow, broad patches of wind.
-  float gust = 0.75 + 0.25 * sin(p.x / 610.0 + 2.0 * sin(p.y / 940.0)) * sin(p.y / 730.0 + uTime * 0.02);
+  float gust = 0.87 + 0.13 * sin(p.x / 610.0 + 2.0 * sin(p.y / 940.0)) * sin(p.y / 730.0 + uTime * 0.02);
   gust *= uAtm[3].w;
   s *= gust;
   rough *= gust * gust;
   vec3 swell = seaSwell(p, footprint), marks = seaMarks(p, footprint);
   s += swell.xy + marks.xy;
+  // The swell too far away to be seen still scatters the light.
+  rough += 0.0035 * uAtm[3].w * smoothstep(3.0, 26.0, footprint);
   // White crests: few on a fine day, many in a storm.
   float wind = smoothstep(0.85, 1.75, uAtm[3].w), foam = 0.0;
   float crest = swell.z / (uAtm[3].w * uAtm[3].w) * 0.55 + noiseSlope(p / 19.0 - vec2(uTime * 0.21, uTime * 0.09)).z * 1.15, much = 1.5 - 0.6 * wind;
   float grain = footprint < 1.2 ? noiseSlope(p * 1.3 + vec2(uTime * 0.35)).z * 0.65 + noiseSlope(p * 3.7).z * 0.35 : 0.5;
   grain = mix(grain, 0.5, smoothstep(0.3, 1.2, footprint));
-  foam = smoothstep(much - 0.28, much + 0.2, crest) * smoothstep(0.15, 0.8, grain) * (1.0 - smoothstep(6.0, 24.0, footprint)) + 0.05 * wind * smoothstep(6.0, 24.0, footprint);
+  foam = smoothstep(much - 0.28, much + 0.2, crest) * smoothstep(0.15, 0.8, grain) * (1.0 - smoothstep(mix(0.3, 6.0, wind), mix(1.1, 24.0, wind), footprint)) + 0.05 * wind * smoothstep(6.0, 24.0, footprint);
   foam = clamp(foam * 0.9 + marks.z * smoothstep(0.12, 0.7, grain + marks.z * 0.4), 0.0, 1.0);
   vec3 n = normalize(vec3(-s, 1.0));
-  float nv = max(dot(n, view), 0.02), shade = cloudShade(vec3(p, 0.0));
+  float nv = max(dot(n, view), 0.02), shade = seaShade(p);
   // Waves tilt towards the viewer at grazing angles, so distant water never becomes a mirror.
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) * mix(1.0, 0.55, smoothstep(0.0, 0.03, rough));
   vec3 r = reflect(-view, n);
@@ -131,7 +145,9 @@ vec3 waterColor(vec2 p, vec3 view, float footprint) {
   vec2 t = h.xy / max(h.z, 0.05) + s;
   float facets = exp(-dot(t, t) / (2.0 * rough)) / (6.2831853 * rough);
   float FS = 0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0);
-  c += uAtm[1].w * (1.0 - 0.85 * shade) * mix(SUN_GLOW, vec3(1.0, 0.93, 0.8), DAYLIGHT) * min(facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9, 3.0);
+  float glint = facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9 * (1.0 - 0.94 * shade);
+  // Brighter and brighter, but never cut off at white: the edges of whatever crosses it would be sharp.
+  c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.93, 0.8), DAYLIGHT * 0.7) * 1.7 * (1.0 - exp(-glint / 1.7));
   return mix(c, (uAtm[0].rgb * 0.55 + SUN_GLOW * uAtm[1].w * 0.42 * (1.0 - 0.6 * shade)) * (0.8 + 0.2 * grain), foam * 0.92);
 }`;
 
@@ -158,13 +174,13 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
         #include <common>
         #include <logdepthbuf_pars_vertex>
         uniform vec4 uAtm[6]; uniform float uTime; uniform sampler2D uMask; uniform vec2 uCorner;
-        varying vec2 vSea; varying vec3 vAt;
+        varying vec2 vSea; varying vec3 vAt; varying float vSwell;
         ${SWELL_GLSL}
         void main() {
           vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
           vSea = p.xy;
           float sea = smoothstep(0.75, 1.0, texture2D(uMask, (p.xy - uCorner) / ${(CELLS * CELL).toFixed(1)}).r), edge = 1.0 - smoothstep(0.6, 0.95, length(position.xy) / ${((ACROSS * EVERY) / 2).toFixed(1)});
-          float k = sea * edge;
+          float k = vSwell = sea * edge;
           // A little higher than the flat water there is under it, and well below the land.
           p.z = k > 0.002 ? (seaSwell(p.xy, 0.0).z + 0.8 * uAtm[3].w * uAtm[3].w) * k : -4.0;
           vAt = p;
@@ -175,10 +191,12 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
         #include <common>
         #include <logdepthbuf_pars_fragment>
         uniform float uTime;
-        varying vec2 vSea; varying vec3 vAt;
+        varying vec2 vSea; varying vec3 vAt; varying float vSwell;
         ${ATMOSPHERE_GLSL}
         ${SEA_GLSL}
         void main() {
+          // Not over land, nor through it: under the 3D city the terrain lies farther back than it is (terrain.ts).
+          if (vSwell < 0.02) discard;
           #include <logdepthbuf_fragment>
           vec3 to = cameraPosition - vAt;
           float far = length(to);
@@ -256,7 +274,14 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
         this.filling[this.filled] = Math.hypot(e, n) >= this.inland * 1.2 && this.isSea(e, n) ? 255 : 0;
       }
       if (this.filled === CELLS * CELLS) {
-        this.wet.set(this.filling);
+        // Not where there is land in the next cell: there the water is flat, and ends where the photo says.
+        const { filling } = this;
+        for (let i = 0; i < filling.length; i++) {
+          const x = i % CELLS, y = Math.floor(i / CELLS);
+          let all = x > 0 && y > 0 && x < CELLS - 1 && y < CELLS - 1;
+          for (let k = 0; all && k < 9; k++) all = filling[i + (k % 3) - 1 + (Math.floor(k / 3) - 1) * CELLS] > 0;
+          this.wet[i] = all ? 255 : 0;
+        }
         this.any = this.wet.includes(255);
         this.mask.needsUpdate = true;
         this.material.uniforms.uCorner.value.copy(this.corner);

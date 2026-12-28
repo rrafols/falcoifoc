@@ -227,10 +227,13 @@ export function savePicture(canvas: HTMLCanvasElement, name: string, credits: st
   g.shadowBlur = size / 3;
   g.fillStyle = 'rgba(255,255,255,0.8)';
   g.fillText(credits, c.width - size, c.height - size, c.width - 2 * size);
+  keep(c, name, share);
+}
+/** Saves a picture, or on a phone opens the sheet to share it or keep it among the photos. */
+export function keep(c: HTMLCanvasElement, name: string, share: boolean): void {
   c.toBlob((blob) => {
     if (!blob) return;
     const file = new File([blob], `${name}.jpg`, { type: 'image/jpeg' });
-    // On a phone, the sheet to share it or keep it among the photos.
     if (share && navigator.canShare?.({ files: [file] })) return void navigator.share({ files: [file] }).catch((err: Error) => err.name !== 'AbortError' && download(file));
     download(file);
   }, 'image/jpeg', 0.93);

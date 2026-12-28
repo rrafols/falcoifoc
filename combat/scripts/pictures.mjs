@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2), at = args.indexOf('--url'), url = at >= 0 ? args.splice(at, 2)[1] : 'http://localhost:5177', PORT = 9398;
 const out = fileURLToPath(new URL('../public/menu/', import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229', 'hurricane', 'p47', 'bf110', 'he162', 'sb2'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
+/** Those that Foc flies (src/factions.ts), also in its red. */
+const FOC = ['cr32', 'bf109', 'zero', 'bf110', 'bf109g', 'fw190', 'do335', 'he162', 'me262', 'ho229'].map((n) => `${n}-red`);
 /** Where the camera is: degrees round the centre, distance and height in metres. */
 const PLACES = { costabrava: [-20, 2600, 620], delta: [15, 3300, 900], rovira: [0, 0, 0], guixols: [-60, 1900, 560], amposta: [-150, 620, 150], campredo: [-130, 2300, 620], barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520], segre: [-120, 2400, 620], senia: [-60, 1900, 620], nit: [-62, 1500, 420] };
 /** Places that only a historical mission has. */
@@ -50,8 +52,9 @@ try {
     console.log(name, `${Math.round(file.length / 1024)} kB`);
   };
 
-  for (const name of wanted([...BLUE, ...RED])) {
-    await go(`/hangar.html?plane=${name}&paint=${RED.includes(name) ? 'red' : 'blue'}`, `window.hangar && location.search.includes('plane=${name}&')`);
+  for (const name of wanted([...BLUE, ...RED, ...FOC])) {
+    const plane = name.replace('-red', ''), paint = RED.includes(name) || FOC.includes(name) ? 'red' : 'blue';
+    await go(`/hangar.html?plane=${plane}&paint=${paint}`, `window.hangar && location.search.includes('plane=${plane}&paint=${paint}')`);
     store(name, await run(`
       const { models: [m], THREE: T, renderer: r, scene, camera, from } = hangar, W = 1600, H = 1000, w = 420, h = 262;
       r.setAnimationLoop(null); scene.background = null; r.setClearColor(0, 0); r.setPixelRatio(1); r.setSize(W, H, false);
