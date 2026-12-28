@@ -124,7 +124,7 @@ export function cabin(c: Canopy, gunner: P3 | null): Cabin {
 }
 
 /** Glass, frames and what is inside. `host` is the hull that carries it; `sight`: it has guns to aim. */
-export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, sight: boolean): void {
+export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, sight: boolean, headFor?: (eye: P3) => Piece | null): void {
   const { arch, opening } = cab, c = arch.c, open = c.kind === 'open';
   const glass = new Mesh(), frames = new Mesh(), inner = new Mesh(), skirt = new Mesh(), M = q.lite ? 12 : 24, edge = arch.screen, flat = arch.flat;
   const hoops = c.hoops.filter((h) => h.x >= arch.x0 - 0.02 && h.x <= arch.x1 + 0.02);
@@ -292,7 +292,7 @@ export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, s
 
   // As broad as there is room for.
   const elbow = clamp((Math.min(host.halfAt(clamp(eye[0], host.x0, host.x1), down2(0.32)), host.halfAt(clamp(eye[0], host.x0, host.x1), down2(0.5)), Math.max(0.26, opening.edge((x0 + x1) / 2)[0])) - Math.abs(eye[1]) - 0.03) / 0.3, 0.68, 1);
-  for (const { eye: e, back } of cab.crew) person(on, e, back, down2, floor, q, open, !back, elbow);
+  for (const { eye: e, back } of cab.crew) person(on, e, back, down2, floor, q, open, !back, elbow, back ? on : headFor?.(e) ?? on);
   if (c.headrest) {
     const { x, top: z, w } = c.headrest, plate = new Mesh(), n = 10, ring = Array.from({ length: n + 1 }, (_, i): P2 => { const a = (i / n) * Math.PI; return [Math.cos(a) * w, z - w * 0.5 + Math.sin(a) * w * 0.5]; });
     const bottom = Math.min(down2(0.4), z - w), outline = [...ring, [-w, bottom] as P2, [w, bottom] as P2];
@@ -303,7 +303,7 @@ export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, s
 }
 
 /** Somebody in a seat, with the eyes at `eye`. */
-export function person(on: Piece, eye: P3, back: boolean, down: (d: number) => number, floor: number, q: Quality, goggled: boolean, flying: boolean, broad: number): void {
+export function person(on: Piece, eye: P3, back: boolean, down: (d: number) => number, floor: number, q: Quality, goggled: boolean, flying: boolean, broad: number, headOn: Piece = on): void {
   const s = q.lite ? 6 : q.several ? 9 : 12, f = back ? -1 : 1, at = (x: number, y: number, z: number): P3 => [eye[0] + x * f, eye[1] + y * broad, z], T = q.lite ? 5 : q.several ? 6 : 8;
   const seat = new Mesh();
   seat.box(at(-0.08, 0, down(0.86)), [0.38, 0.4 * broad, 0.03]);
@@ -319,23 +319,24 @@ export function person(on: Piece, eye: P3, back: boolean, down: (d: number) => n
     suit.tube([at(-0.12, k * 0.2, down(0.29)), at(-0.04, k * 0.245, down(0.45)), at(0.06, k * 0.235, down(0.55)), hand], [0.066, 0.058, 0.05, 0.036], T);
     hide.ball(hand, [0.045, 0.036, 0.045], s - 2);
   }
-  on.solid('cloth', suit);
+  on.solid('cloth', suit).solid('leather', hide);
+  const cap = new Mesh();
   if (flying) {
     const stick = new Mesh().tube([at(0.27, 0, floor), at(0.28, 0, down(0.62)), at(0.27, 0, down(0.46))], [0.013, 0.013, 0.017], T);
     on.solid('black', stick);
   }
   // Helmet, face, goggles.
-  hide.ball(head, [0.108, 0.088, 0.118], s + 2);
-  if (!q.lite) for (const k of [1, -1]) hide.ball([dir(-0.005), head[1] + k * 0.084, z - 0.01], [0.034, 0.018, 0.036], 8);
-  on.solid('leather', hide);
-  on.solid('skin', new Mesh().ball([dir(0.034), head[1], z - 0.035], [0.076, 0.064, 0.08], s));
+  cap.ball(head, [0.108, 0.088, 0.118], s + 2);
+  if (!q.lite) for (const k of [1, -1]) cap.ball([dir(-0.005), head[1] + k * 0.084, z - 0.01], [0.034, 0.018, 0.036], 8);
+  headOn.solid('leather', cap);
+  headOn.solid('skin', new Mesh().ball([dir(0.034), head[1], z - 0.035], [0.076, 0.064, 0.08], s));
   const lens = new Mesh(), strap = new Mesh(), lift = goggled ? 0.012 : 0.058, forth = goggled ? 0.094 : 0.078;
   for (const k of [1, -1]) {
     lens.ball([dir(forth), head[1] + k * 0.033, z + lift], [0.018, 0.029, 0.023], s - 2);
     if (!q.lite) strap.ball([dir(forth - 0.008), head[1] + k * 0.033, z + lift], [0.018, 0.035, 0.029], 8);
   }
   if (!q.lite) strap.geometry(new THREE.TorusGeometry(1, 0.08, 5, 20).scale(0.105, 0.09, 0.1).translate(head[0], head[1], z + lift));
-  on.solid('steel', lens).solid('black', strap);
+  headOn.solid('steel', lens).solid('black', strap);
   on.solid('yellow', new Mesh().geometry(new THREE.TorusGeometry(0.066, 0.03, 6, q.lite ? 8 : 16).translate(eye[0] - 0.09 * f, eye[1], z - 0.128)));
   if (q.lite) return;
   const harness = new Mesh();

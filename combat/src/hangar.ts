@@ -1,9 +1,16 @@
 // Model viewer for checking aircraft: hangar.html?plane=i16 (or all of them), &holes=1 for bullet holes,
-// &wire=1 for the wireframe, drag to turn, scroll to zoom.
+// &wire=1 for the wireframe, drag to turn, scroll to zoom. The panel tries out what a battle does to them:
+// &wear=7&hits=8&night=1&boost=1&load=8&shake=1&rain=1&fire=1 set it from the address.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bulletHole, type Damage } from './damage';
+import { Casings } from './casings';
+import { Effects } from './effects';
+import { meetSkin } from './planes/skin';
+import { SceneOutput } from './output';
 import type { Plane } from './plane';
+import { airUniforms, setWear } from './planes/coat';
+import { Tracers } from './tracers';
 import { setReflections } from './planes/coded';
 import { loadModel } from './planes/models';
 import { useCompression } from './planes/paint';
@@ -25,7 +32,10 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#c3d3e2');
 setReflections(skyReflections(renderer));
-scene.add(new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, 0.6));
+const ambient = new THREE.HemisphereLight(0xdfe9f3, 0x8a8170, 0.6);
+scene.add(ambient);
+const output = new SceneOutput(renderer), casings = new Casings(), tracers = new Tracers(), effects = new Effects(() => output.height);
+scene.add(casings, tracers, effects);
 const paint = (params.get('paint') ?? 'blue') as Paint;
 const sun = new THREE.DirectionalLight(0xfff4e0, Math.PI * 0.9);
 sun.position.set(4, 6, 8);
@@ -43,23 +53,103 @@ const models = await Promise.all(shown.map(async (id) => {
   scene.add(holder);
   return m;
 }));
-const size = shown.length > 1 ? 42 : (Math.max(SPECS[shown[0]].span, SPECS[shown[0]].length) * 1.25) / Number(params.get('zoom') ?? 1);
+const size = shown.length > 1 ? 42 : (Math.max(SPECS[shown[0]].span, SPECS[shown[0]].length) * 1.02) / Number(params.get('zoom') ?? 1);
 camera.position.set(...(from[view] ?? from.front)).multiplyScalar(size);
 const controls = new OrbitControls(camera, renderer.domElement);
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight);
+  output.resize();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 };
 addEventListener('resize', resize);
 resize();
-let last = performance.now();
+const at = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(`t-${id}`) as T;
+for (const id of ['wear', 'hits', 'load', 'shake', 'rain']) if (params.has(id)) at(id).value = params.get(id)!;
+for (const id of ['boost', 'night', 'glow', 'look']) if (params.has(id)) at(id).checked = params.get(id) !== '0';
+let wasNight = false, last = performance.now(), engine = true, firing = params.has('fire'), wait = 0;
+const day = scene.background as THREE.Color, dark = new THREE.Color('#0a111b'), WIND = new THREE.Vector3(-26, 0, 0);
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const smoke = (much: number, grey: number) => models.forEach((m) => m.pipes?.forEach((p) => {
+  for (let i = 0; i < much * 2; i++) effects.puff(m.root.parent!.localToWorld(p.clone()), WIND.clone().multiplyScalar(0.25), { size: 0.3, grow: 1.5 + 0.5 * much, life: 0.45 + 0.35 * much * Math.random(), color: [grey, grey, grey], to: [grey + 0.15, grey + 0.15, grey + 0.17], alpha: 0.42, drag: 1 }, 0.08, 0.8);
+}));
+at('start').onclick = () => {
+  engine = !engine;
+  at('start').textContent = engine ? 'Stop engine' : 'Start engine';
+  if (engine) smoke(3, 0.24);
+};
+at('boost').onchange = () => at('boost').checked && engine && smoke(1, 0.06);
+at('fire').onpointerdown = () => void (firing = true);
+addEventListener('pointerup', () => void (firing = false));
+const wear = () => {
+  models.forEach((m) => setWear(m.root, Number(at('wear').value)));
+  wasNight = !at('night').checked; // new materials: their reflections too
+};
+at('wear').oninput = wear;
+wear();
+/** Bullet holes, from none to riddled: as many more as it takes, or the last ones taken away. */
+const hurt = models.map((m, i) => ({ m, damage: { holes: [] as Damage['holes'] }, plane: { holder: m.root.parent!, vel: new THREE.Vector3(), model: m, spec: SPECS[shown[i]] } as unknown as Plane }));
+const hits = () => {
+  const level = Number(at('hits').value);
+  for (const { m, damage, plane } of hurt) {
+    const wanted = Math.round(level * 3 + level ** 2 * 0.7), root = m.root;
+    while (damage.holes.length > wanted) damage.holes.pop()!.remove();
+    root.parent!.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), far = size.length(), r = () => Math.random() - 0.5;
+    for (let i = 0; i < 900 && damage.holes.length < wanted; i++) {
+      const dir = new THREE.Vector3(r(), r(), r()).normalize(), aim = new THREE.Vector3(r(), r(), r()).multiply(size).add(box.getCenter(new THREE.Vector3()));
+      const hit = meetSkin(root, aim.addScaledVector(dir, -far), dir, far * 2);
+      // Those that come late are of cannons.
+      if (hit) bulletHole(plane, damage as unknown as Damage, hit.point, dir.multiplyScalar(700), (damage.holes.length > 30 && i % 3 === 0 ? 0.42 : i % 3 ? 0.2 : 0.3) * (SPECS[plane.spec.id].hull ? 2.5 : 1));
+    }
+    // The last step costs it a wingtip.
+    const tip = m.sections?.tipL;
+    if (tip) tip.visible = level < 10;
+  }
+};
+at('hits').oninput = hits;
+hits();
+/** Every gun of every aircraft on show, as often as it fires. */
+function fire(dt: number): void {
+  for (wait -= dt; wait <= 0; wait += 0.07) {
+    if (!firing) return void (wait = 0);
+    models.forEach((m, i) => {
+      for (const g of SPECS[shown[i]].guns) {
+        const from = m.root.parent!.localToWorld(new THREE.Vector3(...g.at)), vel = new THREE.Vector3(420, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
+        casings.eject(from, new THREE.Vector3(-3, 0, 0), X, Y, Z);
+        tracers.list.push({ pos: from, prev: from.clone(), vel, life: 1, damage: g.damage, by: { arcade: null, side: 'rep' } as unknown as Plane, tracer: Math.random() < 0.5, ground: Infinity });
+      }
+    });
+  }
+}
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, (now - last) / 1000), t = now / 1000;
   last = now;
-  for (const m of models) m.animate({ dt, throttle: 0.7, pitch: Math.sin(t), roll: Math.sin(t * 0.8), yaw: Math.sin(t * 1.3) });
+  const night = at('night').checked, eye = new THREE.Vector3();
+  for (const m of models) m.animate({
+    dt, throttle: engine ? 0.7 : 0, pitch: Math.sin(t), roll: Math.sin(t * 0.8), yaw: Math.sin(t * 1.3), load: Number(at('load').value), shake: Number(at('shake').value), boost: engine && at('boost').checked,
+    look: at('look').checked ? m.root.parent!.worldToLocal(eye.copy(camera.position)).sub(m.eye) : null,
+  });
+  fire(dt);
+  casings.step(dt, 4);
+  tracers.step(dt);
+  tracers.draw(camera);
+  effects.update(dt, camera);
+  airUniforms.uAirTime.value = t % 1000;
+  airUniforms.uRainOn.value = Number(at('rain').value);
+  airUniforms.uDusk.value = output.glow.dusk = night ? 1 : 0;
+  scene.background = night ? dark : day;
+  if (night !== wasNight) scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m?.envMap) m.envMapIntensity = (m.userData.shine ??= m.envMapIntensity) * (night ? 0.07 : 1);
+  });
+  wasNight = night;
+  ambient.intensity = night ? 0.12 : 0.6;
+  sun.intensity = Math.PI * (night ? 0.06 : 0.9);
+  document.body.classList.toggle('night', night);
+  output.glowing = at('glow').checked;
   controls.update();
-  renderer.render(scene, camera);
+  output.render(scene, camera);
 });
 
 /** Shoots at a model from the front, rear, side and top with the game's own bullet holes. */

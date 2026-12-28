@@ -1,6 +1,7 @@
 // Off-screen scene target and automatic quality.
 import * as THREE from 'three';
 import { lite } from './device';
+import { Glow } from './glow';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 /**
@@ -14,6 +15,9 @@ export class SceneOutput {
   private _scale = 1;
   private size = new THREE.Vector2();
   private quad: FullScreenQuad;
+  readonly glow: Glow;
+  /** Halos round what shines: a little time of the GPU. */
+  glowing = true;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.target = new THREE.WebGLRenderTarget(4, 4, {
@@ -22,11 +26,12 @@ export class SceneOutput {
       depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType),
       resolveDepthBuffer: false,
     });
+    this.glow = new Glow(renderer);
     this.quad = new FullScreenQuad(
       new THREE.ShaderMaterial({
-        uniforms: { tMap: { value: this.target.texture } },
+        uniforms: { tMap: { value: this.target.texture }, tGlow: { value: null }, uGlow: { value: 0 } },
         vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: 'uniform sampler2D tMap;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tMap, vUv).rgb, 1.0);\n#include <colorspace_fragment>\n}',
+        fragmentShader: 'uniform sampler2D tMap, tGlow;\nuniform float uGlow;\nvarying vec2 vUv;\nvoid main() { vec3 c = texture2D(tMap, vUv).rgb;\nif (uGlow > 0.0) c += texture2D(tGlow, vUv).rgb * uGlow;\ngl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}',
         depthTest: false,
         depthWrite: false,
       }),
@@ -65,6 +70,9 @@ export class SceneOutput {
   render(scene: THREE.Scene, camera: THREE.Camera): void {
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
+    const u = (this.quad.material as THREE.ShaderMaterial).uniforms;
+    u.uGlow.value = this.glowing ? 0.75 : 0;
+    if (this.glowing) u.tGlow.value = this.glow.of(this.target);
     this.renderer.setRenderTarget(null);
     this.quad.render(this.renderer);
   }
@@ -79,16 +87,18 @@ export interface QualityStep {
   extras: number;
   /** Smooth edges. */
   smooth: boolean;
+  /** Halos round lights. */
+  glow: boolean;
 }
 /** Best first. The last two are only for phones: on a computer's large pixels they would look too coarse. */
 const STEPS: QualityStep[] = [
-  { scale: 1, detail: 1, extras: 1, smooth: true },
-  { scale: 0.85, detail: 1, extras: 1, smooth: true },
-  { scale: 0.85, detail: 0.8, extras: 1, smooth: true },
-  { scale: 0.7, detail: 0.8, extras: 0.8, smooth: true },
-  { scale: 0.7, detail: 0.62, extras: 0.7, smooth: true },
-  { scale: 0.58, detail: 0.5, extras: 0.5, smooth: true },
-  ...(lite ? [{ scale: 0.58, detail: 0.4, extras: 0.35, smooth: false }, { scale: 0.46, detail: 0.32, extras: 0.25, smooth: false }] : []),
+  { scale: 1, detail: 1, extras: 1, smooth: true, glow: true },
+  { scale: 0.85, detail: 1, extras: 1, smooth: true, glow: true },
+  { scale: 0.85, detail: 0.8, extras: 1, smooth: true, glow: true },
+  { scale: 0.7, detail: 0.8, extras: 0.8, smooth: true, glow: true },
+  { scale: 0.7, detail: 0.62, extras: 0.7, smooth: true, glow: false },
+  { scale: 0.58, detail: 0.5, extras: 0.5, smooth: true, glow: false },
+  ...(lite ? [{ scale: 0.58, detail: 0.4, extras: 0.35, smooth: false, glow: false }, { scale: 0.46, detail: 0.32, extras: 0.25, smooth: false, glow: false }] : []),
 ];
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 const FIXED = { high: 0, medium: 3, low: STEPS.length - 1 };
@@ -118,6 +128,7 @@ export class AutoQuality {
   private before = 0;
   private lowered = 0;
   private hold = 0; // windows to leave things alone
+  private _held = false;
 
   constructor(private apply: (step: QualityStep) => void) {}
 
@@ -138,6 +149,17 @@ export class AutoQuality {
     this.reset();
   }
 
+  /** At its best and left alone, as for a photo; then back to what it was. */
+  get held(): boolean {
+    return this._held;
+  }
+  set held(on: boolean) {
+    if (on === this._held) return;
+    this._held = on;
+    this.times.length = this.spent = 0;
+    this.apply(on ? STEPS[0] : this.step);
+  }
+
   reset(): void {
     this.times.length = this.spent = 0;
     this.level = FIRST;
@@ -155,7 +177,7 @@ export class AutoQuality {
 
   /** `ms`: time since the previous frame. */
   frame(ms: number): void {
-    if (ms > 500) return; // hidden tab, breakpoint
+    if (ms > 500 || this._held) return; // hidden tab, breakpoint
     this.times.push(ms);
     this.spent += ms;
     if (this.times.length < WINDOW && (this.spent < PATIENCE || this.times.length < 15)) return;

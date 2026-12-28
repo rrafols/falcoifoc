@@ -7,8 +7,8 @@ import { viewAt } from './paint-map';
 export const LEVELS = [{ cell: 0.12, from: 260 }, { cell: 0.34, from: 720 }] as const;
 
 function simplify(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
-  const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), uv = g.getAttribute('uv'), col = g.getAttribute('color'), { index } = g;
-  const cells = new Map<string, number>(), P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], count: number[] = [], out: number[] = [];
+  const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), uv = g.getAttribute('uv'), col = g.getAttribute('color'), home = g.getAttribute('home'), { index } = g;
+  const cells = new Map<string, number>(), P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], H: number[] = [], count: number[] = [], out: number[] = [];
   const vertex = (i: number): number => {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i), u = uv?.getX(i) ?? 0, v = uv?.getY(i) ?? 0;
     // Both faces of a thin wing stay apart, and so do the views of the paint (livery.ts).
@@ -23,11 +23,13 @@ function simplify(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
       P.push(0, 0, 0);
       N.push(0, 0, 0);
       U.push(0, 0);
+      if (home) H.push(0, 0, 0);
       if (col) C.push(col.getX(i), col.getY(i), col.getZ(i));
     }
     count[k]++;
     P[k * 3] += x, P[k * 3 + 1] += y, P[k * 3 + 2] += z;
     N[k * 3] += nx, N[k * 3 + 1] += ny, N[k * 3 + 2] += nz;
+    if (home) H[k * 3] += home.getX(i), H[k * 3 + 1] += home.getY(i), H[k * 3 + 2] += home.getZ(i);
     U[k * 2] += u, U[k * 2 + 1] += v;
     return k;
   };
@@ -37,7 +39,10 @@ function simplify(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
     if (a !== b && b !== c && a !== c) out.push(a, b, c);
   }
   count.forEach((k, i) => {
-    for (let j = 0; j < 3; j++) P[i * 3 + j] /= k;
+    for (let j = 0; j < 3; j++) {
+      P[i * 3 + j] /= k;
+      if (home) H[i * 3 + j] /= k;
+    }
     for (let j = 0; j < 2; j++) U[i * 2 + j] /= k;
     const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1;
     for (let j = 0; j < 3; j++) N[i * 3 + j] /= l;
@@ -46,6 +51,7 @@ function simplify(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
   s.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   s.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   s.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  if (home) s.setAttribute('home', new THREE.Float32BufferAttribute(H, 3));
   if (col) s.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   s.setIndex(out);
   return s;

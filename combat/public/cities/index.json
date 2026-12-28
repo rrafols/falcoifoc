@@ -82,5 +82,29 @@
    4191797.233858471,
    5812.184447978203
   ]
+ },
+ {
+  "id": "girona",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene/2014506_Girona_O3DmCesium.json",
+  "tileset": "cities/girona.json",
+  "sphere": [
+   4742257.22395205,
+   234012.687645711,
+   4244649.4262315,
+   1250.50619262149
+  ],
+  "name": "Girona"
+ },
+ {
+  "id": "tarragona",
+  "source": "https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/Scene-1/2015504_Tarragona_O3DmCesium.json",
+  "tileset": "cities/tarragona.json",
+  "sphere": [
+   4811526.20827866,
+   103786.565029894,
+   4171649.09518141,
+   5657.9300332044
+  ],
+  "name": "Tarragona"
  }
 ]

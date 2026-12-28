@@ -4,11 +4,10 @@ Ideas for the combat game, not started. Size in brackets. Suggested next: replay
 
 ## More to play
 - [ ] **More gunner missions** (small): a night raid, a long flight home in a damaged bomber. Now only in La Sénia.
-- [ ] **Torpedo and ship attacks** (medium): low over the sea against a convoy off Barcelona or Tarragona, through anti-aircraft fire.
 - [ ] **Take-off and landing** (medium): start from the airfield; land between waves to repair and rearm.
 
 ## More places
-- [ ] **New locations** (medium each): Tarragona and Girona. The flight simulator already uses ICGC 3D models of more towns: Girona, Lleida and Tarragona (2014–16, coarse); Reus, Figueres and Olot (2019–20, much sharper).
+- [ ] **More locations** (small each, now that Tarragona and Girona are in): ICGC has 3D models of Lleida (2014–16, coarse) and of Reus, Figueres and Olot (2019–20, much sharper). See `TOWNS` in `scripts/build-city-index.mjs`.
 
 ## Sharing and coming back
 - [ ] **Replay as a video** (small to medium): save the last kill as a short clip.
@@ -33,8 +32,16 @@ Written, not finished checking: bullet holes on iOS (`Render/Torn.swift`, `Rende
 - [ ] The two sides and the front (`src/factions.ts`, `src/front.ts`), with a campaign for each.
 - [ ] Front page, birds, vapour trails (`src/newspaper.ts`, `src/birds.ts`, `trails` in `src/arcade.ts`).
 - [ ] Gliding changes of weather and hour in the menu; the smoother sea, sun glitter and shoreline (`src/sea.ts`, `src/terrain/terrain.ts`).
+- [ ] Tarragona and Girona, torpedoes, and the targets that fire back (`src/torpedoes.ts`, `src/ground.ts`).
+
+## Cars (2026-12-28)
+- [ ] In the game since 2026-12-29, on all roads. After changing `src/cars/models.ts`, run `node scripts/build-cars.mjs` (lighter versions, `public/cars/cars.bin`).
+- [ ] They can't be hit, and drive through craters and ruins. None in places with photos of 1956, nor in tunnels.
+- [ ] The parked modern cars in ICGC's 3D cities are still there. Not tried on a real phone, nor on iOS.
 
 ## To check
+- [ ] Worn planes, flames, glow and rain (2026-12-28) on a real phone; not on airships nor iOS.
+- [ ] Tarragona and Girona (2026-12-28) played by a person: how hard the convoys, the cruiser and the airfield are, and whether torpedoes feel right. Only a robot has flown them.
 - [ ] How hide and hunt feels for a person: how soon enemies lose you and find you again.
 - [ ] Foc's battles may be too easy: with a player who can't be hit and does nothing, its bombers won 11 of 15 (lost: Núria, Amposta, La Sénia; Montserrat not over after 10 minutes).
 - [ ] Falcó's missions again, now that Foc only flies its own aircraft.

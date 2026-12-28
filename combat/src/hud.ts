@@ -3,6 +3,7 @@ import { onChart } from './chart';
 import * as THREE from 'three';
 import { ArcadeWorld } from './arcade';
 import type { Boss } from './boss';
+import { TORPEDO } from './torpedoes';
 import { touch } from './device';
 import { notch } from './touch';
 import { FpsHistory } from './fps';
@@ -290,7 +291,23 @@ export class Hud {
         g.closePath();
         g.stroke();
       }
+      if (q.vital) this.text(`${t(q.name)} ${(d / 1000).toFixed(1)} km`, at.x, at.y - 18, 11, FOE, 'center');
       if (q.kind === 'bridge') this.text(`${q.name} ${(d / 1000).toFixed(1)} km`, at.x, at.y - 20, 11, g.fillStyle as string, 'center');
+    }
+    // Where a torpedo would go: green when it is as good as aimed.
+    const aim = world instanceof ArcadeWorld && world.missiles > 0 ? world.torpedoAim : null;
+    if (aim && me) {
+      const at = this.project(new THREE.Vector3(aim.at.x, aim.at.y, 1), s.camera), ship = this.project(new THREE.Vector3(aim.q.pos.x, aim.q.pos.y, 1), s.camera);
+      if (!at.behind && !ship.behind) {
+        g.strokeStyle = aim.good ? GOOD : '#ff9f43';
+        g.lineWidth = aim.good ? 3.5 : 2;
+        g.beginPath();
+        g.arc(at.x, at.y, 13, 0, Math.PI * 2);
+        g.moveTo(at.x + Math.sign(ship.x - at.x || 1) * 13, at.y);
+        g.lineTo(ship.x, at.y);
+        g.stroke();
+        if (me.pos.z > TORPEDO.high && from.distanceTo(aim.q.pos) < 1500) this.text(t('TOO HIGH FOR A TORPEDO'), this.w / 2, this.h * 0.64, 15, GOLD, 'center', true);
+      }
     }
     // Where a bomb dropped now would land.
     if (me?.alive && me.bombs > 0 && me.vel.z < 5) {
@@ -514,10 +531,14 @@ export class Hud {
       this.text(p.text, mid, this.h * 0.4 - (recent.length - 1 - i) * 24 - k * 14, 18, GOLD, 'center', true);
     });
     g.globalAlpha = 1;
-    if (w.stalk.state && w.player && w.trails(w.player)) this.text(t('VAPOUR TRAIL · you can be seen from far away'), mid, 148, 14, GOLD, 'center', true);
+    if (w.caught) this.text(t('CAUGHT IN A SEARCHLIGHT · get low, or into a cloud'), mid, 148, 15, BAD, 'center', true);
+    else if (w.stalk.state && w.player && w.trails(w.player)) this.text(t('VAPOUR TRAIL · you can be seen from far away'), mid, 148, 14, GOLD, 'center', true);
     else if (w.stalk.state === 'hidden') this.text(t('HIDDEN · they are looking for you'), mid, 148, 15, GOOD, 'center', true);
     if (w.low) this.text(t('LOW FLYING'), mid, this.h * 0.64, 14, FRIEND, 'center', true);
-    if (w.rules.road) this.text(t('Lorries: {n} on the road   ·   {k} got through, {most} at most', { n: w.lorries, k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? BAD : '#dfe7ee', 'center', true);
+    if (w.rocketNear < 1500 && w.time % 0.4 < 0.27) this.text(t('ROCKET AFTER YOU · turn hard'), mid, this.h * 0.58, 20, BAD, 'center', true);
+    if (w.goals.length) this.text(t('To destroy: {list}', { list: w.listed }), mid, w.rules.torpedoes ? 108 : 92, 13, FOE, 'center', true);
+    if (w.rules.torpedoes) this.text(t('Ships in port: {k}, {most} at most', { k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? BAD : '#dfe7ee', 'center', true);
+    else if (w.rules.leak) this.text(t('Lorries: {n} on the road   ·   {k} got through, {most} at most', { n: w.lorries, k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? BAD : '#dfe7ee', 'center', true);
     if (w.player?.alive && !w.gunner && w.nearEdge(w.player) > 0.15) this.text(t('EDGE OF THE AREA'), mid, this.h * 0.75, 18, BAD, 'center', true);
     // What has to be protected.
     w.assets.forEach((a, i) => {
@@ -633,7 +654,7 @@ export class Hud {
         g.fillRect(mx - 3, y + 40 + 16 * (1 - part), 6, 16 * part);
       }
     }
-    this.text(`${s.keys.missile && `${s.keys.missile} · `}${t(w.guided ? 'missiles' : 'bombs')}`, x, y + 68, 10, '#c9d4df', 'center');
+    this.text(`${s.keys.missile && `${s.keys.missile} · `}${t(w.guided ? 'missiles' : w.rules.torpedoes ? 'torpedoes' : 'bombs')}`, x, y + 68, 10, '#c9d4df', 'center');
   }
 
   /** Warnings about the aircraft, in the middle. */

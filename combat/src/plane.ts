@@ -1,6 +1,7 @@
 // An aircraft in flight: a point mass with real lift, drag, thrust and gravity, whose nose follows its
 // path. Simple enough for dozens of aircraft, but energy matters: turning costs speed, diving gains it.
 import * as THREE from 'three';
+import { setWear, WORN } from './planes/coat';
 import type { Torn } from './planes/torn';
 import type { PlaneModel } from './planes/model';
 import type { PlaneSpec, Side } from './planes/specs';
@@ -374,11 +375,24 @@ export class Plane {
     c.yaw = THREE.MathUtils.clamp((-this.turning.dot(this.up) / most) * 0.6, -1, 1);
   }
 
+  /** What it has been through, 0..1: hours, guns and emergency power leave their marks, and repairs don't clean them. */
+  used = 0.1 + Math.random() * 0.12;
+  private worn = 1;
+  /** Where the pilot looks (world frame), if anywhere in particular. */
+  watching: THREE.Vector3 | null = null;
+
   /** Moves the model to where the aircraft is. */
   draw(dt: number): void {
+    const a = this.arcade;
+    if (this.alive) this.used = Math.min(0.8, this.used + dt * (0.0016 + (a?.boosting ? 0.008 : 0) + (this.controls.fire ? 0.008 : 0)));
+    const worn = Math.round(Math.min(1, this.used + 0.6 * this.damage) * (WORN - 1));
+    if (worn !== this.worn) setWear(this.model.root, (this.worn = worn));
     this.holder.position.copy(this.pos);
     this.holder.quaternion.copy(this.quat);
     const c = this.controls;
-    this.model.animate({ dt, throttle: this.alive && this.arcade?.power !== 0 ? Math.max(0.15, c.throttle) : 0, pitch: c.pitch, roll: c.roll, yaw: c.yaw });
+    this.model.animate({ dt, throttle: this.alive && this.arcade?.power !== 0 ? Math.max(0.15, c.throttle) : 0, pitch: c.pitch, roll: c.roll, yaw: c.yaw,
+      load: this.alive ? this.load : 1, boost: !!a?.boosting, look: this.watching && tmpV.copy(this.watching).sub(this.pos).applyQuaternion(tmpQ.copy(this.quat).invert()),
+      shake: this.alive ? THREE.MathUtils.clamp((this.damage - 0.25) * 1.3 + (a?.stall ?? 0) + Math.max(0, this.load - 6) * 0.12 + (a ? a.gust.length() * 0.6 : 0), 0, 1) : 0,
+    });
   }
 }

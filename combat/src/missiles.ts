@@ -17,7 +17,8 @@ interface Missile {
   dir: THREE.Vector3;
   speed: number;
   life: number;
-  by: Plane;
+  /** null: a rocket from the ground, which turns less and is slower. */
+  by: Plane | null;
   target: Prey | null;
   /** A particular part of the target (body frame) and its radius. */
   part: { at: THREE.Vector3; radius: number } | null;
@@ -26,6 +27,8 @@ interface Missile {
 
 const TOP_SPEED = 330, TURN = 2.6; // m/s, rad/s
 const FUSE = 7; // m
+/** Rockets from the ground: whoever turns hard shakes them off. */
+const ROCKET = { speed: 215, turn: 0.85, life: 9 };
 const X = new THREE.Vector3(1, 0, 0), want = new THREE.Vector3(), goal = new THREE.Vector3(), axis = new THREE.Vector3(), q = new THREE.Quaternion();
 
 const body = new THREE.CylinderGeometry(0.09, 0.09, 1.7, 14).rotateZ(-Math.PI / 2), nose = new THREE.ConeGeometry(0.09, 0.32, 14).rotateZ(-Math.PI / 2).translate(1.01, 0, 0);
@@ -42,7 +45,7 @@ function model(): THREE.Object3D {
 
 export class Missiles extends THREE.Group {
   readonly list: Missile[] = [];
-  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Prey, by: Plane, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1, private landed: (at: THREE.Vector3, dir: THREE.Vector3) => void = () => {}) {
+  constructor(private effects: Effects, private ground: (x: number, y: number) => number | null, private strike: (p: Prey, by: Plane | null, dir: THREE.Vector3, at: THREE.Vector3) => void, private agility: () => number = () => 1, private landed: (at: THREE.Vector3, dir: THREE.Vector3) => void = () => {}) {
     super();
   }
 
@@ -53,11 +56,23 @@ export class Missiles extends THREE.Group {
     this.add(mesh);
   }
 
+  /** From a launcher on the ground. */
+  launch(from: THREE.Vector3, dir: THREE.Vector3, target: Prey): void {
+    const mesh = model();
+    mesh.scale.setScalar(1.8);
+    this.list.push({ pos: from.clone(), dir: dir.clone().normalize(), speed: 60, life: ROCKET.life, by: null, target, part: null, mesh });
+    this.add(mesh);
+  }
+  /** m to the nearest rocket from the ground that is after someone. */
+  after(p: Prey): number {
+    return this.list.reduce((d, m) => (!m.by && m.target === p ? Math.min(d, m.pos.distanceTo(p.pos)) : d), Infinity);
+  }
+
   step(dt: number): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const m = this.list[i];
       m.life -= dt;
-      m.speed = Math.min(TOP_SPEED, m.speed + 220 * dt);
+      m.speed = Math.min(m.by ? TOP_SPEED : ROCKET.speed, m.speed + (m.by ? 220 : 110) * dt);
       const t = m.target;
       let near = Infinity;
       if (t?.alive) {
@@ -66,7 +81,9 @@ export class Missiles extends THREE.Group {
         near = goal.distanceTo(m.pos);
         want.copy(goal).addScaledVector(t.vel, near / m.speed).sub(m.pos).normalize();
         const angle = m.dir.angleTo(want);
-        if (angle > 1e-3) m.dir.applyQuaternion(q.setFromAxisAngle(axis.copy(m.dir).cross(want).normalize(), Math.min(angle, TURN * this.agility() * dt)));
+        // It loses sight of what is no longer ahead.
+        if (!m.by && angle > 1.25 && m.life < ROCKET.life - 2) m.target = null;
+        if (angle > 1e-3) m.dir.applyQuaternion(q.setFromAxisAngle(axis.copy(m.dir).cross(want).normalize(), Math.min(angle, (m.by ? TURN * this.agility() : ROCKET.turn) * dt)));
       }
       m.pos.addScaledVector(m.dir, m.speed * dt);
       m.mesh.position.copy(m.pos);

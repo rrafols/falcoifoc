@@ -16,6 +16,15 @@ export interface GroundTarget {
   hp: number;
   maxHp: number;
   bulletproof: boolean;
+  /** What a bullet does to it, if not all. */
+  armour?: number;
+  afloat?: boolean;
+  /** Arcade: the wave isn't over while it stands. */
+  vital?: boolean;
+  /** Arcade: part of a place, and its wreck stays. */
+  fixed?: boolean;
+  /** Arcade, in a convoy: how far to the left of its course, m. */
+  aside?: number;
   object: THREE.Object3D;
   /** Height of the object's origin above the ground. */
   lift: number;
@@ -114,5 +123,6 @@ export function burn(t: GroundTarget): void {
     const m = o as THREE.Mesh;
     if (m.isMesh) m.material = burntMat;
   });
-  if (t.kind === 'truck') t.object.scale.z = 0.7;
+  if (['truck', 'flak', 'tank', 'plane'].includes(t.kind)) t.object.scale.z = 0.7;
+  else if (t.kind === 'hangar' || t.kind === 'fuel') t.object.scale.z = 0.38;
 }

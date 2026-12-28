@@ -24,10 +24,13 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 | Vall de Núria | `nuria` | Six waves. Keep the bombers off three radars at the bottom of a deep valley; faster fighters from the start |
 | Costa Brava | `costabrava` | Six waves. Three ships in the bay of l’Estartit, between the Montgrí cliffs and the Medes islands |
 | Ebro Delta | `delta` | Six waves. Three ships off the lagoons and the long sandbars |
+| Tarragona | `tarragona` | Five waves. Your aircraft carries torpedoes: sink the convoys on their way to the port, through the fire of their escort. A cruiser comes last |
+| Girona | `girona` | Five waves. Raid an airfield beside the city with bombs: guns, fuel, aircraft, hangars. While a hangar stands, fighters take off from it |
+| The same two for Foc | `tarragona-red`, `girona-red` | The other way round: bring your own convoy to port, with two destroyers beside it; and defend the airfield, whose guns fire on your side |
 | Historical | `hist-…`: `guixols`, `amposta`, `barcelona`, `rovira`, `segre`, `senia`, `campredo`, `ebro`, `penedes`, `nit`, `vilajuiga` | Eleven missions of 1938–39 with guns only (`HISTORIC` in `src/arcade.ts`). In `segre` you bomb a column of lorries; in `senia` you escort SB-2 bombers to an airfield, or fly as gunner in one; in `rovira` you serve the anti-aircraft battery; in `campredo` the battle starts at night and ends by day. What is invented is said in each `simplified`. |
 | Campaign | `camp-…` | The same eleven missions in six stages, with two to choose from in all but the last (`STAGES` in `src/arcade.ts`); each brings something else if you win. The squadron has I-15s, I-16s and eight pilots with names: you choose who flies, they gain experience, get wounded (and miss a mission) or are lost. Saved in the browser (`src/campaign.ts`); campaigns from before are carried over. |
 | Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria`, `quick-costabrava`, `quick-delta` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
-| Endless | the six places with `-endless`, and `rovira-endless` at the battery | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
+| Endless | the eight places with `-endless`, and `rovira-endless` at the battery | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
 | Daily challenge | `daily` | Five waves, the last with a super boss. Place, weather, aircraft, enemies and upgrades come from the date (UTC), so they are the same for everyone without a server. The best score of the day is kept |
 
@@ -61,9 +64,22 @@ the ground is a crash. Without a wing it spins, without a tail it tumbles, other
 fourteen medals, six of which bring a paint scheme for your squadron. It is kept in the browser. Whoever had played before
 keeps all the aircraft there were. `?unlock=all` opens everything for that visit.
 
-**Targets on the ground** (`src/ground.ts`): red lorries and anti-aircraft guns in the mountains, gunboats off Barcelona, in some
-waves and, if you ask for them, in quick fights. Extra points, nothing else depends on them. Missiles lock onto them when no
-aircraft is in front; the Corsair's rockets do twice the damage.
+**Targets on the ground and at sea** (`src/ground.ts`, one line for each in `FORCES`), in some waves and, if you ask for them, in
+quick fights, for extra points. Missiles lock onto them when no aircraft is in front; the Corsair's rockets do twice the damage.
+Most of them fire back:
+
+| Target | What it does |
+|---|---|
+| Lorry, fuel tank, parked aircraft | Nothing. Burning fuel sets off whatever is within 38 m |
+| Gun, gunboat | Shells that burst near you |
+| Tank, flak lorry | Streams of tracers aimed ahead of you: keep turning. Bullets do little to a tank |
+| Rocket battery | A rocket that follows you, slowly: turn hard and it loses you. Not below 40 m |
+| Hangar | Sends up fighters, three for each hangar in every wave (Girona). The airfield's lost guns are replaced every wave, and more are brought up |
+| Freighter, destroyer, cruiser | Tracers; the warships burst shells too, and the cruiser launches rockets. Torpedoes sink them; bullets hardly scratch them |
+
+**Torpedoes** (`src/torpedoes.ts`): let go below 60 m, or they break. The circle shows where to aim, ahead of the ship, and turns
+green when the crew can do the rest (not with realistic flight: there it runs straight ahead). A wave of a convoy ends when its
+freighters are sunk or in port; more than three in port (five in endless) and the battle is lost. The escort doesn't count.
 
 **Large quick fights** have up to 100 aircraft in the air; the rest arrive in flights as others fall. The losing team takes a
 bit less damage, so that even fights stay close.
@@ -86,7 +102,7 @@ aircraft and spoil the enemy's aim too.
 
 **Kill camera**: slow motion round the aircraft whose fall ends a wave or the game, never in the middle of a fight.
 
-**Photo mode** (pause → Photo mode): the battle stands still and the camera is free, with mouse and keys, gamepad or fingers.
+**Photo mode** (pause → Photo mode, or beside “Choose your aircraft”, for the place alone in the weather and at the hour chosen): the battle stands still and the camera is free, with mouse and keys, gamepad or fingers.
 *Save the picture* writes it in full resolution, without the display and with the credits of the data; on phones it opens the share
 sheet. **Watch the last kill** plays the last aircraft you shot down again, from five seconds before, with a film camera or your own;
 stop it anywhere and save a picture.
@@ -130,8 +146,13 @@ With *Time goes by during the battle*, each lasts five minutes and leads to the 
 
 **The moon** (`src/moon.ts`) has tonight's real phase, or that of the day of the historical battles whose date is known. It rises and sets on the same clock as the sun, is lit from the sun's side, and shows by day too. Its light on the ground, the clouds and the sea depends on its phase and height; with a new moon there are only stars. If the hour stands still, it is the one of the night when the moon is best seen. It doesn't change how far you see or how well anyone aims. `?moon=90` chooses it (0 new, 90 first quarter, 180 full, 270 last quarter).
 
+Over an enemy place (Tarragona, Girona) the searchlights are the enemy's: they look for you, everyone sees whoever they catch, and
+the guns aim better at them; in the dark, worse.
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
-Cars drive along the main roads, and off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
+Off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
+Vehicles of the thirties drive on every road and street, day and night (`src/traffic.ts`, `src/cars/`): avenues are busier than side streets, the middle of a town
+than its edges, and there is less traffic by night. Taxis and buses are mostly in avenues, lorries and vans by the docks, factories and country roads, and there are few
+Hispano-Suizas. They keep to the right, queue, and take turns at the crossings of the cities. In places with photos of 1956 there are none.
 Barcelona has windows, and lamps along its real streets; so do the villages around Núria, Pedraforca and Montserrat, with a light at
 lonely houses. Stadiums and the sanctuaries of Núria and Montserrat are floodlit (`src/citylights.ts`, `src/floodlit.ts`). Places with photos of 1956 have no lights: the streets known are today's.
 
@@ -140,13 +161,15 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 
 **Two sides** (`src/factions.ts`). Missions, endless, historical battles and the campaign can be flown for Falcó or for Foc (the Republic or Franco's side in the real ones). Each battle has a twin whose id ends in `-red`, turned round: who defended attacks, with bombers of its own to escort. In the code the player's team is always `rep`; `battle.faction` says which side it is. Each side flies its own ten fighters and has its own campaign. Quick fights offer every aircraft that the career points have opened.
 
-**The front** (`src/front.ts`). Each of the six mission places belongs to one side; winning or losing a mission there can change it.
+**The front** (`src/front.ts`). Each of the eight mission places belongs to one side; winning or losing a mission there can change it.
 
 **The front page** (`src/newspaper.ts`). After a battle, a made-up newspaper tells it, with a photo; and the other side's paper tells it its own way.
 
 **Vapour trails** behind aircraft high up, and **birds** (`src/birds.ts`) that fly off when an aircraft comes near.
 
-**The sky of the menu** glides from one weather or hour to another (`glide` in `src/weather.ts`).
+**The sky of the menu** glides from one weather or hour to another (`glide` in `src/weather.ts`). In the menu the clouds hang over the camera and have their own amounts (`HEAPS`), so that each weather is told from the others and none hides the place.
+
+**Sharper photos.** Photo mode runs at the best quality (`sharpen` in `src/main.ts`): full resolution, ground photos up to level 19, and tiles as fine as the lens needs (`sharp` in `src/terrain/terrain.ts`). On cliffs, where a photo from above is only smears, the rock is drawn by the shader (`cliffRock`) with the photo's colour.
 
 ## Controls
 
@@ -195,18 +218,22 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/sea.ts` | The sea: waves, crests, wakes, rings, splashes and spray |
 | `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
-| `src/traffic.ts` | At night: cars on the main roads, boats and the two lighthouses of Barcelona |
+| `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats and the two lighthouses of Barcelona |
 | `src/music.ts` | The music, synthesised as it plays; more instruments join in as the fight heats up |
 | `src/radio.ts` | Radio calls: captions, spoken with the voices installed on the computer (nothing is sent anywhere) |
 | `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |
 | `src/damage.ts` | Damage by parts, where bullets go in and out, parts breaking off |
 | `src/chart.ts` | Where each hole falls on the small drawing of the aircraft in the corner |
+| `src/planes/coat.ts` | Worn paint that grows in battle: dirt, oil, soot, chips, and raindrops. Every effect can be tried in the panel of `hangar.html` |
+| `src/planes/flames.ts`, `src/casings.ts`, `src/glow.ts` | Exhaust flames, falling cartridge cases, halos round what shines |
+| `src/cars/` | Nine vehicles of 1929–37 modelled in code (`models.ts`), on show in `cars.html?car=taxi`. `pool.ts` draws the lighter versions of the game, `roads.ts` reads the roads, their crossings and heights |
 | `src/planes/torn.ts` | Real holes in the skin: the cut in the shader, torn edges, ribs and spars under it (`hangar.html?plane=i15&holes=1`) |
 | `src/planes/stuffs.ts` | What each aircraft is covered with: metal, fabric or wood |
 | `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |
 | `src/campaign.ts` | The campaign: stages, aircraft, pilots and what has been done |
 | `src/post.ts`, `src/ruins.ts`, `src/marks.ts` | The battery on the ground; buildings that fall; burns and craters |
+| `src/torpedoes.ts` | Torpedoes: how they fall and run, and where to aim them |
 | `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships, camp, airfield and radars to protect |
 | `src/fleet.ts` | Which aircraft models are in memory: those of this wave and the next |
 | `src/planes/paint.ts`, `paint.worker.ts` | Textures of the coded aircraft, painted in a worker; blue and red share all but the colour |
@@ -262,10 +289,10 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../NOTICE) i
 - A few false peaks in that model, around Núria and south-west of Montserrat, are replaced with ICGC's 5 m
   elevation model (CC BY 4.0): `src/terrain/patches.ts`.
 - Street lamps and night traffic: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
-  `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.
-- 3D city of Barcelona: © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
+  `node scripts/build-roads.mjs` makes `public/roads/` (all the roads for cars), and `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.
+- 3D cities (Barcelona, Tarragona 2015, Girona 2014): © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
   `public/cities/` holds only the index of tiles.
-  `node scripts/build-city-index.mjs` builds it from `flightsim/`'s, with everything within 5 km of the battles in
+  `node scripts/build-city-index.mjs` builds it from `flightsim/`'s, with everything within 5 km of the battles (1.2 km for Tarragona) in
   it, so that the game asks for meshes only. `source` in `cities/index.json` says which server has the meshes.
   The whole flight area loads at 1 m detail while the menu is open, 0.5 m around the aircraft, finer still in
   view (`preload` and `CITY_ERROR` in `main.ts`); tiles take up to 1.6 GB of memory (`CACHE_BYTES` in `cities.ts`).

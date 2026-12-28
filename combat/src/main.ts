@@ -22,6 +22,7 @@ import { Recorder, Replay } from './replay';
 import { Birds } from './birds';
 import { drawFrontPage, type Story } from './newspaper';
 import { keep, savePicture, Studio } from './studio';
+import { setCarReflections } from './cars/pool';
 import { Traffic } from './traffic';
 import { padMenu } from './padmenu';
 import { leadPoint, steer } from './pilot';
@@ -42,6 +43,7 @@ import { Radio } from './radio';
 import { Showcase, type Free } from './showcase';
 import { TitleScreen } from './title';
 import { drawTitle, TITLE_ASPECT } from './logo';
+import { airUniforms } from './planes/coat';
 import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { useModernPhotos } from './terrain/photos';
 import { Terrain, terrainUniforms } from './terrain/terrain';
@@ -186,7 +188,11 @@ sun.shadow.camera.up.set(0, 0, 1);
 scene.add(sun, sun.target);
 const weather = new Weather(sun, skylight);
 scene.add(weather);
-weather.onSettled = () => setReflections(skyReflections(renderer));
+weather.onSettled = () => {
+  const sky = skyReflections(renderer);
+  setReflections(sky);
+  setCarReflections(sky);
+};
 weather.onThunder = (at, delay) => audio.thunder(at.distanceTo(camera.position), delay);
 /** Any other weather than the current one. */
 const otherWeather = (): WeatherId => {
@@ -215,7 +221,7 @@ function setDetail(): void {
   cities.preload!.nearDetail = lite ? 2 : share < 0.8 ? 1 : 0.5;
 }
 /** Places with a file of lamps (scripts/build-lamps.mjs). */
-const LIT = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'costabrava', 'delta'];
+const LIT = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'costabrava', 'delta', 'tarragona', 'girona'];
 /** Another place: its ground instead of the one there was. */
 function openGround(): void {
   terrain?.removeFromParent();
@@ -231,7 +237,7 @@ function openGround(): void {
   terrain = new Terrain(renderer, origin, battle.zone, battle.centre);
   scene.add(terrain);
   // Today's streets: not over the photos of 1956.
-  const lit = battle.arcade && !battle.arcade.old ? LIT.find((p) => battle.arcade!.city ? p === 'barcelona' : battle.id.includes(p)) ?? (battle === daily.battle ? daily.place : undefined) : undefined;
+  const lit = battle.arcade && !battle.arcade.old ? (LIT.find((p) => battle.id.includes(p)) ?? (battle.arcade.city && battle !== daily.battle ? 'barcelona' : undefined)) ?? (battle === daily.battle ? daily.place : undefined) : undefined;
   if (lit) {
     scene.add((lamps = new CityLights(lit, origin, () => output.height)));
     void lamps.load().catch((err) => console.warn('street lamps unavailable', err));
@@ -247,7 +253,7 @@ function openGround(): void {
     terrain.hasCity = (box) => town.touches(box);
     void town.load().catch((err) => console.warn('3D city unavailable', err));
   }
-  nesting = battle.arcade && (battle.arcade.coast || battle.arcade.city) ? battle.arcade.radius : 0;
+  nesting = battle.arcade && (battle.arcade.coast || battle.arcade.city) && !battle.arcade.inland ? battle.arcade.radius : 0;
   setDetail();
   hud.loadMap(battle.centre, arcade && !battle.arcade!.old);
 }
@@ -296,8 +302,9 @@ const batch = new PlaneBatch();
 scene.add(batch);
 scene.onBeforeRender = (_renderer, _scene, cam) => batch.update(world?.planes ?? [], world?.player ?? null, cam);
 scene.onAfterRender = () => batch.restore();
-const auto = new AutoQuality(({ scale, detail, extras, smooth }) => {
+const auto = new AutoQuality(({ scale, detail, extras, smooth, glow }) => {
   output.scale = scale;
+  output.glowing = glow;
   output.smooth = smooth;
   share = detail;
   effects.limit = traffic.share = extras;
@@ -309,7 +316,11 @@ const input = new Input(renderer.domElement);
 document.body.classList.toggle('fingers', touch);
 const hud = new Hud($('app'));
 const audio = new Audio(), radio = new Radio(audio), killcam = new KillCam(surfaceAt);
-const recorder = new Recorder(effects), studio = new Studio(camera, surfaceAt, () => ($('pause').hidden = mode !== 'paused' && mode !== 'over'));
+const recorder = new Recorder(effects), studio = new Studio(camera, surfaceAt, () => {
+  $('pause').hidden = mode !== 'paused' && mode !== 'over';
+  $('menu').hidden = mode !== 'menu';
+  sharpen(false);
+});
 
 // ---------- Game state ----------
 type Mode = 'menu' | 'flying' | 'paused' | 'over';
@@ -583,7 +594,7 @@ let step: Step = 'battle', rest = 0;
 const picture = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.webp`;
 /** The same place in another mode, or the first one it has. */
 const MODES = [
-  { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Six waves: defend, or attack' },
+  { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Five or six waves: defend or attack' },
   { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'endless'), name: 'Endless', about: 'As long as you last' },
   { of: () => mine().historic, name: 'Historical', about: 'Real battles over Catalonia, 1938–39' },
   { of: () => mine().campaign, name: 'Campaign', about: 'Choose your missions; what you lose stays lost' },
@@ -591,7 +602,9 @@ const MODES = [
   { of: () => [daily.battle], name: 'Daily challenge', about: 'The same for everyone, new every day' },
 ];
 const placeOf = (b: Battle) => b === daily.battle ? daily.place : b.id.replace(/-red$/, '').replace(/^(quick|hist|camp)-|-endless$/, '');
-const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria', costabrava: 'Costa Brava', delta: 'Delta de l’Ebre', guixols: 'Sant Feliu de Guíxols', amposta: 'Amposta', rovira: 'Turó de la Rovira', campredo: 'Campredó', penedes: 'Penedès', ebro: 'Ebre', vilajuiga: 'Vilajuïga', segre: 'Balaguer', senia: 'La Sénia', nit: 'Barcelona' };
+const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria', costabrava: 'Costa Brava', delta: 'Delta de l’Ebre', tarragona: 'Tarragona', girona: 'Girona', guixols: 'Sant Feliu de Guíxols', amposta: 'Amposta', rovira: 'Turó de la Rovira', campredo: 'Campredó', penedes: 'Penedès', ebro: 'Ebre', vilajuiga: 'Vilajuïga', segre: 'Balaguer', senia: 'La Sénia', nit: 'Barcelona' };
+/** The city in 3D that the battle is over. */
+const cityName = () => ['tarragona', 'girona'].includes(placeOf(battle)) ? placeName(placeOf(battle)) : 'Barcelona';
 const placeName = (place: string) => (place === 'nit' ? t('Barcelona by night') : PLACES[place]);
 /** How the campaign ended. */
 const verdict = () => `${t(campaign.aircraft <= 0 ? 'The squadron has no aircraft left.' : campaign.won >= 4 ? (settings.faction === 'red' ? 'The war was won. What it cost was seen from the air.' : 'The war was lost, but not in your sky.') : 'The squadron held out to the end.')} ${t('Missions won: {n} of {all}. Aircraft left: {k}. Points: {p}.', { n: campaign.won, all: STAGES, k: campaign.aircraft, p: number(campaign.score) })}`;
@@ -973,7 +986,7 @@ function drawMenu(): void {
   }))));
   $('passing-row').hidden = !!fixed;
   $<HTMLInputElement>('passing').checked = settings.passing;
-  $('hours-text').textContent = battle.arcade?.passes ? (battle.arcade.time === 'dusk' ? t('Night falls as you fight.') : t('The battle starts in the dark, and day breaks as you fight.')) : myTime() === 'night' ? `${t('You see little more than 1 km.')}${battle.arcade?.strike ? '' : ` ${t('Searchlights look for the enemy.')}`}` : '';
+  $('hours-text').textContent = battle.arcade?.passes ? (battle.arcade.time === 'dusk' ? t('Night falls as you fight.') : t('The battle starts in the dark, and day breaks as you fight.')) : myTime() === 'night' ? `${t('You see little more than 1 km.')}${battle.arcade?.strike ? '' : ` ${battle.arcade?.base || battle.arcade?.torpedoes ? t('The searchlights are the enemy’s, and look for you.') : t('Searchlights look for the enemy.')}`}` : '';
   if (isDaily()) $('b-daily').innerHTML = [`✈️ <b>${SPECS[daily.plane].name}</b>`, `${SKIES.find(([id]) => id === daily.weather)![1]} <b>${about[daily.weather][0]}</b>`, ...(career.streak ? [`📅 ${t('Days in a row: {n}', { n: career.streak })}`] : [])].join(' &nbsp; ');
   fill('skies', SKIES.map(([id, icon]) => option(`<i aria-hidden="true">${icon}</i>${about[id][0]}`, settings.weather === id, changed(() => {
     settings.weather = id;
@@ -1188,8 +1201,27 @@ function openStudio(film: boolean): void {
   if (clip) scene.add((replay = new Replay(clip, w as ArcadeWorld, effects, castOf, surfaceAt, () => output.height)));
   $('pause').hidden = true;
   studio.enter(w.player.pos, replay);
+  sharpen(true);
+}
+/** Photo mode: nothing moves, so the picture gets all there is. */
+function sharpen(on: boolean): void {
+  auto.held = on;
+  terrain.sharp = on ? output.height : 0;
+  terrain.maxZ = on && arcade && !battle.arcade!.old ? 19 : 17;
+  terrain.maxTiles = lite ? 320 : on ? 2600 : 1300;
+  if (!on) setDetail();
+  if (on && cities) cities.errorTarget = lite ? 3 : 0.9;
 }
 $('photo').onclick = () => openStudio(false);
+/** Without a battle: the place, in the weather and at the hour chosen. */
+$('place-photo').onclick = () => {
+  if (world || title) return;
+  if (camera.view) camera.clearViewOffset();
+  camera.updateMatrixWorld();
+  $('menu').hidden = true;
+  studio.enter(new THREE.Vector3(0, 0, terrain.heightAt(0, 0) ?? 600), null, true);
+  sharpen(true);
+};
 $('replay').onclick = () => openStudio(true);
 
 const QUALITIES: Record<Quality, () => string> = { auto: () => t('Automatic'), high: () => t('High'), medium: () => t('Medium'), low: () => t('Low') };
@@ -1701,7 +1733,7 @@ function workMenu(pad: MenuPad): void {
 }
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible ? ['© OpenStreetMap'] : [])].join(' · ');
+const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible || traffic.visible ? ['© OpenStreetMap'] : [])].join(' · ');
 
 // ---------- The front page ----------
 /** What was on the screen just after the player's last victory. */
@@ -1732,7 +1764,7 @@ function openPaper(): void {
   const w = world, sober = isReal(), left = w.assets.filter((a) => a.hp > 0).length, crew = w.crew ?? [];
   const kinds: Record<WeatherId, string> = { sunny: t('Sunny'), cloudy: t('Cloudy'), rain: t('Rain'), storm: t('Thunderstorm'), snow: t('Snow') };
   const story: Story = {
-    side: w.faction, attack: !!w.rules.strike, place: placeName(placeOf(battle)), won: w.outcome === 'won', sober, night: w.dark, kills: w.playerKills, downs: w.ownLosses, giants: w.felled.size,
+    side: w.faction, attack: !!w.rules.strike, errand: w.quick ? undefined : w.rules.torpedoes ? 'convoy' : w.rules.base && 'raid', place: placeName(placeOf(battle)), won: w.outcome === 'won', sober, night: w.dark, kills: w.playerKills, downs: w.ownLosses, giants: w.felled.size,
     date: sober ? t(battle.date).split(' · ')[0] : new Date().toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     standing: !w.assets.length || w.rules.strike ? null : left === w.assets.length ? 'all' : left ? 'some' : 'none',
     heroes: crew.filter((c) => c.kills > 0 && c.fate !== 'lost').map((c) => c.name), lost: crew.filter((c) => c.fate === 'lost').map((c) => c.name),
@@ -1760,8 +1792,19 @@ $('paper-close').onclick = () => {
   $('front-page').focus();
 };
 
+/** Where the sun shines into the picture, for its halo. */
+function aimGlow(): void {
+  const { sun: at } = output.glow;
+  sunAt.copy(SUN_DIR).transformDirection(camera.matrixWorldInverse);
+  const ahead = sunAt.z < 0;
+  sunAt.copy(camera.position).addScaledVector(SUN_DIR, 1000).project(camera);
+  at.set(sunAt.x / 2 + 0.5, sunAt.y / 2 + 0.5, ahead ? weather.now.sun : 0);
+}
+let hung = 0; // m, where the clouds begin
+const sunAt = new THREE.Vector3();
 /** Also saves the picture, if photo mode has asked for one: in full resolution. */
 function drawScene(): void {
+  aimGlow();
   if (!studio.open || !studio.wanted) return output.render(scene, camera);
   studio.wanted = false;
   const { scale } = output;
@@ -1779,12 +1822,14 @@ function tick(now: number): void {
   auto.frame(ms);
   const dt = Math.min(0.1, ms / 1000);
   const running = mode === 'flying' && world && !choosing && !upright();
-  screenPad?.show(mode === 'flying' && !choosing, !isGunner() && (!gunsOnly() || !!battle.arcade?.bombs), !!battle.arcade?.bombs, isGunner());
+  const dropping = !!(battle.arcade?.bombs || battle.arcade?.torpedoes);
+  screenPad?.show(mode === 'flying' && !choosing, !isGunner() && (!gunsOnly() || dropping), dropping, isGunner());
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
   if (studio.open) {
     const pad = input.menuPad();
     studio.update(dt, pad.ok, pad.start, pad.back);
+    $('st-wait').hidden = terrain.stats.loading + (cities?.stats.loading ?? 0) < 3;
   } else if (mode !== 'flying') workMenu(input.menuPad());
   else if (choosing) {
     const pad = input.menuPad();
@@ -1820,13 +1865,13 @@ function tick(now: number): void {
     cities.update();
     if (mode === 'menu') {
       const k = cities.progress;
-      $('city').textContent = k < 0.995 ? t('Loading Barcelona in 3D… {n}%', { n: Math.floor(k * 100) }) : t('Barcelona in 3D is ready');
+      $('city').textContent = k < 0.995 ? t('Loading {city} in 3D… {n}%', { city: cityName(), n: Math.floor(k * 100) }) : t('{city} in 3D is ready', { city: cityName() });
     }
   }
   $('city').hidden = !cities;
   terrain.update(camera);
   lamps?.update((x, y) => terrain.heightAt(x, y));
-  traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y));
+  traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
   if (nesting !== null) {
     birds.open(!nesting ? [] : placeOf(battle) === 'delta' || (battle === daily.battle && daily.place === 'delta') ? ['flamingo', 'flamingo', 'gull'] : ['gull'], nesting);
     nesting = null;
@@ -1837,8 +1882,16 @@ function tick(now: number): void {
   weather.preview = !world;
   watched = mode === 'menu' && !title;
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
+  if (!title) {
+    // In the menu they hang over the camera: they never hide the place, and the weather is seen in them.
+    const low = cloudBase(battle), wanted = world ? low : Math.max(low, (terrain.heightAt(0, 0) ?? 600) + orbit.height + 380);
+    clouds.base = hung = world || Math.abs(wanted - hung) > 4000 ? wanted : hung + (wanted - hung) * (1 - Math.exp(-dt * 1.8));
+  } else hung = cloudBase(battle);
   const { now: sky } = weather;
   clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, weather.heaps, sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
+  airUniforms.uAirTime.value = skyTime.value % 1000;
+  airUniforms.uRainOn.value = Math.max(sky.wet * 0.9, 0) * (sky.flakes > 0.5 ? 0 : 1);
+  airUniforms.uDusk.value = output.glow.dusk = 1 - THREE.MathUtils.smoothstep(sky.day, 0.3, 0.85);
   sun.intensity *= 1 - 0.6 * clouds.shadeAt(world?.player ? world.player.pos : camera.position) * Math.min(1, sky.sun * 2);
   sea.update(mode === 'paused' ? 0 : dt * slow, camera.position);
   if (running) for (const p of world!.planes) if (p.alive && p.pos.z < 15 && p.pos.distanceToSquared(camera.position) < 7e5) sea.skim(p, dt * slow);
@@ -1879,7 +1932,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, birds, openPaper, clouds, sea, recorder, studio, openStudio, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, birds, openPaper, clouds, sea, recorder, studio, openStudio, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

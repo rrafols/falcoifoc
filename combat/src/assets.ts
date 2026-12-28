@@ -25,7 +25,7 @@ const tube = (r: number, h: number, x: number, y: number, z: number) => new THRE
 const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
 
 /** A 100 m cargo steamer; the origin is at the waterline. */
-function ship(): THREE.Group {
+export function ship(paint = hullPaint): THREE.Group {
   const g = new THREE.Group();
   const plan = (k: number, l: number) => {
     const s = new THREE.Shape();
@@ -39,11 +39,11 @@ function ship(): THREE.Group {
   };
   const slab = (k: number, l: number, h: number, z: number) => new THREE.ExtrudeGeometry(plan(k, l), { depth: h, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, z);
   add(g, red, slab(0.95, 46, 2.6, -2));
-  add(g, hullPaint, slab(1, 47, 5.4, 0.6));
+  add(g, paint, slab(1, 47, 5.4, 0.6));
   add(g, white, slab(1.01, 47.1, 0.35, 5.6));
   add(g, deck, slab(0.97, 46.6, 0.15, 6));
   // Raised forecastle and poop, hatches, cranes, bridge and funnel.
-  add(g, hullPaint, box(13, 7, 2.4, 38, 0, 6), box(12, 9, 2.2, -41, 0, 6));
+  add(g, paint, box(13, 7, 2.4, 38, 0, 6), box(12, 9, 2.2, -41, 0, 6));
   for (const x of [25, 14, -20, -31]) add(g, black, box(7.5, 5.4, 1.2, x, 0, 6.1));
   add(g, white, box(15, 10.5, 3, -2, 0, 6.1), box(12, 9.6, 2.8, -2, 0, 9.1), box(6.5, 11.5, 2.7, 1.2, 0, 11.9));
   add(g, black, box(0.12, 9.6, 1, 4.5, 0, 13), box(8.6, 0.1, 0.8, -2, 4.86, 10.2), box(8.6, 0.1, 0.8, -2, -4.86, 10.2));

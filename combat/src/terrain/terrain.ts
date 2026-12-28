@@ -88,15 +88,58 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         return (texture2D(grid, (uv * (n - 1.0) + 0.5) / n).rg * 255.0 - 128.0) / 127.0;
       }
 
-      ${SEA_GLSL}`,
+      ${SEA_GLSL}
+      float rockNoise(vec3 p) {
+        vec3 i = floor(p), f = p - i;
+        f = f * f * (3.0 - 2.0 * f);
+        vec2 a = i.xy + i.z * vec2(37.0, 17.0), b = a + vec2(37.0, 17.0);
+        vec4 lo = vec4(hash(a), hash(a + vec2(1, 0)), hash(a + vec2(0, 1)), hash(a + vec2(1, 1))), hi = vec4(hash(b), hash(b + vec2(1, 0)), hash(b + vec2(0, 1)), hash(b + vec2(1, 1)));
+        vec4 m = mix(lo, hi, f.z);
+        return mix(mix(m.x, m.y, f.x), mix(m.z, m.w, f.x), f.y);
+      }
+      /** Light and shade of bare rock, about 1: ledges, cracks and grain, none smaller than a pixel. */
+      float cliffRock(vec3 p, float pixel) {
+        vec3 q = p + 5.0 * sin(p.yzx * 0.043 + p.zxy * 0.021);
+        float sum = 0.0, size = 34.0, much = 0.42;
+        for (int i = 0; i < ${lite ? 3 : 5}; i++) {
+          float seen = 1.0 - smoothstep(0.25, 0.7, pixel / size);
+          if (seen <= 0.0) break;
+          vec3 s = q / size * vec3(1.0, 1.0, 1.9); // layers lie down
+          // Ridged: thin dark cracks between lumps; lit from above, so each lump is brighter on top.
+          float n = rockNoise(s), up = i < 2 ? rockNoise(s + vec3(0.0, 0.0, 0.35)) : 0.5;
+          sum += seen * much * ((n - up) * 1.5 + 0.55 - 1.35 * smoothstep(0.14, 0.0, abs(n - 0.5)) * 0.5 - 0.46);
+          size *= 0.42;
+          much *= 0.84;
+          q = q.yxz + 13.7;
+        }
+        return clamp(1.0 + sum, 0.35, 1.7);
+      }`,
     )
     .replace(
       '#include <map_fragment>',
       `// By the sea there are only hairline gaps to hide, and long skirts would stand in front of a neighbour under the 3D city.
       if (vSkirt * uSkirt > 2.0 && vSurfaceZ < 3.0) discard;
       vec4 photo = texture2D(map, vMapUv);
+      // On a cliff a photo from above is smeared down the face: only its colour is good. The rock is made up, layer by layer.
+      float cliff = length(normalXY(uNormals, vMapUv));
+      cliff = smoothstep(0.7, 0.88, cliff) * smoothstep(20.0, 60.0, vSurfaceZ);
       vec2 parentUv = (vMapUv + uQuadrant) * 0.5;
       if (uMorph < 1.0) photo = mix(texture2D(uParentMap, parentUv), photo, uMorph);
+      if (cliff > 0.0) {
+        vec2 wide = max(fwidth(vWorldPos.xy), vec2(1e-3));
+        float pixel = max(length(wide), fwidth(vWorldPos.z));
+        // Colour of some 12 m around, not of the thin line that is stretched.
+        float texel = float(textureSize(map, 0).x) * length(fwidth(vMapUv)), metres = pixel / max(texel, 1e-4);
+        vec3 tone = textureLod(map, vMapUv, clamp(log2(7.0 / max(metres, 0.05)), 0.0, 5.0)).rgb;
+        // The blue of the shade that the photo was taken in isn't the rock's.
+        float grey = dot(tone, vec3(0.2126, 0.7152, 0.0722));
+        tone = mix(tone, grey * vec3(1.07, 1.0, 0.9), 0.6);
+        // Among trees it is dark, with its ledges showing here and there.
+        float bare = smoothstep(0.045, 0.16, grey);
+        tone *= mix(0.72, 1.0, bare);
+        float rock = cliffRock(vWorldPos, pixel);
+        photo.rgb = mix(photo.rgb, mix(photo.rgb, tone, mix(0.55, 0.82, bare)) * rock, cliff * (1.0 - smoothstep(25.0, 70.0, pixel)));
+      }
       diffuseColor.rgb *= photo.rgb;
       // Judged on a blurred photo, so foam, glitter and boats don't punch holes in the sea.
       vec3 smoothed = texture2D(map, vMapUv, 3.0).rgb;
@@ -250,6 +293,8 @@ export class Terrain extends THREE.Group {
   lodFactor = 2.4; // split a tile when the camera is closer than lodFactor × its size
   /** The 1956-57 photos have about 1 m of detail: 0.9 m per pixel at z17. */
   maxZ = 17;
+  /** For a picture: pixels of the height of the screen; splits until every pixel has one of the photo. 0 = as `lodFactor` says. */
+  sharp = 0;
   maxConcurrent = 20;
   /** Loads allowed at once right now: main.ts lowers it while city tiles are downloading. */
   concurrency = 20;
@@ -369,7 +414,8 @@ export class Terrain extends THREE.Group {
     const want: { t: Tile; d: number }[] = [];
     const step = dt / FADE_TIME;
     const speed = this.velocity.length();
-    const lod = this.lodFactor;
+    // From the lens: closer looks need finer tiles, and there are fewer of them in sight.
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), lod = this.sharp ? Math.max(this.lodFactor, Math.min(this.sharp / (512 * half), (lite ? 1.6 : 3.2) / half)) : this.lodFactor;
 
     // Most visibly coarse first: what is on screen in its place is `sizeM / d` too big.
     const request = (t: Tile, d: number) => {

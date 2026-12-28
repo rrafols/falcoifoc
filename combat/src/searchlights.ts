@@ -1,5 +1,5 @@
-// Searchlights: beams that sweep the night sky until they find a red aircraft, and then hold it. Whoever is
-// in a beam can be seen from any distance (ArcadeWorld.seen).
+// Searchlights: beams that sweep the night sky until they find an aircraft of the other side, and then hold it.
+// An enemy in a beam can be seen from any distance (ArcadeWorld.seen); over an enemy base they look for the player.
 import * as THREE from 'three';
 import { VEIL_GLSL, veilUniforms } from './clouds';
 import { lite } from './device';
@@ -8,6 +8,7 @@ import type { Plane } from './plane';
 const REACH = 3300; // m
 const HALF = 0.018; // radians, half the width of the beam
 const TURN = 0.5; // rad/s
+const SHORE = 1.5; // m over the sea: lower than this it is water
 const HOLD = 14; // s on the same aircraft at most
 
 interface Lamp {
@@ -18,6 +19,10 @@ interface Lamp {
   prey: Plane | null;
   since: number;
   phase: number;
+  /** When it may look for land again. */
+  look: number;
+  /** Until when it only sweeps: after losing somebody, or holding them for long enough. */
+  rest: number;
 }
 
 const to = new THREE.Vector3(), axis = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -35,7 +40,7 @@ function spot(): THREE.CanvasTexture {
 }
 
 export class Searchlights extends THREE.Group {
-  /** Red aircraft in a beam. */
+  /** Aircraft in a beam. */
   readonly lit = new Set<Plane>();
   private lamps: Lamp[];
   private time = Math.random() * 50;
@@ -69,25 +74,46 @@ export class Searchlights extends THREE.Group {
   private map = spot();
   private shine = new THREE.SpriteMaterial({ map: this.map, color: 0xdfeaff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 
-  constructor(places: [east: number, north: number][], private ground: (x: number, y: number) => number | null) {
+  constructor(places: [east: number, north: number][], private ground: (x: number, y: number) => number | null, /** s that each one gives up for, after holding somebody. */ private pause = 0) {
     super();
     this.lamps = places.slice(0, lite ? 3 : 6).map(([x, y], i) => {
       const beam = new THREE.Mesh(this.cone, this.glass), disc = new THREE.Sprite(this.shine);
       beam.frustumCulled = false;
       beam.renderOrder = disc.renderOrder = 7;
       this.add(beam, disc);
-      return { at: new THREE.Vector3(x, y, 0), dir: new THREE.Vector3(0, 0.4, 1).normalize(), beam, disc, prey: null, since: 0, phase: i * 2.1 };
+      return { at: new THREE.Vector3(x, y, 0), dir: new THREE.Vector3(0, 0.4, 1).normalize(), beam, disc, prey: null, since: 0, phase: i * 2.1, look: 0, rest: 0 };
     });
+  }
+
+  /** From the sea to the nearest land, and not beside another one. */
+  private ashore(l: Lamp): void {
+    l.look = this.time + 2;
+    for (let r = 60; r < 4000; r += 60) for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2, x = l.at.x + Math.cos(a) * r, y = l.at.y + Math.sin(a) * r;
+      if ((this.ground(x, y) ?? 0) < SHORE || this.lamps.some((o) => o !== l && Math.hypot(o.at.x - x, o.at.y - y) < 350)) continue;
+      l.at.set(x, y, 0);
+      return;
+    }
   }
 
   step(dt: number, prey: Plane[], bomber: (p: Plane) => boolean): void {
     this.time += dt;
     this.lit.clear();
     for (const l of this.lamps) {
-      l.at.z = Math.max(0, this.ground(l.at.x, l.at.y) ?? l.at.z) + 2;
+      const level = this.ground(l.at.x, l.at.y);
+      if (level !== null && level < SHORE && this.time > l.look) this.ashore(l);
+      l.beam.visible = level !== null && level >= SHORE;
+      if (!l.beam.visible) {
+        l.disc.visible = false;
+        continue;
+      }
+      l.at.z = level! + 2;
       const near = (p: Plane) => p.alive && p.pos.distanceTo(l.at) < REACH * 0.85 && p.pos.z > l.at.z + 60;
-      if (l.prey && (!near(l.prey) || this.time - l.since > HOLD)) l.prey = null;
-      if (!l.prey && Math.random() < dt * 0.6) {
+      if (l.prey && (!near(l.prey) || this.time - l.since > HOLD)) {
+        l.prey = null;
+        l.rest = this.time + this.pause;
+      }
+      if (!l.prey && this.time > l.rest && Math.random() < dt * 0.6) {
         // Bombers first; not everyone on the same one.
         const rate = (p: Plane) => p.pos.distanceTo(l.at) * (bomber(p) ? 0.35 : 1) + this.lamps.filter((o) => o.prey === p).length * 1500;
         l.prey = prey.filter(near).sort((a, b) => rate(a) - rate(b))[0] ?? null;

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
-const files = readdirSync(root + 'src', { recursive: true }).filter((f) => f.endsWith('.ts') && !/^lang|^i18n|battles\.ts|hangar\.ts/.test(f));
+const files = readdirSync(root + 'src', { recursive: true }).filter((f) => f.endsWith('.ts') && !/^lang|^i18n|battles\.ts|hangar\.ts|^cars/.test(f));
 const STRING = /'((?:[^'\\\n]|\\.)*)'/g, plain = (s) => s.replace(/\\(.)/g, '$1');
 const used = new Set();
 for (const f of files) {
@@ -43,6 +43,7 @@ for (const m of read('src/planes/specs.ts').matchAll(/id: '(?:me323|zeppelin|tit
 const page = read('index.html');
 for (const m of page.matchAll(/<(\w+)(?=[^>]*\sdata-t[\s>])[^>]*>([\s\S]*?)<\/\1>/g)) used.add(m[2].trim());
 for (const m of page.matchAll(/data-t-label="([^"]+)"/g)) used.add(m[1]);
+each('src/ground.ts', /\{ name: '([^']+)', points/g);
 used.add('Leave full screen');
 
 let bad = 0;

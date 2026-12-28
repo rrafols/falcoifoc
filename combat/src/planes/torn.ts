@@ -2,6 +2,7 @@
 // inside its holes, and one more mesh with what the hole uncovers: torn edges bent in or out, and the ribs, spars
 // and frames under the skin near it. The shape of an edge is worked out the same way here and in the shader.
 import * as THREE from 'three';
+import { coatOf, coatShader, firstOf, WORN } from './coat';
 import { SHAPES } from './shapes';
 import { meetMesh } from './skin';
 import { GREY, metal, SKINS, type Stuff } from './stuffs';
@@ -42,7 +43,8 @@ const jag = (a: number, s: number): number => {
 function cutMaterial(paint: THREE.MeshStandardMaterial): { material: THREE.MeshStandardMaterial; uniforms: Uniforms } {
   const vec4s = () => ({ value: Array.from({ length: MOST }, () => new THREE.Vector4()) });
   const uniforms: Uniforms = { uHoleAt: vec4s(), uHoleOut: vec4s(), uHoleEdge: vec4s(), uHoleIn: { value: Array.from({ length: MOST }, () => new THREE.Color()) }, uHoles: { value: 0 }, uSkinFrame: { value: new THREE.Matrix4() } };
-  const material = paint.clone();
+  const material = paint.clone(), coat = coatOf(paint);
+  if (coat) Object.assign(uniforms, { uWorn: { value: coat.uWorn.value } });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkinAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkinAt = position;');
@@ -85,8 +87,9 @@ function cutMaterial(paint: THREE.MeshStandardMaterial): { material: THREE.MeshS
         // The skin sinks towards the hole.
         if (!tornInside && tornTo < 0.12) normal = normalize(normal - normalize(mat3(viewMatrix) * mat3(uSkinFrame) * tornAway + 1e-5) * 0.7 * smoothstep(0.1, 0.0, tornTo));`)
       .replace('#include <opaque_fragment>', 'if (tornInside) outgoingLight *= 0.3;\n#include <opaque_fragment>');
+    if (coat) coatShader(s, { ...coat, uWorn: uniforms.uWorn });
   };
-  material.customProgramCacheKey = () => 'torn';
+  material.customProgramCacheKey = () => (coat ? 'torn-coat' : 'torn');
   return { material, uniforms };
 }
 interface Uniforms {
@@ -141,7 +144,9 @@ const from = V(), way = V();
 /** The holes of one mesh. */
 export class Torn {
   private holes: Hole[] = [];
-  private paint: THREE.MeshStandardMaterial;
+  paint: THREE.MeshStandardMaterial;
+  /** As it left the factory: gone with it (coat.ts). */
+  private first: THREE.Material;
   private cut: ReturnType<typeof cutMaterial>;
   private edges = new THREE.Mesh(new THREE.BufferGeometry(), bones);
   /** Drawn with its holes: near enough. */
@@ -149,6 +154,7 @@ export class Torn {
 
   constructor(readonly mesh: THREE.Mesh, private root: THREE.Object3D, private id: PlaneId) {
     this.paint = mesh.material as THREE.MeshStandardMaterial;
+    this.first = firstOf(this.paint);
     this.cut = cutMaterial(this.paint);
     if (!bones.envMap) bones.envMap = this.paint.envMap;
     this.edges.userData.mark = true;
@@ -157,7 +163,14 @@ export class Torn {
     mesh.material = this.cut.material;
     const { uniforms } = this.cut;
     mesh.onBeforeRender = () => void uniforms.uSkinFrame.value.copy(mesh.matrixWorld);
-    this.paint.addEventListener('dispose', this.dispose);
+    this.first.addEventListener('dispose', this.dispose);
+  }
+
+  /** The paint gets older. */
+  wear(paint: THREE.MeshStandardMaterial, level: number): void {
+    this.paint = paint;
+    if (this.cut.uniforms.uWorn) this.cut.uniforms.uWorn.value = level / (WORN - 1);
+    if (!this.near) this.mesh.material = paint;
   }
 
   /** Far away, holes can't be seen. */
@@ -176,7 +189,7 @@ export class Torn {
   }
 
   readonly dispose = (): void => {
-    this.paint.removeEventListener('dispose', this.dispose);
+    this.first.removeEventListener('dispose', this.dispose);
     this.cut.material.dispose();
     this.edges.geometry.dispose();
   };

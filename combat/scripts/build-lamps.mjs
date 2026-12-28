@@ -21,6 +21,8 @@ const PLACES = {
   pedraforca: { at: [42.2395, 1.7055], half: 10000, rural: true, parts: { pedraforca: '42.150,1.586,42.330,1.826' } },
   montserrat: { at: [41.602, 1.815], half: 10000, rural: true, bright: [41.5935, 1.8378, 420], parts: { montserrat: '41.512,1.695,41.692,1.935' } },
   costabrava: { at: [42.055, 3.205], half: 10000, rural: true, parts: { costabrava: '41.965,3.084,42.145,3.326' } },
+  tarragona: { at: [41.108, 1.256], half: 10000, parts: { tarragona: '41.018,1.137,41.198,1.375' } },
+  girona: { at: [41.985, 2.82], half: 10000, parts: { girona: '41.895,2.699,42.075,2.941' } },
   delta: { at: [40.72, 0.85], half: 10000, rural: true, parts: { delta: '40.630,0.731,40.810,0.969' } },
 };
 

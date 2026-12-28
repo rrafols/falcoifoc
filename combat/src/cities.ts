@@ -306,8 +306,14 @@ class PlacementPlugin {
     const place = placementAt(this.origin, X, Y, Z);
     scene.matrix.premultiply(this.groupInverse.clone().multiply(place));
     scene.matrixAutoUpdate = false;
+    const lit = new Map<THREE.Material, THREE.Material>();
     scene.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      let m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      // The older towns (Tarragona, Girona) come without lighting, and would shine at night.
+      if (m instanceof THREE.MeshBasicMaterial) {
+        if (!lit.has(m)) lit.set(m, new THREE.MeshStandardMaterial({ map: m.map, color: m.color, side: m.side, roughness: 1, metalness: 0, flatShading: !(o as THREE.Mesh).geometry.attributes.normal }));
+        (o as THREE.Mesh).material = m = lit.get(m)!;
+      }
       if (m && 'map' in m) {
         (m as THREE.MeshBasicMaterial).fog = true;
         o.receiveShadow = true; // the aircraft's

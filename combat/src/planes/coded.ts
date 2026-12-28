@@ -2,14 +2,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lite } from '../device';
+import { airUniforms, coatPaint, coatSolid, markHome, pipesOf } from './coat';
 import { buildDetailed, type Section } from './detailed';
+import { FLAMES, flameGeometry } from './flames';
 import { airfoil, loft, surface, type Station } from './geometry';
 import { Livery, type View } from './livery';
 import type { ModelFactory, PlaneModel } from './model';
 import { isOwn, ownName, parseOwn } from './own';
 import { paintTextures, type PaintTextures } from './paint';
 import type { PlaneShape, WingShape } from './shapes';
-import { SPECS, type PlaneId } from './specs';
+import { SPECS } from './specs';
 
 type Material = 'paint' | 'metal' | 'dark' | 'glass' | 'leather' | 'steel' | 'yellow' | 'glow';
 type V3 = [number, number, number];
@@ -70,6 +72,8 @@ export const MATERIALS: Omit<Record<Material | 'dome', THREE.Material>, 'paint'>
 MATERIALS.dome.onBeforeCompile = (s) => {
   s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(diffuseColor.a, 0.92, pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5));\n#include <opaque_fragment>');
 };
+
+for (const m of Object.values(MATERIALS)) if (m instanceof THREE.MeshStandardMaterial) coatSolid(m);
 
 let reflections: THREE.Texture | null = null;
 /** Sky reflections for every aircraft; call before building models. */
@@ -146,10 +150,10 @@ function openLoft(rows: THREE.Vector3[][]): THREE.BufferGeometry {
 }
 
 /** Head with helmet and goggles, and shoulders; (x, z) is the centre of the head. */
-function pilot(on: Part, x: number, z: number): void {
-  on.add('leather', new THREE.SphereGeometry(0.125, 20, 14).scale(1, 0.88, 1.08).translate(x, 0, z));
-  for (const s of [1, -1]) on.add('steel', new THREE.SphereGeometry(0.042, 12, 8).scale(0.5, 1, 0.8).translate(x + 0.112, s * 0.045, z + 0.025));
-  on.add('dark', new THREE.TorusGeometry(0.119, 0.014, 6, 24).scale(1, 0.9, 1).translate(x, 0, z + 0.028));
+function pilot(on: Part, x: number, z: number, head: Part): void {
+  head.add('leather', new THREE.SphereGeometry(0.125, 20, 14).scale(1, 0.88, 1.08).translate(x, 0, z));
+  for (const s of [1, -1]) head.add('steel', new THREE.SphereGeometry(0.042, 12, 8).scale(0.5, 1, 0.8).translate(x + 0.112, s * 0.045, z + 0.025));
+  head.add('dark', new THREE.TorusGeometry(0.119, 0.014, 6, 24).scale(1, 0.9, 1).translate(x, 0, z + 0.028));
   on.add('leather', new THREE.SphereGeometry(1, 18, 12).scale(0.15, 0.245, 0.15).translate(x - 0.03, 0, z - 0.24));
   on.add('yellow', new THREE.TorusGeometry(0.085, 0.035, 8, 18).translate(x, 0, z - 0.12)); // scarf
 }
@@ -163,24 +167,29 @@ interface Kit {
   surfaces: (Prepared & { role: 'left' | 'right' | 'elevator' | 'rudder'; axis: THREE.Vector3; on: Section })[];
   /** With their engine: they go with the wing if it comes off. */
   props: (Prepared & { on: Section | null })[];
+  head: Prepared | null;
   eye: THREE.Vector3;
 }
 const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
 /** `skinOf`: bullets tear holes in it (torn.ts). */
-const skin = (textures: PaintTextures, id: PlaneId) => Object.assign(new THREE.MeshStandardMaterial({
+const skin = (textures: PaintTextures, shape: PlaneShape) => {
+  const m = Object.assign(new THREE.MeshStandardMaterial({
   map: textures.map, normalMap: textures.normals, roughnessMap: textures.surface, metalnessMap: textures.surface,
   normalScale: new THREE.Vector2(1, -1), roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: reflections,
-}), { userData: { skinOf: id } });
+}), { userData: { skinOf: shape.id } });
+  coatPaint(m, shape);
+  return m;
+};
 
 export async function codedModel(shape: PlaneShape): Promise<ModelFactory> {
   const own = isOwn(shape.paint) ? parseOwn(shape.paint) : null;
   if (!own?.number) return (await build(shape)).make;
   const first = await build(shape), plain = await paintTextures({ ...shape, paint: ownName({ ...own, number: 0 }) });
-  return Object.assign(first.make, { mates: first.again(skin(plain, shape.id), () => plain.dispose()) });
+  return Object.assign(first.make, { mates: first.again(skin(plain, shape), () => plain.dispose()) });
 }
 async function build(shape: PlaneShape): Promise<{ make: ModelFactory; again(paint: THREE.Material, release: () => void): ModelFactory }> {
-  const livery = new Livery(shape), textures = await paintTextures(shape), paint = skin(textures, shape.id);
+  const livery = new Livery(shape), textures = await paintTextures(shape), paint = skin(textures, shape);
   const mats: Record<string, THREE.Material> = { ...MATERIALS, paint };
   /** All of it once more, with another skin on the same parts; it is freed with the first one. */
   const both = (kit: Kit, all: Record<string, THREE.Material>, release: () => void) => {
@@ -201,11 +210,12 @@ async function build(shape: PlaneShape): Promise<{ make: ModelFactory; again(pai
   };
   if (!shape.detail) return both(simple(shape, livery), mats, () => textures.dispose());
   const built = buildDetailed(shape, shape.detail, livery, lite), solid = built.palette.material(reflections);
+  coatSolid(solid);
   const ready = (p: { pivot: THREE.Vector3; build(): Prepared['meshes'] }): Prepared => ({ pivot: p.pivot, meshes: p.build() });
   const { wingL, wingR, tipL, tipR, tail } = built.sections;
   return both({
     fixed: ready(built.body), loose: { wingL: ready(wingL), wingR: ready(wingR), tipL: ready(tipL), tipR: ready(tipR), tail: ready(tail) },
-    surfaces: built.hinged.map((h) => ({ ...ready(h.part), role: h.role, axis: h.part.axis, on: h.on })), props: built.props.map((q) => ({ ...ready(q.part), on: q.on })), eye: built.eye,
+    surfaces: built.hinged.map((h) => ({ ...ready(h.part), role: h.role, axis: h.part.axis, on: h.on })), props: built.props.map((q) => ({ ...ready(q.part), on: q.on })), head: built.head && ready(built.head), eye: built.eye,
   }, { ...mats, solid }, () => {
     textures.dispose();
     solid.roughnessMap!.dispose();
@@ -431,10 +441,11 @@ function simple(shape: PlaneShape, livery: Livery): Kit {
 
   // --- Cockpit
   const c = shape.cockpit;
+  let head: Part;
   const eye = new THREE.Vector3(c.x + 0.05, 0, c.z + c.height * 0.85);
   if (c.open) {
     body.add('dark', new THREE.CylinderGeometry(1, 1, 0.05, 20).rotateX(Math.PI / 2).scale(c.length / 2, c.width, 1).translate(c.x, 0, c.z + 0.03));
-    pilot(body, c.x - 0.08, c.z + 0.2);
+    pilot(body, c.x - 0.08, c.z + 0.2, head = new Part(livery, new THREE.Vector3(c.x - 0.08, 0, c.z + 0.08)));
     body.add('leather', new THREE.TorusGeometry(1, 0.075, 8, 32).scale(c.length / 2, c.width, 0.5).translate(c.x, 0, c.z + 0.05)); // padded rim
     body.add('leather', new THREE.SphereGeometry(1, 14, 10).scale(0.26, 0.13, 0.17).translate(c.x - c.length * 0.62, 0, c.z + 0.1)); // headrest
     // Windscreen: three panes.
@@ -470,7 +481,7 @@ function simple(shape: PlaneShape, livery: Livery): Kit {
       const pts = arch(x, k);
       for (let j = 1; j < pts.length; j++) body.add('metal', between(pts[j - 1], pts[j], 0.028, 1));
     }
-    pilot(body, c.x - 0.06, c.z + c.height * 0.52);
+    pilot(body, c.x - 0.06, c.z + c.height * 0.52, head = new Part(livery, new THREE.Vector3(c.x - 0.06, 0, c.z + c.height * 0.52 - 0.12)));
   }
   if (shape.glassNose) {
     const { x, length, radius, z } = shape.glassNose;
@@ -488,7 +499,7 @@ function simple(shape: PlaneShape, livery: Livery): Kit {
   const prepared = (p: Part): Prepared => ({ pivot: p.pivot, meshes: p.finish() });
   const on = (p: Part): Section => (p === outer[1] ? 'wingL' : p === outer[-1] ? 'wingR' : p === tips[1] ? 'tipL' : p === tips[-1] ? 'tipR' : 'tail');
   return {
-    fixed: prepared(body), eye,
+    fixed: prepared(body), head: prepared(head), eye,
     loose: { wingL: prepared(outer[1]), wingR: prepared(outer[-1]), tipL: prepared(tips[1]), tipR: prepared(tips[-1]), tail: prepared(tail) },
     surfaces: [...rudders.map((r) => ({ ...prepared(r), role: 'rudder' as const, axis: Z, on: 'tail' as const })), ...hinged.map((h) => ({ ...prepared(h.part), role: h.role, axis: Y, on: on(h.on) }))],
     props: props.map((p) => ({ ...prepared(p), on: null })),
@@ -496,9 +507,25 @@ function simple(shape: PlaneShape, livery: Livery): Kit {
 }
 
 /** Instances share everything but the transforms of their moving parts. */
-function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, eye }: Kit, mats: Record<string, THREE.Material>, release: () => void): ModelFactory {
+function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, head, eye }: Kit, mats: Record<string, THREE.Material>, release: () => void): ModelFactory {
   const disc = new THREE.MeshBasicMaterial({ color: 0x20201c, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
   const discs = shape.engines.map((en) => new THREE.CircleGeometry(Math.max(en.prop, 0.01), 48).rotateY(Math.PI / 2));
+
+  for (const p of [...Object.values(loose), fixed, ...props, ...surfaces]) for (const m of p.meshes) if (m.mat === 'paint') markHome(m.geometry, p.pivot);
+  // Where each part of the wing begins, which is where it bends.
+  const inner = (p: Prepared): THREE.Vector3 => {
+    const box = new THREE.Box3(), at = new THREE.Vector3();
+    for (const m of p.meshes) {
+      m.geometry.computeBoundingBox();
+      box.union(m.geometry.boundingBox!);
+    }
+    return box.isEmpty() ? at : at.set(0, box.min.y > 0 ? box.min.y : box.max.y, (box.min.z + box.max.z) / 2);
+  };
+  const bends = { wingL: inner(loose.wingL), wingR: inner(loose.wingR), tipL: inner(loose.tipL), tipR: inner(loose.tipR) };
+  // Struts and wires hold a biplane; long wings give more.
+  const soft = THREE.MathUtils.clamp(SPECS[shape.id].span / 11, 0.8, 1.9) * (shape.wings.length > 1 ? 0.3 : 1);
+  const pipes = pipesOf(shape), semi = shape.wings[0].semispan;
+  const burning = shape.engines.map((_, i) => pipes.filter((p) => shape.engines.reduce((best, e, k) => (Math.abs(e.at[1] - p.at[1]) + 0.2 * Math.abs(e.at[0] - p.at[0]) < Math.abs(shape.engines[best].at[1] - p.at[1]) + 0.2 * Math.abs(shape.engines[best].at[0] - p.at[0]) ? k : best), 0) === i)).map((own) => (own.length ? flameGeometry(own) : null));
 
   const create = (): PlaneModel => {
     const root = new THREE.Group();
@@ -528,9 +555,20 @@ function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, eye }: Kit
       return { blades, d };
     });
     const deg = THREE.MathUtils.degToRad;
+    const flames = burning.map((g, i) => {
+      if (!g) return null;
+      const f = new THREE.Mesh(g, FLAMES[0]), y = Math.abs(shape.engines[i].at[1]), side = shape.engines[i].at[1] > 0;
+      f.renderOrder = 6;
+      f.userData.flame = true;
+      (y > 0.74 * semi ? sections[side ? 'tipL' : 'tipR'] : y > 0.42 * semi ? sections[side ? 'wingL' : 'wingR'] : root).add(f);
+      return f;
+    });
+    const face = head && make(head), wings = [['wingL', root, 1], ['wingR', root, -1], ['tipL', wingL, 1], ['tipR', wingR, -1]] as const;
+    let bend = 0, time = 0, turn = 0, nod = 0;
     return {
       root,
       eye,
+      pipes: pipes.map((p) => new THREE.Vector3(...p.at)),
       sections,
       stopEngine: (i) => void stopped.add(i),
       startEngine: (i) => void stopped.delete(i),
@@ -539,7 +577,30 @@ function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, eye }: Kit
           const on = s.throttle > 0 && !stopped.has(i);
           blades.rotation.x += s.dt * (on ? 18 + 45 * s.throttle : 1.5); // stroboscopic on purpose
           d.visible = on && shape.engines[i].prop > 0;
+          const f = flames[i];
+          if (f) {
+            f.visible = on && (airUniforms.uDusk.value > 0.15 || !!s.boost);
+            f.material = FLAMES[s.boost ? 1 : 0];
+          }
         });
+        time += s.dt;
+        bend += (THREE.MathUtils.clamp((s.load ?? 1) - 1, -2, 8) - bend) * (1 - Math.exp(-s.dt * 7));
+        const shake = s.shake ?? 0;
+        for (const [name, parent, side] of wings) {
+          const node = sections[name];
+          // Not once it has come off.
+          if (node.parent !== parent) continue;
+          const tip = parent !== root, at = bends[name], quiver = shake * 0.011 * Math.sin(time * (tip ? 71 : 53) + side) * Math.sin(time * 7.3 + side * 2);
+          const a = side * (deg((tip ? 0.55 : 0.3) * bend) * soft + quiver), c = Math.cos(a), z = Math.sin(a);
+          node.rotation.x = a;
+          node.position.set(0, at.y - (at.y * c - at.z * z), at.z - (at.y * z + at.z * c));
+        }
+        if (face) {
+          const l = s.look, ease = 1 - Math.exp(-s.dt * 5);
+          turn += ((l ? THREE.MathUtils.clamp(Math.atan2(l.y, l.x), -1.5, 1.5) : -0.25 * s.roll) - turn) * ease;
+          nod += ((l ? THREE.MathUtils.clamp(Math.atan2(l.z, Math.hypot(l.x, l.y)), -0.5, 0.9) : 0) - nod) * ease;
+          face.rotation.set(0, -nod, turn, 'ZYX');
+        }
         for (const { node, role, axis } of moving) {
           node.quaternion.setFromAxisAngle(axis, role === 'rudder' ? s.yaw * deg(22) : role === 'elevator' ? s.pitch * deg(20) : s.roll * deg(role === 'left' ? -18 : 18));
         }
@@ -548,7 +609,8 @@ function assemble(shape: PlaneShape, { fixed, loose, surfaces, props, eye }: Kit
   };
   return Object.assign(create, {
     dispose() {
-      for (const p of [...Object.values(loose), fixed, ...props, ...surfaces]) for (const m of p.meshes) m.geometry.dispose();
+      for (const p of [...Object.values(loose), fixed, ...props, ...surfaces, ...(head ? [head] : [])]) for (const m of p.meshes) m.geometry.dispose();
+      for (const g of burning) g?.dispose();
       for (const g of discs) g.dispose();
       mats.paint.dispose();
       disc.dispose();

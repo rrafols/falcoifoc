@@ -55,10 +55,10 @@ interface Look extends WeatherRules {
   wind: number; // m/s
 }
 
-const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, heaps: 0.4, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
+const SUNNY: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, heaps: 0.32, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, sight: 20000, gust: 0, seek: 1, cool: 1, ice: 0, lightning: 0 };
 const LOOKS: Record<WeatherId, Look> = {
   sunny: SUNNY,
-  cloudy: { ...SUNNY, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 1.1e-4, sun: 0.35, cover: 0.8, heaps: 0.66, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, sight: 6000, gust: 0.15 },
+  cloudy: { ...SUNNY, horizon: '#aab4be', zenith: '#7f8d9b', cloud: '#9aa3ad', fog: 1.1e-4, sun: 0.12, cover: 0.92, heaps: 0.72, light: 0.3, ambient: 0.92, waves: 1.15, wind: 6, sight: 6000, gust: 0.15 },
   rain: { ...SUNNY, horizon: '#98a3ad', zenith: '#6b757f', cloud: '#79828b', fog: 4.6e-4, sun: 0.05, cover: 1, heaps: 0.84, light: 0.16, ambient: 0.78, wet: 0.8, waves: 1.35, fall: 0.7, wind: 9, sight: 2700, gust: 0.4, seek: 0.8, cool: 1.45 },
   storm: { ...SUNNY, horizon: '#707b86', zenith: '#3b444d', cloud: '#454d56', fog: 6.2e-4, sun: 0, cover: 1, heaps: 0.92, light: 0.07, ambient: 0.56, wet: 1, waves: 1.7, fall: 1, wind: 16, sight: 2100, gust: 1, seek: 0.65, cool: 1.6, lightning: 1 },
   snow: { ...SUNNY, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 9e-4, sun: 0.05, cover: 1, heaps: 0.78, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, sight: 1700, gust: 0.35, seek: 0.7, cool: 1.8, ice: 1 },
@@ -152,7 +152,11 @@ function atClock(l: Look, clock: number, sun: THREE.Vector3, moon: Moon): Mixed 
   return m;
 }
 
-const CHANGE = 9, QUICK = 5; // s to go from one weather to another, in the battle and in the menu
+const CHANGE = 7, QUICK = 3.2; // s to go from one weather to another, in the battle and in the menu
+/** Seen from the first moment, and with a soft landing. */
+const ease = (k: number) => { const s = 1 - (1 - k) ** 2.4; return s * Math.min(1, 0.35 + 3.5 * k); };
+/** The clouds of the menu, which hang over its camera. */
+const HEAPS: Record<WeatherId, number> = { sunny: 0.22, cloudy: 0.7, rain: 0.82, storm: 0.92, snow: 0.76 };
 const NEAR = 6; // s of thunder at most
 
 export class Weather extends THREE.Group {
@@ -173,6 +177,8 @@ export class Weather extends THREE.Group {
   /** As it is right now; also read by the battle, which keeps this object. */
   readonly now: Mixed = mixed(SUNNY);
   readonly wind = new THREE.Vector3();
+  /** Of the menu's clouds. */
+  private puffs = [HEAPS.sunny, HEAPS.sunny];
   private from = mixed(SUNNY);
   private to = mixed(SUNNY);
   private k = 1;
@@ -205,6 +211,7 @@ export class Weather extends THREE.Group {
     this.made = make;
     if (time) this.passed = 0;
     const same = this.kind === id;
+    if (!same) this.puffs = [THREE.MathUtils.lerp(this.puffs[0], this.puffs[1], ease(this.k)), HEAPS[id]];
     this.kind = id;
     this.glide = null;
     if (gradually) {
@@ -228,11 +235,11 @@ export class Weather extends THREE.Group {
 
   /** How much there is of the clouds to fly into. */
   get heaps(): number {
-    return this.preview ? Math.min(this.now.heaps, 0.4 - 0.08 * this.now.cover) : this.now.heaps;
+    return this.preview ? THREE.MathUtils.lerp(this.puffs[0], this.puffs[1], ease(this.k)) : this.now.heaps;
   }
 
   private blend(): void {
-    const { now, from, to } = this, k = THREE.MathUtils.smoothstep(this.k, 0, 1);
+    const { now, from, to } = this, k = ease(this.k);
     for (const key of Object.keys(to) as (keyof Mixed)[]) {
       const a = from[key], b = to[key];
       if (typeof b === 'number') (now[key] as number) = (a as number) + (b - (a as number)) * k;
@@ -257,7 +264,7 @@ export class Weather extends THREE.Group {
     }
     const g = this.glide;
     if (g && dt > 0) {
-      g.k = Math.min(1, g.k + dt / (2 + 2.2 * Math.abs(g.by)));
+      g.k = Math.min(1, g.k + dt / (1.4 + 1.3 * Math.abs(g.by)));
       this.clock = (g.from + g.by * THREE.MathUtils.smoothstep(g.k, 0, 1) + 4) % 4;
       if (g.k === 1) {
         this.clock = Math.round(this.clock) % 4;

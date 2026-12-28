@@ -19,6 +19,8 @@ export interface Built {
   hinged: { part: Piece; role: 'left' | 'right' | 'elevator' | 'rudder'; on: Section }[];
   /** Per engine, and the section it goes with. */
   props: { part: Piece; on: Section | null }[];
+  /** The pilot's, to look round with. */
+  head: Piece | null;
   eye: THREE.Vector3;
 }
 
@@ -98,7 +100,8 @@ export function buildDetailed(shape: PlaneShape, d: Detail, livery: Livery, lite
   for (const p of pods) for (const side of sidesOf(p.hull.y, p.hull.single)) hull(p, p.y && p.x1 < tailFront + 0.3 && p.x0 > tailFront - 4 && p.x1 - p.x0 < 2 ? tail : partAt(p.y * side), side);
   // Some have their own sight among the small things.
   const sight = spec.guns.length > 0 && !d.bits.some((b) => !b.from[1] && !b.to[1] && b.kind !== 'wire' && d.canopies.some(({ eye }) => Math.min(b.from[0], b.to[0]) < eye[0] + 0.7 && Math.max(b.from[0], b.to[0]) > eye[0] + 0.2 && Math.abs(b.from[2] - eye[2]) < 0.15));
-  for (const { cab, host } of cabins) buildCabin(body, cab, host, q, sight);
+  let head: Piece | null = null;
+  for (const { cab, host } of cabins) buildCabin(body, cab, host, q, sight, (e) => (head ? null : (head = piece([e[0] - 0.08, e[1], e[2] - 0.1]))));
 
   // --- Wings and tailplane, with what moves on them
   const wing = (s: Surface, tailplane: boolean, first: boolean) => {
@@ -288,7 +291,7 @@ export function buildDetailed(shape: PlaneShape, d: Detail, livery: Livery, lite
   usual(d, shape, foils[d.wings.indexOf(widest)], { body, sections, partAt }, lite);
 
   const eye = d.canopies[0]?.eye ?? [shape.cockpit.x, 0, shape.cockpit.z + shape.cockpit.height * 0.85];
-  return { palette, body, sections, hinged, props, eye: new THREE.Vector3(...eye) };
+  return { palette, body, sections, hinged, props, head, eye: new THREE.Vector3(...eye) };
 }
 
 /** What every aircraft of the game has, where the details don't say otherwise: guns, gunners, lights. */

@@ -4,8 +4,8 @@ import type { Replay } from './replay';
 import { t } from './i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const FAR = 900; // m from the aircraft
-const SPEED = 24; // m/s, ×5 in a hurry
+const FAR = 900, WIDE = 7000; // m from the aircraft; from the middle of the place, without a battle
+const SPEED = 24, FAST = 130; // m/s, ×5 in a hurry
 const fwd = new THREE.Vector3(), left = new THREE.Vector3(), move = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
 
 export class Studio {
@@ -24,6 +24,8 @@ export class Studio {
   private keys = new Set<string>();
   private fingers = new Map<number, { x: number; y: number }>();
   private scrubbing = false;
+  /** A picture of the place alone. */
+  private wide = false;
 
   constructor(private camera: THREE.PerspectiveCamera, private surface: (x: number, y: number) => number | null, private closed: () => void) {
     const pad = $('st-view');
@@ -68,8 +70,9 @@ export class Studio {
   }
 
   /** From where the camera is now. */
-  enter(focus: THREE.Vector3, replay: Replay | null): void {
+  enter(focus: THREE.Vector3, replay: Replay | null, place = false): void {
     this.open = true;
+    this.wide = place;
     this.wanted = false;
     this.replay = replay;
     this.playing = !!replay;
@@ -132,7 +135,7 @@ export class Studio {
     const dx = e.clientX - was.x, dy = e.clientY - was.y, one = this.fingers.size === 1, k = (this.fov * Math.PI) / 180 / window.innerHeight;
     if (one && !(e.buttons & 6)) this.turn(dx * k, dy * k);
     else {
-      const near = Math.max(6, this.pos.distanceTo(this.focus));
+      const near = Math.min(1500, Math.max(6, this.pos.distanceTo(this.focus)));
       const other = [...this.fingers].find(([id]) => id !== e.pointerId)?.[1];
       this.axes();
       this.pos.addScaledVector(left, dx * k * near * 0.6).addScaledVector(UP, dy * k * near * 0.6);
@@ -174,7 +177,7 @@ export class Studio {
     if (move.lengthSq() > 0) {
       this.hold();
       this.axes();
-      const v = SPEED * dt * (quick ? 5 : 1);
+      const v = (this.wide ? FAST : SPEED) * dt * (quick ? 5 : 1);
       this.pos.addScaledVector(fwd, move.x * v).addScaledVector(left, move.y * v).addScaledVector(UP, move.z * v);
     }
     const r = this.replay;
@@ -203,7 +206,8 @@ export class Studio {
       return fov;
     }
     move.copy(pos).sub(this.focus);
-    if (move.length() > FAR) pos.copy(this.focus).add(move.setLength(FAR));
+    const far = this.wide ? WIDE : FAR;
+    if (move.length() > far) pos.copy(this.focus).add(move.setLength(far));
     const g = this.surface(pos.x, pos.y);
     if (g !== null) pos.z = Math.max(pos.z, g + 1.5);
     this.axes();

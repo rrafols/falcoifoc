@@ -1,5 +1,6 @@
 // The battles. Positions are kilometres east and north of the battle's centre; altitudes are above sea
 // level. Numbers of aircraft are scaled down from the real ones to keep the fights readable.
+import type { Force } from './ground';
 import type { Role } from './pilot';
 import type { PlaneId, Side } from './planes/specs';
 import type { TimeId } from './weather';
@@ -19,7 +20,7 @@ export interface Group {
   news?: string;
 }
 
-export type TargetKind = 'truck' | 'parked' | 'bridge' | 'positions' | 'gun' | 'boat';
+export type TargetKind = 'parked' | 'bridge' | 'positions' | Force;
 
 /** One wave of the arcade mode. */
 export interface Wave {
@@ -32,6 +33,10 @@ export interface Wave {
   ground?: number;
   /** Lorries on `road`; the wave lasts until they are destroyed or have got through. */
   column?: number;
+  /** Enemy ships on their way along `road`, the first ones ahead; the wave lasts until they are sunk or in port. */
+  convoy?: Force[];
+  /** What must be gone from `base` for the wave to be over. */
+  raid?: Force[];
 }
 
 export interface TargetGroup {
@@ -88,9 +93,19 @@ export interface ArcadeRules {
   strike?: number;
   /** Bombs of the player's aircraft instead of missiles. */
   bombs?: number;
-  /** The road of the lorries, and how many may get through. */
+  /** The same, torpedoes. */
+  torpedoes?: number;
+  /** The road of the lorries or the course of the ships, and how many may get through. */
   road?: [east: number, north: number][];
   leak?: number;
+  /** An enemy base to raid: what there is, m from the centre, and heading (radians). While its hangars stand, fighters take off from them. */
+  /** The same for a base of the player's side: its guns fire at the enemy. What the enemy comes for are the `assets`. */
+  guard?: ArcadeRules['base'];
+  /** Warships of the player's side that sail with the `assets`, which follow the `road`. */
+  escort?: Force[];
+  /** Its runway: the middle, the heading (radians) and how long it is, m. */
+  runway?: [east: number, north: number, heading: number, long: number];
+  base?: [kind: Force, east: number, north: number, heading: number][];
   /** Show the 3D model of the city. */
   city?: boolean;
   /** By the sea: the enemy's forces are gunboats, not lorries. */

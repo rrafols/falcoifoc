@@ -12,6 +12,7 @@ import { enemyOf, SPECS, type PlaneId, type PlaneSpec, type Side } from './plane
 import { BRIDGE_BAY, burn, makeTargets, type GroundTarget } from './targets';
 import type { Terrain } from './terrain/terrain';
 import { segmentBox } from './segment';
+import { Casings, CASES_TO } from './casings';
 import { Tracers, type Bullet } from './tracers';
 
 interface Bomb {
@@ -49,6 +50,10 @@ export class World extends THREE.Group {
   readonly pilots = new Map<Plane, Pilot>();
   readonly targets: GroundTarget[] = [];
   readonly tracers = new Tracers();
+  readonly casings = new Casings();
+  /** The camera, at the last frame. */
+  protected readonly viewer = new THREE.Vector3();
+  private running = new WeakMap<Plane, { on: boolean; hard: boolean }>();
   readonly bombs: Bomb[] = [];
   player: Plane | null = null;
   time = 0;
@@ -82,7 +87,7 @@ export class World extends THREE.Group {
     protected events: WorldEvents,
   ) {
     super();
-    this.add(this.tracers);
+    this.add(this.tracers, this.casings);
     this.flakTimers = battle.flak.map(() => Math.random() * 2);
     this.bomberTotal = battle.groups.filter((g) => g.role === 'bomber').reduce((n, g) => n + g.count, 0);
     for (const g of battle.ground) this.targets.push(...makeTargets(g, (lat, lon) => this.toWorld(lat, lon), models));
@@ -315,6 +320,7 @@ export class World extends THREE.Group {
       p.step(dt);
       this.guns(p, dt);
       this.wear(p, dt);
+      this.cough(p);
       this.checkGround(p);
       const role = this.pilots.get(p)?.orders.role;
       if (p.alive && role === 'bomber' && this.pilots.get(p)!.bombed && p.pos.distanceTo(this.goalPoint) > 9000) this.leave(p);
@@ -322,12 +328,13 @@ export class World extends THREE.Group {
     this.dropPending();
     this.flak(dt);
     this.tracers.step(dt);
+    this.casings.step(dt);
     this.hits();
     this.fallBombs(dt);
     for (const t of this.targets) {
       if (t.hp > 0 || t.kind === 'bridge') continue;
       t.burnt += dt;
-      if (t.burnt < 150) this.effects.trail(tmp.copy(t.pos).setZ(t.pos.z + 1.5), new THREE.Vector3(3, 1.5, 9), 1, t.burnt < 60, t.kind === 'parked' || t.kind === 'boat' ? 4 : 2.8, dt * 0.6);
+      if (t.burnt < 150) this.effects.trail(tmp.copy(t.pos).setZ(t.pos.z + 1.5), new THREE.Vector3(3, 1.5, 9), 1, t.burnt < 60, t.half[0] > 14 ? 7 : t.kind === 'parked' || t.kind === 'boat' || t.kind === 'fuel' ? 4 : 2.8, dt * 0.6);
     }
     this.judge();
   }
@@ -374,6 +381,7 @@ export class World extends THREE.Group {
             // Guns converge 250 m ahead.
             const dir = this.assist(p, at, g.speed) ?? tmp.copy(p.pos).addScaledVector(p.fwd, 250).sub(at).normalize();
             this.shoot(p, at, dir, g.speed, g.damage, 0.0028);
+            if (at.distanceTo(this.viewer) < CASES_TO) this.casings.eject(at, p.vel, p.fwd, p.left, p.up);
           }
         }
       }
@@ -401,6 +409,22 @@ export class World extends THREE.Group {
       const fly = near / 750;
       const dir = tmp.copy(best.pos).addScaledVector(best.vel, fly).addScaledVector(p.vel, -fly).sub(at).normalize();
       this.shoot(p, at, dir, 750, 0.7, 0.045);
+    }
+  }
+
+  /** Smoke out of the exhausts when the engine starts, and when it is given everything. */
+  private cough(p: Plane): void {
+    const { pipes } = p.model, on = p.alive && p.arcade?.power !== 0, hard = on && !!p.arcade?.boosting, was = this.running.get(p);
+    this.running.set(p, { on, hard });
+    if (!pipes?.length || !was || p.pos.distanceTo(this.viewer) > 700) return;
+    if (on && !was.on) this.fumes(p, 3, 0.24);
+    else if (hard && !was.hard) this.fumes(p, 1, 0.06);
+  }
+  protected fumes(p: Plane, much: number, grey: number): void {
+    const { pipes } = p.model, n = pipes!.length, some = Math.min(n, 6);
+    for (let i = 0; i < some * much * 2; i++) {
+      const at = tmp.copy(pipes![Math.floor(((i % some) + 0.5) * (n / some))]).applyQuaternion(p.quat).add(p.pos).addScaledVector(p.vel, -Math.random() * 0.05 * much);
+      this.effects.puff(at, p.vel.clone().multiplyScalar(0.72), { size: 0.3, grow: 1.5 + 0.5 * much, life: 0.45 + 0.3 * much * Math.random(), color: [grey, grey, grey * 1.05], to: [grey + 0.15, grey + 0.15, grey + 0.17], alpha: 0.42, drag: 2.4 }, 0.08, 0.8);
     }
   }
 
@@ -498,7 +522,7 @@ export class World extends THREE.Group {
       if (b.life <= 0 || b.vel.z > 0) continue;
       for (const t of this.targets) {
         if (t.side === b.by.side || t.hp <= 0 || t.bulletproof) continue;
-        if (Math.abs(b.pos.x - t.pos.x) > 35 || Math.abs(b.pos.y - t.pos.y) > 35 || b.pos.z > t.pos.z + 30) continue;
+        if (Math.abs(b.pos.x - t.pos.x) > 35 + t.half[0] || Math.abs(b.pos.y - t.pos.y) > 35 + t.half[0] || b.pos.z > t.pos.z + 30) continue;
         const c = Math.cos(-t.heading), s = Math.sin(-t.heading);
         const into = (v: THREE.Vector3, out: THREE.Vector3) => out.set((v.x - t.pos.x) * c - (v.y - t.pos.y) * s, (v.x - t.pos.x) * s + (v.y - t.pos.y) * c, v.z - t.pos.z);
         const k = segmentBox(into(b.prev, localPrev), into(b.pos, local), 0, t.half[0] + 0.6, t.half[1] + 0.6, t.half[2] + 0.4, t.half[2]);
@@ -507,7 +531,7 @@ export class World extends THREE.Group {
         const at = b.prev.clone().lerp(b.pos, k);
         this.effects.spark(at, new THREE.Vector3(0, 0, 3));
         if (b.by === this.player) this.events.sound('hit', at);
-        this.damageTarget(t, b.damage, b.by);
+        this.damageTarget(t, b.damage * (t.armour ?? 1), b.by);
         break;
       }
     }
@@ -529,7 +553,7 @@ export class World extends THREE.Group {
     if (by === this.player) this.playerGround++;
     if (t.kind !== 'bridge') {
       burn(t);
-      this.effects.explosion(tmp.copy(t.pos).setZ(t.pos.z + 1.5).clone(), t.kind === 'parked' ? 11 : 8, true);
+      this.effects.explosion(tmp.copy(t.pos).setZ(t.pos.z + 1.5).clone(), t.kind === 'parked' ? 11 : t.half[0] > 30 ? 26 : t.kind === 'hangar' || t.kind === 'fuel' ? 19 : 8, true);
       this.events.sound('boom', t.pos);
     }
     this.targetLost(t, by);
@@ -651,6 +675,7 @@ export class World extends THREE.Group {
 
   /** Frees what only this battle uses. */
   dispose(): void {
+    this.casings.free();
     this.tracers.geometry.dispose();
     this.tracers.material.dispose();
     this.tracers.dispose();
@@ -659,6 +684,18 @@ export class World extends THREE.Group {
   }
 
   draw(dt: number, camera: THREE.Camera): void {
+    this.viewer.setFromMatrixPosition(camera.matrixWorld);
+    // Pilots near enough to be seen look at the nearest enemy; not the one the player looks through the eyes of.
+    for (const p of this.planes) {
+      p.watching = null;
+      const d = p.pos.distanceTo(this.viewer);
+      if (!p.alive || d > 130 || d < 2.5) continue;
+      let near = 1600;
+      for (const e of this.enemiesOf(p.side)) {
+        const far = e === p || !e.alive ? Infinity : e.pos.distanceTo(p.pos);
+        if (far < near) [near, p.watching] = [far, e.pos];
+      }
+    }
     for (const p of this.planes) if (p.state !== 'gone') p.draw(dt);
     this.tracers.draw(camera);
   }

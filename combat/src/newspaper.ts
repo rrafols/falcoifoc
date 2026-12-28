@@ -7,6 +7,8 @@ export interface Story {
   side: Faction;
   /** The player's side attacked. */
   attack: boolean;
+  /** The player's own errand, if there was one. */
+  errand?: 'convoy' | 'raid';
   place: string;
   date: string;
   won: boolean;
@@ -36,14 +38,14 @@ const names = (list: string[]): string => (list.length < 2 ? list.join('') : t('
 
 function headline(s: Story): [string, string] {
   const { place } = s, hero = HERO[s.side];
-  const top = s.won ? (s.sober ? (s.attack ? t('The raid on {place} gets through', { place }) : t('The sky of {place} holds', { place })) : s.giants ? t('The giant has fallen') : s.kills >= 10 ? t('{hero}, master of the sky', { hero }) : t('Victory over {place}', { place }))
+  const top = s.won && s.errand && !s.giants ? (s.errand === 'convoy' ? t('The convoy never arrived') : t('Not a hangar left standing')) : s.won ? (s.sober ? (s.attack ? t('The raid on {place} gets through', { place }) : t('The sky of {place} holds', { place })) : s.giants ? t('The giant has fallen') : s.kills >= 10 ? t('{hero}, master of the sky', { hero }) : t('Victory over {place}', { place }))
     : s.sober ? t('Hard fighting over {place}', { place }) : t('Black day over {place}', { place });
-  return [top, s.won ? (s.attack ? t('The bombers reach their targets after a hard fight') : t('The enemy turns back after a hard fight')) : t('Outnumbered, our pilots fought to the last')];
+  return [top, s.won ? (s.errand === 'convoy' ? t('Our torpedoes find their mark off {place}', { place }) : s.errand ? t('Our pilots raid the airfield of {place}', { place }) : s.attack ? t('The bombers reach their targets after a hard fight') : t('The enemy turns back after a hard fight')) : t('Outnumbered, our pilots fought to the last')];
 }
 function paragraphs(s: Story): string[] {
   const { place } = s, hero = HERO[s.side];
   return [
-    `${s.night ? t('It was night over {place}, and the searchlights swept the sky.', { place }) : t('All of {place} was looking up.', { place })} ${s.attack ? t('Our bombers set out with an escort all round them, and the enemy was already waiting.') : t('Our fighters took off as soon as the alarm was given, and met the enemy before it could reach its target.')}`,
+    `${s.night ? t('It was night over {place}, and the searchlights swept the sky.', { place }) : t('All of {place} was looking up.', { place })} ${s.errand === 'convoy' ? t('Our pilots went out a few metres above the waves, straight at the guns of the escort.') : s.errand ? t('Our pilots came in over the roofs, straight at the guns of the airfield.') : s.attack ? t('Our bombers set out with an escort all round them, and the enemy was already waiting.') : t('Our fighters took off as soon as the alarm was given, and met the enemy before it could reach its target.')}`,
     `${s.kills === 0 ? t('{hero} came back without a victory, but with more than one scare to tell.', { hero }) : s.kills === 1 ? t('{hero} shot down one aircraft.', { hero }) : t('{hero} alone shot down {n} aircraft.', { hero, n: s.kills })} ${s.downs === 0 ? t('And came home in the same aircraft as ever.') : t('It wasn’t for free: it took more than one aircraft to see it through.')}`,
     ...(s.giants ? [t('From far away people saw something enormous come down in flames.')] : []),
     ...(s.standing ? [s.standing === 'all' ? t('Everything there was to defend is still standing.') : s.standing === 'some' ? t('Not everything there was to defend is still standing.') : t('Little is left of what there was to defend.')] : []),
