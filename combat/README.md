@@ -231,6 +231,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/ships/` | Ships modelled in code (`models.ts`), on show in `hangar.html?ship=destroyer`, and used in every battle at sea. |
 | `src/trains/` | Trains of the 1930s modelled in code (`models.ts`), on show in `hangar.html?train=coast`. `run.ts` runs them on the railways of Catalonia (`public/rails/`, made by `scripts/build-rails.mjs` from OpenStreetMap). After changing a model: `node scripts/build-trains.mjs` |
 | `src/hall.ts`, `src/orbit.ts` | The hangar page: aircraft, cars, trains, ships, buildings and objects, each with its panel; its camera, which stays above the floor |
+| `src/assets.ts`: `WORKS`, `tramway` | The Pirelli works of Vilanova, over the air photo of 1956, with photos of 1969 and later for the shapes. The houses beside it: `python3 scripts/build-towns.py vilanova-works <cadastre dir> -` |
 | `src/things.ts` | The buildings and objects of the hangar, the very models of the battles: `hangar.html?building=nuria`, `hangar.html?object=tank` |
 | `src/gear/` | Vehicles, guns, stores and places on land modelled in code (`models.ts`, `places.ts`), from shared parts (`kit.ts`) and with one paint shader (`coat.ts`: camouflage, chips, mud, rust, burnt). Foc has the Panzer IV and grey or sand paint, Falcó the T-34 and green. `gear.ts` builds the near and far versions |
 | `src/armed.ts` | What ships and land objects share: guns that turn to follow a target, muzzles, burning |

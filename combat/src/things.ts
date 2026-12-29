@@ -66,7 +66,7 @@ const lamp = (model: number) => (): Made => {
 const BUILDINGS: Thing[] = [
   { id: 'nuria', name: 'Núria sanctuary', about: 'The sanctuary and hotel at 1,960 m, the end of the rack railway. Outlines and roofs were measured from the air.', make: town('nuria') },
   {
-    id: 'pirelli', name: 'Pirelli works', about: 'The cable works of Vilanova i la Geltrú, after air photographs: brick halls, roofs with glass to the north and a chimney of 49 m.',
+    id: 'pirelli', name: 'Pirelli works', about: 'The cable works of Vilanova i la Geltrú, after air photographs: brick halls, roofs with glass to the north, a chimney of 49 m, and the covered bridge over the rambla that people called "the tramway" (1944–2005).',
     make() {
       const parts = makeAssets({ assets: 'factory', at: [0, 0] } as unknown as ArcadeRules), object = new THREE.Group();
       const middle = WORKS_AT.reduce((a, [x, y]) => [a[0] + x / 3, a[1] + y / 3], [0, 0]);

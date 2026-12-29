@@ -2,6 +2,7 @@
 """Buildings for places that have no 3D city: public/towns/<place>.bin, read by src/town.ts.
 
   python3 scripts/build-towns.py vilanova <cadastre dir> <heights dir>
+  python3 scripts/build-towns.py vilanova-works <cadastre dir> -                 only the houses beside the works, added to the others
   python3 scripts/build-towns.py nuria - <heights dir>
   python3 scripts/build-towns.py mallorca <cadastre dir> <heights dir>          the houses of 1956
   python3 scripts/build-towns.py mallorca-today <cadastre dir> <heights dir>    all of today's
@@ -131,7 +132,32 @@ def put(p, planes, style, ground, flags, seed, tall):
     for (x, y), f in zip(p, flags): out.extend([x, y, int(f)])
 
 
-if place == 'nuria':
+if place == 'vilanova-works':
+    # The rows of houses between the works and the rambla, that the rest of the script leaves out with the works themselves.
+    place, path = 'vilanova', f'{ROOT}/public/towns/vilanova.bin'
+    a, k, around = np.fromfile(path, np.int16).tolist(), 0, []
+    ROWS = np.array([(-22, 2), (12, 7), (50, -80), (-2, -80)])  # m from the middle
+    while k < len(a):
+        n, m = a[k], a[k + 1]; end = k + 6 + 3 * m + 3 * n; c = np.array(a[k + 6 + 3 * m:end]).reshape(n, 3)[:, :2].mean(0) / 10
+        if not inside(ROWS + [X0, Y0], np.array([c[0] + X0]), np.array([c[1] + Y0]))[0]: out.extend(a[k:end])
+        around.append((*c, a[k + 4] / 10)); k = end
+    around, done, seen = np.array(around), [], set()
+    for f in sorted(glob.glob(f'{cadastre}/BUILDINGPART_*.xml')):
+        for m in re.finditer(r'<bu-ext2d:BuildingPart gml:id="ES\.SDGC\.BU\.(\w+?)_part(\d+)">.*?</bu-ext2d:BuildingPart>', open(f, encoding='latin1').read(), re.S):
+            floors = re.search(r'numberOfFloorsAboveGround>(\d+)', m[0]); c = [float(v) for v in re.search(r'<gml:posList[^>]*>([^<]*)', m[0])[1].split()]
+            if (m[1], m[2]) in seen or not floors or int(floors[1]) < 1: continue
+            seen.add((m[1], m[2])); p = tidy(np.array(c).reshape(-1, 2)); mid = p.mean(0)
+            if len(p) > 30 or not 12 < abs(area(p)) < 420 or not inside(ROWS + [X0, Y0], mid[:1], mid[1:])[0]: continue
+            near = around[np.argsort(np.hypot(*(around[:, :2] - (mid - [X0, Y0])).T))[:6]]; done.append((p, min(int(floors[1]), 3), float(np.median(near[:, 2])), int(m[1][:7], 36) % 30000))
+    for p, floors, g, seed in done:
+        tall = 3.2 * floors + 0.5; d = np.roll(p, -1, 0) - p; k = int(np.argmax(np.hypot(*d.T))); n = np.array([-d[k][1], d[k][0]]) / np.hypot(*d[k])
+        across = (p - p[0]) @ n; mid = (across.min() + across.max()) / 2; ridge = g + tall + 0.32 * (across.max() - mid)
+        flat = seed % 5 < 2 or len(p) > 8 or floors == 1
+        out_ = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; probe = p + d / 2 + out_ * 1.2
+        free = [not any(q is not p and h >= floors and inside(q, x[:1], x[1:])[0] for q, h, _, _ in done) for x in probe]
+        put(p, [(0, 0, g + tall)] if flat else [(-0.32 * n[0], -0.32 * n[1], ridge + 0.32 * mid), (0.32 * n[0], 0.32 * n[1], ridge - 0.32 * mid)], HOUSE, g, free, seed, tall)
+    print(len(done), 'houses beside the works')
+elif place == 'nuria':
     top = Grid(430180, 4694400.4, 0.4, np.fromfile(f'{heights}/top.raw', np.float32).reshape(901, 801))
     gnd = Grid(430180, 4694401, 1, np.fromfile(f'{heights}/gnd.raw', np.float32).reshape(361, 321))
     # Middle (cells of 0.4 m from the corner of the heights, right and down), length, width, turn, style, roof.

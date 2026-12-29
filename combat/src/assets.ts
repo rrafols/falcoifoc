@@ -53,20 +53,73 @@ function suspension(): THREE.Group {
 
 /**
  * The Pirelli works of Vilanova, over their outlines in the aerial photo of 1956: middle (pixels of 0.357 m from the
- * middle of the battle, east and south), length, width, turn (degrees), height and roof. The heights are guessed from the shadows.
+ * middle of the battle, east and south), length, width, turn (degrees), height, roof and its rows. The heights are guessed from the
+ * shadows, and from photos of 1969 and 2002. What stood in 1938 was the east side only; the west side and the bridge are of 1939-44.
  */
-type Roof = 'teeth' | 'gables' | 'flat' | 'court';
-const WORKS: [x: number, y: number, long: number, wide: number, turn: number, high: number, roof: Roof, rows: number][][] = [
-  [[-295, -130, 93, 95, 25, 11, 'court', 13], [-325, 145, 48, 20, 20, 6, 'gables', 2], [-140, 45, 70, 38, 20, 9, 'gables', 3], [-105, -230, 14, 90, 20, 6, 'flat', 0]],
-  [[-8, -355, 60, 86, 20, 7, 'teeth', 9], [160, -510, 82, 28, 20, 7, 'teeth', 6], [193, -390, 86, 45, 20, 11, 'gables', 2], [265, -245, 76, 48, 20, 8, 'flat', 3]],
-  [[255, 85, 96, 106, 22, 14, 'court', 10]],
+type Roof = 'teeth' | 'gables' | 'low' | 'flat' | 'court' | 'wings' | 'boilers';
+const WORKS: [x: number, y: number, long: number, wide: number, turn: number, high: number, roof: Roof, rows: number, style?: number][][] = [
+  [
+    [-295, -130, 93, 95, 25, 11, 'wings', 15], [-325, 145, 48, 20, 20, 6, 'gables', 2], [-185, 61, 36, 36, 20, 8, 'gables', 3], [-81, 11, 34, 30, 20, 7, 'boilers', 0, WORKS_WALL],
+    // Beside the rambla, where the bridge begins; sheds behind the wings, and those by the wall.
+    [-105, -230, 90, 21, 110, 9.5, 'low', 1, WORKS_WALL], [-504, -154, 35, 22, 20, 6, 'gables', 3], [-455, -227, 17, 9, 20, 8, 'flat', 0], [-583, -35, 15, 38, 12, 4.5, 'gables', 6],
+  ],
+  [
+    [-8, -355, 60, 86, 20, 7, 'teeth', 9], [160, -510, 82, 28, 20, 7, 'teeth', 6], [193, -390, 86, 45, 20, 11, 'gables', 2], [265, -245, 76, 48, 20, 8, 'flat', 3],
+    // The hall with arched windows where the bridge ends, its sheds, and the long ones towards the Rambla de la Pau.
+    [42, -200, 50, 15, 20, 9.5, 'low', 1, BRICK], [76, -136, 28, 34, 20, 7, 'teeth', 6], [24, -105, 11, 36, 20, 8, 'flat', 0, BRICK], [443, -266, 77, 13, 110, 8, 'low', 1], [374, -413, 34, 14, 110, 5, 'low', 1],
+  ],
+  [[255, 85, 96, 106, 22, 15, 'court', 10], [381, -136, 22, 22, 20, 7, 'low', 2]],
 ];
 const PIXEL = 500 / 1400, NORTH = THREE.MathUtils.degToRad(-0.84); // the grid's north is not quite the photo's
 const inTown = (x: number, y: number): [number, number] => [(x * Math.cos(NORTH) + y * Math.sin(NORTH)) * PIXEL, (x * Math.sin(NORTH) - y * Math.cos(NORTH)) * PIXEL];
 /** Middle of each part of the works. */
 export const WORKS_AT = ([[-230, -60], [150, -370], [255, 85]] as const).map(([x, y]): [number, number, number] => [...inTown(x, y), 0]);
+const render = mat(0xb5a68a, 0.95), brick = mat(0x7a5341, 0.95), pane = mat(0x2c3a42, 0.15), dark = mat(0x2a2723, 0.8), sheeting = mat(0x8c8a80, 0.9);
 const rubble = [mat(0x756d60, 1), mat(0x57433a, 1), mat(0x50453d, 1), mat(0x35312d, 1)];
 
+/**
+ * The covered bridge over the rambla of J. B. Pirelli, that people called "the tramway": from 1944 to 2005 it joined both sides
+ * of the works. After a photo from the street: a parapet of brick, a band of windows in five bays, and a beam under a low roof.
+ */
+function tramway(up: boolean, x0: number, y0: number): THREE.Group {
+  const g = new THREE.Group(), [ax, ay] = inTown(-55, -169), [bx, by] = inTown(-17, -187), L = Math.hypot(bx - ax, by - ay) + 1.2, W = 3.2, l = L / 2, BAYS = 5, Z = 5.6;
+  const parts = (from: number, to: number) => {
+    const o = new THREE.Group(), long = to - from, mid = (from + to) / 2, bay = L / BAYS;
+    add(o, render, box(long, W + 0.3, 0.45, mid, 0, Z), box(long, W + 0.24, 0.75, mid, 0, Z + 3.35), box(long + 0.2, W + 0.7, 0.12, mid, 0, Z + 4.1));
+    add(o, brick, ...[1, -1].map((s) => box(long, 0.22, 1.15, mid, s * (W / 2), Z + 0.45)));
+    add(o, pane, ...[1, -1].map((s) => box(long, 0.05, 1.75, mid, s * (W / 2 - 0.02), Z + 1.6)));
+    const posts: THREE.BufferGeometry[] = [], bars: THREE.BufferGeometry[] = [];
+    for (let k = 0; k <= BAYS; k++) {
+      const x = -l + k * bay;
+      if (x < from - 0.01 || x > to + 0.01) continue;
+      for (const s of [1, -1]) {
+        posts.push(box(0.36, 0.3, 1.75, THREE.MathUtils.clamp(x, -l + 0.18, l - 0.18), s * (W / 2), Z + 1.6));
+        if (x + bay > to + 0.01) continue;
+        for (let j = 1; j < 8; j++) bars.push(box(j % 2 ? 0.05 : 0.09, 0.1, 1.75, x + (bay * j) / 8, s * (W / 2), Z + 1.6));
+        for (const z of [2.15, 2.75]) bars.push(box(bay, 0.09, 0.06, x + bay / 2, s * (W / 2), Z + z));
+      }
+    }
+    add(o, render, ...posts);
+    if (bars.length) add(o, dark, ...bars);
+    // A low roof, of two slopes.
+    add(o, sheeting, ...[1, -1].map((s) => new THREE.BoxGeometry(long + 0.3, W / 2 + 0.5, 0.07).rotateX(-s * 0.16).translate(mid, s * (W / 4 + 0.12), Z + 4.48)));
+    return o;
+  };
+  if (up) g.add(parts(-l, l));
+  else {
+    // Fallen on the street, in two pieces.
+    const stump = parts(-l, -l + (2 * L) / BAYS), fallen = parts(-l + (2 * L) / BAYS, l);
+    fallen.rotation.set(0.1, 0.14, 0.12);
+    fallen.position.set(-0.6, 0.4, -5.1);
+    stump.rotation.set(-0.16, -0.1, -0.1);
+    stump.position.set(0.4, -0.3, -5.9);
+    g.add(stump, fallen);
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = (o as THREE.Mesh).material === pane ? dark : rubble[1]; });
+  }
+  g.position.set((ax + bx) / 2 - x0, (ay + by) / 2 - y0, 0);
+  g.rotation.z = Math.atan2(by - ay, bx - ax);
+  return g;
+}
 /** One part of the works: first as it stood, then in ruins. */
 function factory(i: number): THREE.Group {
   const whole = new Builder(), ruin = new Builder(), left = new Map<THREE.Material, THREE.BufferGeometry[]>(), shadow: [Corner[], number][] = [];
@@ -74,8 +127,8 @@ function factory(i: number): THREE.Group {
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let k = 0; k < 9; k++) dice();
   const [x0, y0] = WORKS_AT[i];
-  WORKS[i].forEach(([px, py, L, W, turn, H, roof, rows], part) => {
-    const [x, y] = inTown(px, py), way = THREE.MathUtils.degToRad(turn) + NORTH, cos = Math.cos(way), sin = Math.sin(way), style = i === 0 && roof !== 'court' ? BRICK : WORKS_WALL;
+  WORKS[i].forEach(([px, py, L, W, turn, H, roof, rows, wall], part) => {
+    const [x, y] = inTown(px, py), way = THREE.MathUtils.degToRad(turn) + NORTH, cos = Math.cos(way), sin = Math.sin(way), style = wall ?? (i === 0 && roof !== 'wings' ? BRICK : WORKS_WALL);
     const at = (u: number, v: number, wall: number): Corner => [x - x0 + u * cos - v * sin, y - y0 + u * sin + v * cos, wall];
     /** A block from u0, v0 to u1, v1 (m along and across); its roof rises `lift` m per metre towards +v, from `high`. */
     const block = (to: Builder, u0: number, v0: number, u1: number, v1: number, high: number, lift = 0, walls: [number, number, number, number] = [1, 1, 1, 1], from = -6, kind = style) => {
@@ -99,14 +152,43 @@ function factory(i: number): THREE.Group {
       for (const s of [1, -1]) block(whole, s * (l - 7) - 3, w - 9, s * (l - 7) + 3, w - 4, H + 3.4, 0, [1, 0, 0, 0], H);
       block(whole, -l + t, -w + t, l - t, w - t, 5.5);
       teeth(L - 2 * t, W - 2 * t, 5.5, rows);
+    } else if (roof === 'wings') {
+      // Three wings of two floors under low roofs, with towers for the stairs; to the west the teeth between them are open.
+      const t = 14, gable = (u0: number, v0: number, u1: number, v1: number, along: boolean) => {
+        const m = along ? (v0 + v1) / 2 : (u0 + u1) / 2, k = 0.2, c = [at(u0, v0, 1), at(u1, v0, 1), at(u1, v1, 1), at(u0, v1, 1)], up = along ? [-sin, cos] : [cos, sin], d = along ? m - v0 : m - u0;
+        whole.add(c, [[up[0] * k, up[1] * k, H], [-up[0] * k, -up[1] * k, H + 2 * k * d]], 0, style, part + 1, -6);
+        shadow.push([c.map((q): Corner => [q[0] + x0, q[1] + y0, 0]), H + (k * d) / 2]);
+        // Glass along the ridge.
+        const z = H + k * d - 0.4;
+        if (along) block(whole, u0 + 4, m - 0.9, u1 - 4, m + 0.9, z + 1, 0, [2, 0, 2, 0], z);
+        else block(whole, m - 0.9, v0 + 4, m + 0.9, v1 - 4, z + 1, 0, [0, 2, 0, 2], z);
+      };
+      gable(-l, w - t, l, w, true); gable(-l, -w, l, -w + t, true); gable(l - t, -w + t, l, w - t, false);
+      for (const [u, v] of [[-l * 0.35, -w], [l * 0.45, -w], [l * 0.1, w], [l - 5, w - 5]]) block(whole, u - 3, v - (v < 0 ? 2 : 4), u + 3, v + (v < 0 ? 4 : 2), H + 4.5);
+      // A lower gallery in front of the south wing.
+      block(whole, -l, -w - 5, l * 0.38, -w, 4.6);
+      block(whole, -l, -w + t, l - t, w - t, 5.5);
+      whole.add([at(-l, -w + t, 0), at(l - t, -w + t, 0), at(l - t, w - t, 0), at(-l, w - t, 0)], [[0, 0, 5.5]], 0, style, part + 1, 5.4);
+      const p = (W - 2 * t) / rows;
+      for (let k = 0; k < rows; k++) block(whole, -l, k * p - w + t, l - t, (k + 1) * p - w + t - 0.25, 5.5, 0.48, [0, 0, 2, 0], 5.4);
+    } else if (roof === 'boilers') {
+      // The boiler house, the only part that still stands: a low hall, a tall one, and a water tank under a roof on four posts.
+      block(whole, -l, -w, l, w, H); block(whole, -7, -4, 8, w - 1, 13, 0, [2, 1, 1, 1], H - 0.1);
+      block(whole, 8.5, 3, l - 1, 13, 12.5, 0, [1, 1, 1, 1], H - 0.1);
+      for (const u of [9.2, l - 1.7]) for (const v of [3.7, 12.3]) block(whole, u - 0.3, v - 0.3, u + 0.3, v + 0.3, 17, 0, [0, 0, 0, 0], 12.4);
+      block(whole, 7.4, 1.9, l + 0.1, 14.1, 17.6, 0, [0, 0, 0, 0], 17);
+      block(whole, 10.4, 5, l - 3, 11, 15, 0, [0, 0, 0, 0], 12.4);
+      for (const u of [-14, -10]) block(whole, u, 2, u + 2, 9, H + 1.4, 0, [2, 0, 2, 0], H);
     } else if (roof === 'teeth') {
       block(whole, -l, -w, l, w, H);
       teeth(L, W, H, rows);
-    } else if (roof === 'gables') {
+    } else if (roof === 'gables' || roof === 'low') {
+      const lift = roof === 'low' ? 0.2 : 0.42;
       for (let k = 0, p = W / rows; k < rows; k++) {
         const v = k * p - w;
-        block(whole, -l, v, l, v + p / 2, H, 0.42, [k ? 0 : 1, 1, 0, 1]);
-        block(whole, -l, v + p / 2, l, v + p, H + 0.21 * p, -0.42, [0, 1, k < rows - 1 ? 0 : 1, 1]);
+        block(whole, -l, v, l, v + p / 2, H, lift, [k ? 0 : 1, 1, 0, 1]);
+        block(whole, -l, v + p / 2, l, v + p, H + (lift * p) / 2, -lift, [0, 1, k < rows - 1 ? 0 : 1, 1]);
+        if (roof === 'low' || p < 7) continue;
         // A lantern along the ridge lets out the heat.
         const z = H + 0.21 * p - 0.5;
         block(whole, -l + 5, v + p / 2 - 1.3, l - 5, v + p / 2, z + 1.5, 0.3, [2, 0, 0, 0], z);
@@ -141,7 +223,7 @@ function factory(i: number): THREE.Group {
   const intact = new THREE.Group().add(whole.mesh()), wreck = new THREE.Group().add(ruin.mesh());
   if (i === 0) {
     // The brick chimney: 49 metres. Its place beside the boiler house is a guess.
-    const [cx, cy] = inTown(-75, 25), stack = (to: THREE.Group, h: number) => {
+    const [cx, cy] = inTown(-128, 30), stack = (to: THREE.Group, h: number) => {
       const b = new Builder(), ring = (r: number): Corner[] => Array.from({ length: 20 }, (_, k) => [cx - x0 + r * Math.cos((k * Math.PI) / 10), cy - y0 + r * Math.sin((k * Math.PI) / 10), 0]);
       // Narrower and narrower, on a square foot, with a collar at the top.
       for (let z = 0; z < h; z += 3.5) b.add(ring(2.35 - 0.022 * z), [[0, 0, Math.min(z + 3.5, h)]], 0, BRICK, 5, z ? z - 0.02 : -6);
@@ -154,6 +236,7 @@ function factory(i: number): THREE.Group {
     stack(wreck, 17);
     shadow.push([[[cx - 1.8, cy - 1.8, 0], [cx + 1.8, cy - 1.8, 0], [cx + 1.8, cy + 1.8, 0], [cx - 1.8, cy + 1.8, 0]], 49]);
   }
+  if (i === 0) for (const [to, up] of [[intact, true], [wreck, false]] as const) to.add(tramway(up, x0, y0));
   for (const [m, gs] of left) add(wreck, m, ...gs);
   wreck.visible = false;
   const all = new THREE.Group().add(intact, wreck);

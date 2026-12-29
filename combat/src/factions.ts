@@ -105,7 +105,7 @@ const TURNED: Record<string, Turned> = {
     },
   },
   vilanova: {
-    orders: 'Escort the bombers to the Pirelli works.', simplified: 'On this side you escort the bombers. The raids of 4, 5 and 7 February 1938 are real, and they killed Amàlia Albà, a worker aged 21. The fighters on both sides and the number of waves are invented. The works are drawn over the photos of 1956. The houses are those from before 1956 that still stand, with a few by guess.',
+    orders: 'Escort the bombers to the Pirelli works.', simplified: 'On this side you escort the bombers. The raids of 4, 5 and 7 February 1938 are real, and they killed Amàlia Albà, a worker aged 21. The fighters on both sides and the number of waves are invented. The works are drawn over the photos of 1956. The west side and the covered bridge over the rambla are of 1939–44: in 1938 only the east side stood. The houses are those from before 1956 that still stand, with a few by guess.',
     rules: {
       planes: ITALY, friends: 3,
       waves: [
