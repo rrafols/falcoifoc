@@ -54,8 +54,8 @@ export function buildDetailed(shape: PlaneShape, d: Detail, livery: Livery, lite
   const cabins: { cab: Cabin; host: HullShape }[] = [];
   for (const c of d.canopies) {
     const gunner = spec.turrets.find((t) => t.dir[0] < 0 && t.dir[2] >= 0)?.at ?? null, cab = cabin(c, gunner), x = (cab.opening.x0 + cab.opening.x1) / 2;
-    // Of those it stands on, the one that reaches highest there.
-    const under = central.filter((h) => x > h.x0 && x < h.x1), host = under.reduce((a, b) => (b.top(x) > a.top(x) + 0.01 ? b : a), under[0] ?? main);
+    // Of those it stands on (an engine may be above it), the one that reaches highest there.
+    const under = central.filter((h) => x > h.x0 && x < h.x1 && h.bottom(x) < c.eye[2]), host = under.reduce((a, b) => (b.top(x) > a.top(x) + 0.01 ? b : a), under[0] ?? main);
     cabins.push({ cab, host });
   }
   // The colours of the rudder are drawn on the side view: the fuselage under it takes its paint from in front of the hinge.
@@ -66,7 +66,7 @@ export function buildDetailed(shape: PlaneShape, d: Detail, livery: Livery, lite
   // Balances and fairings on the tailplane go with it.
   const tailFront = d.tailplane ? Math.max(...d.tailplane.ribs.map((r) => r.lead)) : -Infinity;
   const hull = (h: HullShape, on: Piece, side: number) => {
-    const m = new Mesh(), holes = h.y || h.hull.finish === 'glass' ? [] : cabins.filter(({ cab: { opening: o, crew } }) => o.x0 > h.x0 && o.x1 < h.x1 && h.top((o.x0 + o.x1) / 2) > crew[0].eye[2] - 0.9).map((c) => c.cab.opening);
+    const m = new Mesh(), holes = h.y || h.hull.finish === 'glass' ? [] : cabins.filter(({ cab: { opening: o, crew } }) => o.x0 > h.x0 && o.x1 < h.x1 && h.top((o.x0 + o.x1) / 2) > crew[0].eye[2] - 0.9 && h.bottom((o.x0 + o.x1) / 2) < crew[0].eye[2]).map((c) => c.cab.opening);
     hullMesh(m, h, q, holes);
     // The lip of a leaning intake: sheared, fading out behind.
     const lean = Math.tan(((h.hull.rake ?? 0) * Math.PI) / 180), high = (h.top(h.x1) + h.bottom(h.x1)) / 2, tall = h.top(h.x1) - h.bottom(h.x1);

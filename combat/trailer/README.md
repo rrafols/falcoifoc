@@ -1,17 +1,18 @@
 # The trailer of Falcó & Foc
 
-One minute, made only with the game's own engine: terrain, sky, clouds, sea, aircraft, smoke and tracers are the
+A minute and a half, made only with the game's own engine: terrain, sky, clouds, sea, aircraft, smoke and tracers are the
 ones of the game. The light, the lens (motion blur, bloom, grading, grain), the flight paths and the camera are the
 trailer's. Nothing here is in the published game: `trailer/index.html` is not an input of the build.
 
-    npm run trailer              # everything, in 4K, to trailer/out
+    npm run trailer              # in English, 1080p, to trailer/out
+    npm run trailer -- --lang ca --4k
     npm run trailer -- --draft   # small and quick
 
 It needs a Mac with Xcode's Swift, Python 3 with numpy, Chrome and Node, and a connection for the map tiles.
 
 | File | What it does |
 | --- | --- |
-| `timeline.json` | Length of each shot, and the texts in Catalan and English |
+| `timeline.json` | Length of each shot, how fast time runs in it (`pace`), how it fades, and the texts in Catalan and English |
 | `shots.ts` | Place, light, flight paths and camera of each shot |
 | `stage.ts`, `path.ts`, `words.ts` | The engine without the game, smooth flight with the right bank, the letters |
 | `render.mjs` | Draws the frames in several Chromes at once; `--check` tells where everything is on the screen |
@@ -20,42 +21,31 @@ It needs a Mac with Xcode's Swift, Python 3 with numpy, Chrome and Node, and a c
 
 ## Storyboard
 
-120 beats a minute: every cut falls on a half or quarter beat.
+120 beats a minute: every cut falls on a half or quarter beat. Texts dissolve into each other, across the cuts.
 
 | s | Shot | Text | Sound |
 | --- | --- | --- | --- |
-| 0 | Pedraforca at sunrise | Hi ha una terra que coneixes de memòria. | Piano alone, wind |
-| 3 | Montserrat out of the mist | Has pujat les seves muntanyes. | Strings; an engine, far off |
-| 5.5 | An I-15 starts its engine | Però mai l’has vista… | Starter, coughs, nine cylinders |
-| 7.5 | Black | Des del cel. | Nothing |
-| 8 | A Spitfire tears out of the cloud and rolls over Montserrat | | The theme, whole orchestra |
-| 10.25 | Three towards Pedraforca | PEDRAFORCA, behind the summits | |
-| 12 | Through the saddle between the two summits, 6 m over the rock | | |
-| 14.5 | Over the snow | VALL DE NÚRIA | |
-| 16 | Two down a gorge, wing tips by the slopes | | The harmony holds |
-| 18.5 | Over the sea, a few metres up | BARCELONA | The theme lifts |
-| 20.5 | A Spitfire banks with its wing tip at the water | | Water |
-| 22.5 | Straight over the camera, 4 m up | | |
-| 23.25 | Between the two towers by the beach, and up | | |
-| 25 | Seven enemies over the mountain | «Contacte! A les dotze!» «Prepareu-vos!» | A clock, a pedal note, radio crackle |
-| 27 | Black | El cel té un preu. | One drum |
-| 27.5 | Chase along the needles | | D minor, sixteenths |
-| 29 | Between the two highest summits | | |
-| 30.5 | Scissors in front of the wall of Pedraforca | | |
-| 32.5 | A burst, seen from ahead of the hunted | | Guns |
-| 33.75 | It loses a wing | | Explosion |
-| 35 | Hunted down a gully | | The fight again |
-| 37 | Hunted over the sea, shots raising the water | «En tinc un a la cua!» | |
-| 39.5 | It turns hard; the hunter meets the sea | | Water |
-| 41.5 | Bombers out of the clouds | «Bombarders! Van cap a la ciutat!» | The music breaks |
-| 44 | Diving through them over the port of Barcelona | | A tone up |
-| 46 | Everyone at once over Montserrat | | |
-| 48.5 | Head-on over Barcelona | | |
-| 49.5 | A bomber goes down into the sea | | |
-| 51 | Aircraft cross the number | 20 avions històrics | Blow |
-| 52 | Two over the city | 9 escenaris | Blow |
-| 53 | One comes straight at the camera, firing | | Climb; cut to nothing |
-| 54 | Title behind Pedraforca | FALCÓ & FOC · El cel és teu. | The theme, in the major |
+| 0 | Pedraforca at sunrise | There is a land you know by heart. | Piano alone, wind |
+| 4.5 | Montserrat out of the mist | You have climbed its mountains. | Strings; an engine, far off |
+| 8.5 | An I-15 starts its engine | But you have never seen it… | Starter, coughs, nine cylinders |
+| 11 | Black | From the sky. | Nothing |
+| 12.5 | A Spitfire tears out of the cloud and rolls over the mountain | MONTSERRAT | The theme, whole orchestra |
+| 16 | Three towards Pedraforca, then between its two summits | PEDRAFORCA | |
+| 21.5 | Snow falling; then down the gorge | VALL DE NÚRIA | The harmony holds |
+| 27.5 | Over the sea; at dusk between the two towers | BARCELONA | The theme lifts |
+| 33.5 | Black | This sky remembers. | A piano on an old record |
+| 35.5 | **Black and white:** bombers over the town, bombs on the Pirelli works, a chase over the roofs | Vilanova i la Geltrú, February 1938 | Projector, sirens, bombs |
+| 43.5 | Colour comes back | Now it is in your hands. | The orchestra comes back |
+| 45.5 | Seven enemies over the mountain | “Contact! Twelve o’clock!” “Get ready!” | A clock, radio crackle |
+| 48.5 | Black | The sky has a price. | One drum |
+| 50 | Chase along the needles; a storm over Pedraforca; one loses a wing | | D minor; thunder, guns |
+| 57.5 | Down the Paral·lel in the rain, at dusk | | Horns |
+| 60.5 | By night along a steam train near Tarragona | | Its beat and its whistle |
+| 64 | Hunted over the sea; the hunter falls into it | “There’s one on my tail!” | Water |
+| 69 | Bombers; through the middle of them; everyone at once, at sunset | “Bombers! Heading for the city!” | The music breaks, then everything |
+| 78.5 | Two numbers, the second over Barcelona by night | 20 historic aircraft · 18 battlegrounds | Blows |
+| 82.5 | One comes straight at the camera | | Cut to nothing |
+| 83.5 | Title behind Pedraforca | FALCÓ & FOC · The sky is yours. | The theme, in the major |
 
 The exact times are in `timeline.json`.
 
@@ -65,12 +55,15 @@ The numbers are counted from the game's own lists (`FACTS` in `shots.ts`), not w
 
 - Ground photos and the 3D city are of today: this is not Barcelona or the mountains of the 1930s.
 - The aircraft never met in one war over one place; the game mixes them on purpose.
+- Vilanova was really bombed in February 1938, by Heinkel 59 floatplanes like these; but
+  no record was found of fighters defending the town. Its houses are those of the land registry from before 1956.
 - Nobody speaks: the radio calls are captions over static.
 
 ## Rights
 
 - Ground photos: PNOA, CC BY 4.0 scne.es (IGN Spain). 3D city of Barcelona: © ICGC. Elevation: © Mapterhorn, with
-  corrections © ICGC (CC BY 4.0). The film shows these credits under the title;
+  corrections © ICGC (CC BY 4.0). Vilanova: © Dirección General del Catastro, LiDAR © ICGC. Streets, railways: © OpenStreetMap
+  contributors. The film shows these credits under the title;
   repeat them in its description where it is published.
 - Music and effects: synthesised by `score.py`, without samples or recordings.
 - Letters of the title: drawn in `src/logo.ts`. Other texts use DIN Condensed, a font of macOS.

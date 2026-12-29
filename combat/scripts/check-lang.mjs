@@ -33,6 +33,7 @@ each('src/daily.ts', /\bhistory: '((?:[^'\\]|\\.)*)'/g);
 const arcade = read('src/arcade.ts');
 for (const re of [/\b(?:history|date|simplified): '((?:[^'\\]|\\.)*)'/g, /\bname: '((?:[^'\\]|\\.)*)'/g, /\brep: '((?:[^'\\]|\\.)*)', nat/g]) for (const m of arcade.matchAll(re)) if (m[1]) used.add(plain(m[1]));
 for (const m of arcade.matchAll(/quickAt\('[^']+', '([^']+)'/g)) used.add(m[1]);
+for (const m of arcade.matchAll(/'(Barge [^']+)'/g)) used.add(m[1]);
 for (const m of /ARCADE_ABOUT[^{]*\{([\s\S]*?)\n\}/.exec(arcade)[1].matchAll(STRING)) used.add(plain(m[1]));
 for (const m of /BOSS_ABOUT[^{]*\{([\s\S]*?)\n\}/.exec(arcade)[1].matchAll(STRING)) used.add(plain(m[1]));
 for (const m of /const ACTIONS[^=]*= \[([\s\S]*?)\n\]/.exec(read('src/main.ts'))[1].matchAll(/\['\w+', '([^']+)'\]/g)) used.add(m[1]);

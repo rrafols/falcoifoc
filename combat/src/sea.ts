@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { lite } from './device';
 import type { Effects } from './effects';
+import { Horizon, HORIZON_GLSL, horizonUniforms } from './horizon';
 import { ATMOSPHERE_GLSL, skyTime, uAtm } from './sky';
+import { waterAt, waterUniforms } from './water';
 
 const RINGS = 10, WAKES = 6;
 const RING_LIFE = 9; // s
@@ -15,6 +17,7 @@ const SWELL = [[88, 0.5, 0.35], [61, 0.34, 0.95], [41, 0.22, -0.15], [27, 0.13, 
 
 export const seaUniforms = {
   ...cloudUniforms,
+  ...horizonUniforms,
   /** Where, seconds since (< 0 = none), and size (m). */
   uRings: { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -1, 1)) },
   /** Of two each: where the stern is and which way it goes; length (m, 0 = none) and speed (m/s). */
@@ -40,6 +43,7 @@ vec3 seaSwell(vec2 p, float footprint) {
 /** Needs ATMOSPHERE_GLSL and `uTime`. Gives hash() and waterColor(). */
 export const SEA_GLSL = /* glsl */ `
 ${CLOUD_MAP_GLSL}
+${HORIZON_GLSL}
 uniform vec4 uRings[${RINGS}];
 uniform vec4 uWakes[${WAKES * 2}];
 float hash(vec2 p) {
@@ -137,6 +141,9 @@ vec3 waterColor(vec2 p, vec3 view, float footprint) {
   r = normalize(r);
   vec3 sky = atmSky(r);
   if (uCloud[0].w > 0.5) sky = mix(sky, uCloud[2].rgb, 0.6 * cloudOver(p + r.xy / max(r.z, 0.05) * uCloud[0].x).x * smoothstep(0.03, 0.3, r.z));
+  // Where there is land that way, the land: in the shade, for it stands against the light, or lit a little.
+  float hid = sunHidden(p);
+  sky = mix(sky, atmSky(vec3(0.0, 0.0, 1.0)) * vec3(0.24, 0.21, 0.16) + SUN_GLOW * uAtm[1].w * 0.05, landTowards(p, r) * 0.85);
   // Light comes through the crests.
   vec3 deep = vec3(0.006, 0.035, 0.062) * (1.0 - 0.35 * shade) + vec3(0.004, 0.05, 0.045) * smoothstep(0.1, 1.6, swell.z) * (0.35 + 0.65 * (1.0 - nv));
   vec3 c = mix(deep * DAYLIGHT, sky, F);
@@ -145,7 +152,7 @@ vec3 waterColor(vec2 p, vec3 view, float footprint) {
   vec2 t = h.xy / max(h.z, 0.05) + s;
   float facets = exp(-dot(t, t) / (2.0 * rough)) / (6.2831853 * rough);
   float FS = 0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0);
-  float glint = facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9 * (1.0 - 0.94 * shade);
+  float glint = facets * FS / (4.0 * max(nv, 0.08) * pow(h.z, 4.0)) * 0.9 * (1.0 - 0.94 * shade) * (1.0 - hid);
   // Brighter and brighter, but never cut off at white: the edges of whatever crosses it would be sharp.
   c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.93, 0.8), DAYLIGHT * 0.7) * 1.7 * (1.0 - exp(-glint / 1.7));
   return mix(c, (uAtm[0].rgb * 0.55 + SUN_GLOW * uAtm[1].w * 0.42 * (1.0 - 0.6 * shade)) * (0.8 + 0.2 * grain), foam * 0.92);
@@ -163,6 +170,7 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
   private mask: THREE.DataTexture;
   private any = false;
   private ring = 0;
+  private horizon: Horizon;
 
   /** `level`: height of the ground there, or null. */
   constructor(private level: (x: number, y: number) => number | null, private effects: Effects) {
@@ -206,6 +214,7 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
         }`,
     }));
     this.mask = mask;
+    this.horizon = new Horizon(level);
     this.wet = wet;
     this.frustumCulled = false;
     this.visible = false;
@@ -215,8 +224,16 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
   inland = 0;
 
   isSea(x: number, y: number): boolean {
+    const known = waterAt(x, y);
+    if (known) return known.shore > 0;
     const g = this.level(x, y);
     return g !== null && g < 0.35;
+  }
+
+  /** Waves with a shape only far enough out for the water to hide the bottom (terrain.ts). */
+  private isOpen(x: number, y: number): boolean {
+    const known = waterAt(x, y);
+    return !known || (known.sea && known.shore > waterUniforms.uShelf.value + 5);
   }
 
   /** Something heavy falls in: a column of water and rings. */
@@ -261,9 +278,11 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
     this.corner.set(NaN, 0);
     this.any = false;
     this.filled = 0;
+    this.horizon.reset();
   }
 
   update(dt: number, camera: THREE.Vector3): void {
+    if (!this.inland) this.horizon.update(dt);
     for (const r of seaUniforms.uRings.value) if (r.z >= 0 && (r.z += dt) > RING_LIFE) r.z = -1;
     // Where the sea is, a few points in each frame; the new map takes over once it is complete.
     if (camera.z < HIGH) {
@@ -271,7 +290,7 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
       for (const end = Math.min(CELLS * CELLS, this.filled + 200); this.filled < end; this.filled++) {
         const x = this.filled % CELLS, y = Math.floor(this.filled / CELLS);
         const [e, n] = [this.corner.x + (x + 0.5) * CELL, this.corner.y + (y + 0.5) * CELL];
-        this.filling[this.filled] = Math.hypot(e, n) >= this.inland * 1.2 && this.isSea(e, n) ? 255 : 0;
+        this.filling[this.filled] = Math.hypot(e, n) >= this.inland * 1.2 && this.isSea(e, n) && this.isOpen(e, n) ? 255 : 0;
       }
       if (this.filled === CELLS * CELLS) {
         // Not where there is land in the next cell: there the water is flat, and ends where the photo says.

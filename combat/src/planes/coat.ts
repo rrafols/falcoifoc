@@ -51,13 +51,15 @@ export function pipesOf(shape: PlaneShape): Pipe[] {
 }
 
 /** Needs uRainOn and uAirTime. */
-export const COAT_NOISE = /* glsl */ `
+/** Only the noise, for whatever has no rain of its own. */
+export const NOISE = /* glsl */ `
 float coatHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float coatNoise(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(coatHash(i), coatHash(i + vec3(1,0,0)), f.x), mix(coatHash(i + vec3(0,1,0)), coatHash(i + vec3(1,1,0)), f.x), f.y),
     mix(mix(coatHash(i + vec3(0,0,1)), coatHash(i + vec3(1,0,1)), f.x), mix(coatHash(i + vec3(0,1,1)), coatHash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
+}`;
+export const COAT_NOISE = /* glsl */ `${NOISE}
 /** Drops on the surface: which way they bend the light, and how much of one there is. The wind drives them back. */
 vec4 coatDrops(vec3 p, vec3 n, float size) {
   vec3 a = abs(n);

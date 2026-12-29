@@ -1,3 +1,4 @@
+import { WATER_GLSL, waterUniforms } from '../water';
 import * as THREE from 'three';
 import { floodUniforms, LAMP_LIGHT_GLSL, nearLamps } from '../citylights';
 import { lite } from '../device';
@@ -5,7 +6,8 @@ import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo
 import { SEA_GLSL, seaUniforms } from '../sea';
 import { ATMOSPHERE_GLSL, skyTime } from '../sky';
 import { freeAfterUpload } from '../uploads';
-import { ELEV_MAX_Z, heightsOnParent, tileIndices, tileUVs, vertexCount } from './mesh';
+import { TOWN_GLSL, townUniforms } from '../town';
+import { ELEV_FINE_Z, ELEV_MAX_Z, heightsOnParent, tileIndices, tileUVs, vertexCount } from './mesh';
 import { loadPhoto } from './photos';
 import type { BuiltTile, TerrainWorkerMsg } from './terrain.worker';
 import TerrainWorker from './terrain.worker?worker';
@@ -21,8 +23,14 @@ export const terrainUniforms = {
   /** Mask placement: centre x, y and half-size (m); half-size 0 = no mask. */
   uMaskRect: { value: new THREE.Vector3() },
   /** No sea this near the centre (m), only rivers. */
+  ...waterUniforms,
   uInland: { value: 0 },
+  /** 1 where the mountains are bare, pale rock: what is dark on their walls is only shadow. */
+  uPale: { value: 0 },
 };
+
+/** The massifs of pale rock. Elsewhere dark slopes are mostly woods, which in the photos have the very same colour as shaded rock. */
+export const paleRock = (id: string): number => (/montserrat|pedraforca/.test(id) ? 1 : 0);
 
 /** Per-tile uniforms. */
 interface TileUniforms {
@@ -48,15 +56,23 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
   Object.assign(shader.uniforms, terrainUniforms, tile);
   shader.uniforms.uTime = skyTime;
   shader.uniforms.uLamps = nearLamps;
-  Object.assign(shader.uniforms, floodUniforms, seaUniforms);
+  Object.assign(shader.uniforms, floodUniforms, seaUniforms, townUniforms);
   shader.uniforms.uGridVerts = { value: (seg + 1) * (seg + 1) };
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float parentHeight;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
+    .replace('#include <common>', '#include <common>\nuniform sampler2D uWaterMap;\nuniform float uWaterOn;\nattribute float parentHeight;\nattribute vec2 lean;\nvarying vec2 vLean;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 0.0, 1.0); // the real one is a texture')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       transformed.z = mix(parentHeight, transformed.z, uMorph);
+      // Out at sea there is no ground above the water, whatever the terrain model says at the foot of the cliffs.
+      if (uWaterOn > 0.0) {
+        vec2 place = (modelMatrix * vec4(transformed, 1.0)).xy;
+        vec2 shore = textureLod(uWaterMap, place / 8192.0 + 0.5, 0.0).rg * 255.0 - 128.0;
+        float lip = gl_VertexID >= uGridVerts ? uSkirt : 0.0;
+        if (max(abs(place.x), abs(place.y)) < 4000.0 && shore.y < 0.0) transformed.z = mix(transformed.z, min(transformed.z, -lip), smoothstep(1.0, 8.0, shore.x));
+      }
+      vLean = lean;
       vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vSkirt = gl_VertexID >= uGridVerts ? 1.0 : 0.0;
       vSurfaceZ = transformed.z + vSkirt * uSkirt; // on a skirt, the height of the edge it hangs from`,
@@ -68,6 +84,9 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       varying vec3 vWorldPos;
       varying float vSkirt;
       varying float vSurfaceZ;
+      varying vec2 vLean;
+      ${WATER_GLSL}
+      uniform float uPale;
       uniform vec4 uCities[40];
       uniform int uCityCount;
       uniform sampler2D uCityMask;
@@ -81,6 +100,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       uniform sampler2D uParentNormals;
       ${ATMOSPHERE_GLSL}
       ${LAMP_LIGHT_GLSL}
+      ${TOWN_GLSL}
 
       /** The outer samples of a normal grid lie on the tile's edges, not half a texel inside. */
       vec2 normalXY(sampler2D grid, vec2 uv) {
@@ -104,7 +124,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         for (int i = 0; i < ${lite ? 3 : 5}; i++) {
           float seen = 1.0 - smoothstep(0.25, 0.7, pixel / size);
           if (seen <= 0.0) break;
-          vec3 s = q / size * vec3(1.0, 1.0, 1.9); // layers lie down
+          vec3 s = q / size * vec3(1.0, 1.0, i < 2 ? 1.5 : 1.1); // layers lie down
           // Ridged: thin dark cracks between lumps; lit from above, so each lump is brighter on top.
           float n = rockNoise(s), up = i < 2 ? rockNoise(s + vec3(0.0, 0.0, 0.35)) : 0.5;
           sum += seen * much * ((n - up) * 1.5 + 0.55 - 1.35 * smoothstep(0.14, 0.0, abs(n - 0.5)) * 0.5 - 0.46);
@@ -125,20 +145,44 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       cliff = smoothstep(0.7, 0.88, cliff) * smoothstep(20.0, 60.0, vSurfaceZ);
       vec2 parentUv = (vMapUv + uQuadrant) * 0.5;
       if (uMorph < 1.0) photo = mix(texture2D(uParentMap, parentUv), photo, uMorph);
-      if (cliff > 0.0) {
+      // How steep it is over some 20 m: judged bump by bump, a shaded wall comes out in patches.
+      float wallish = smoothstep(0.64, 0.78, length(vLean)) * smoothstep(20.0, 60.0, vSurfaceZ);
+      float slope = max(wallish, smoothstep(0.5, 0.72, length(normalXY(uNormals, vMapUv))) * smoothstep(20.0, 60.0, vSurfaceZ));
+      if (slope > 0.0) {
         vec2 wide = max(fwidth(vWorldPos.xy), vec2(1e-3));
         float pixel = max(length(wide), fwidth(vWorldPos.z));
         // Colour of some 12 m around, not of the thin line that is stretched.
         float texel = float(textureSize(map, 0).x) * length(fwidth(vMapUv)), metres = pixel / max(texel, 1e-4);
         vec3 tone = textureLod(map, vMapUv, clamp(log2(7.0 / max(metres, 0.05)), 0.0, 5.0)).rgb;
-        // The blue of the shade that the photo was taken in isn't the rock's.
         float grey = dot(tone, vec3(0.2126, 0.7152, 0.0722));
-        tone = mix(tone, grey * vec3(1.07, 1.0, 0.9), 0.6);
-        // Among trees it is dark, with its ledges showing here and there.
-        float bare = smoothstep(0.045, 0.16, grey);
-        tone *= mix(0.72, 1.0, bare);
-        float rock = cliffRock(vWorldPos, pixel);
-        photo.rgb = mix(photo.rgb, mix(photo.rgb, tone, mix(0.55, 0.82, bare)) * rock, cliff * (1.0 - smoothstep(25.0, 70.0, pixel)));
+        // Dark and green is a wood; dark and blue, or dark on a cliff, is rock in the shadow of that day, which isn't today's: nearly as
+        // light as the rest. Dark and brown is heather or a burnt meadow, and stays.
+        float leafy = smoothstep(1.06, 1.25, tone.g / max(0.5 * (tone.r + tone.b), 1e-3)) * smoothstep(0.24, 0.12, grey);
+        float shade = uPale * (1.0 - leafy) * max(wallish, smoothstep(0.95, 1.2, tone.b / max(tone.r, 1e-3)));
+        float lit = mix(grey, mix(0.2, grey, smoothstep(0.08, 0.28, grey)), shade), gain = min(lit / max(grey, 4e-3), 9.0);
+        vec3 hue = mix(tone / max(grey, 4e-3), vec3(1.07, 1.0, 0.9), mix(0.6, 1.0, smoothstep(1.3, 2.5, gain)) * shade);
+        // The blue of that shadow goes too.
+        photo.rgb = mix(photo.rgb, dot(photo.rgb, vec3(0.2126, 0.7152, 0.0722)) * hue, 0.8 * smoothstep(1.3, 2.5, gain));
+        photo.rgb = mix(photo.rgb, mix(photo.rgb * gain, hue * lit, 1.0 - smoothstep(1.0, 4.0, 5.0 - gain)), slope);
+        if (cliff > 0.0) {
+          // A little of the photo stays: more where there are trees.
+          vec3 face = mix(photo.rgb, hue * lit, mix(0.9, 0.5, leafy)) * cliffRock(vWorldPos, pixel);
+          photo.rgb = mix(photo.rgb, face, cliff * (1.0 - smoothstep(25.0, 70.0, pixel)));
+        }
+      }
+      // Among the houses of an old photo one flies lower than it was meant for: some grain, where its own runs out.
+      if (uTownRect.w > 0.5 && uTownRect.z > 1000.0) {
+        float grainy = fwidth(vWorldPos.x) + fwidth(vWorldPos.y), blur = float(textureSize(map, 0).x) * length(fwidth(vMapUv));
+        float grain = 0.6 * rockNoise(vec3(vWorldPos.xy * 0.9, 0.0)) + 0.4 * rockNoise(vec3(vWorldPos.xy * 3.7, 5.0));
+        photo.rgb *= 1.0 + 0.55 * (grain - 0.5) * smoothstep(0.8, 0.15, blur) * smoothstep(0.6, 0.15, grainy);
+      }
+      vec3 mapped = mappedWater(vWorldPos.xy);
+      // The photo of the water that lies on the rock beside it: rock instead.
+      if (mapped.z > 0.0 && mapped.y < 0.5 && mapped.x > -90.0 && vSurfaceZ > 1.0) {
+        vec3 wet = textureLod(map, vMapUv, 1.0).rgb;
+        float sunk = smoothstep(0.98, 1.12, wet.b / max(wet.g, 1e-3)) * smoothstep(0.13, 0.05, dot(wet, vec3(0.2126, 0.7152, 0.0722)));
+        sunk *= mapped.z * smoothstep(1.0, 3.0, vSurfaceZ) * smoothstep(-90.0, -60.0, mapped.x);
+        if (sunk > 0.0) photo.rgb = mix(photo.rgb, vec3(0.25, 0.225, 0.19) * cliffRock(vWorldPos, max(length(fwidth(vWorldPos)), 1e-3)), sunk);
       }
       diffuseColor.rgb *= photo.rgb;
       // Judged on a blurred photo, so foam, glitter and boats don't punch holes in the sea.
@@ -154,7 +198,14 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       top = mix(top, 16.0, (1.0 - smoothstep(0.03, 0.05, luma)) * smoothstep(1.0, 1.15, smoothed.b / max(smoothed.g, 1e-3)) * blue * (1.0 - smoothstep(0.25, 0.5, dot(lean, lean))));
       float water = (1.0 - smoothstep(top * 0.5, top, vSurfaceZ)) * max(1.0 - smoothstep(darkest, darkest * 1.7, luma), uNoPhoto);
       // Rivers near the sea are nearly as low as it: there, only what the photo shows.
-      if (uInland > 0.0) water *= smoothstep(uInland, uInland * 1.2, length(vWorldPos.xy));`,
+      if (uInland > 0.0) water *= smoothstep(uInland, uInland * 1.2, length(vWorldPos.xy));
+      // Where there is a map of the water it decides: the bottom shows near the shore, and in rivers and lagoons all over.
+      // Farther out than the map: old photos show the sea as pale as any field, but nothing on these coasts lies so low.
+      if (uWaterOn > 0.5 && uShelf < 100.0) water = max(water, 1.0 - smoothstep(0.2, 0.7, vSurfaceZ));
+      if (mapped.z > 0.0) {
+        float deep = mix(0.25 + 0.75 * smoothstep(5.0 * uShelf / 110.0, uShelf, mapped.x), 0.25 + 0.3 * smoothstep(2.0, 60.0, mapped.x), mapped.y);
+        water = mix(water, smoothstep(-2.0, 3.0, mapped.x) * max(deep, uNoPhoto), mapped.z);
+      }`,
     )
     .replace(
       '#include <normal_fragment_begin>',
@@ -170,9 +221,32 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       vec3 nonPerturbedNormal = normal;`,
     )
     .replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      if (uTownRect.w > 0.5) {
+        vec2 share = townLight(vWorldPos.xy, 0.0);
+        reflectedLight.directDiffuse *= share.x;
+        reflectedLight.indirectDiffuse *= share.y;
+      }
+      #if NUM_DIR_LIGHTS > 0
+      {
+        // A ledge on a wall that looks away from the sun is in the shadow of the wall: judged on the slope of some 20 m around.
+        vec2 wall = vLean;
+        float facing = dot(normalize((viewMatrix * vec4(wall, sqrt(max(1.0 - dot(wall, wall), 0.01)), 0.0)).xyz), directionalLights[0].direction);
+        float hidden = smoothstep(0.4, 0.65, length(wall)) * smoothstep(0.1, -0.12, facing);
+        reflectedLight.directDiffuse *= 1.0 - hidden;
+        reflectedLight.directSpecular *= 1.0 - hidden;
+      }
+      #endif`,
+    )
+    .replace(
       '#include <opaque_fragment>',
       `if (water < 1.0) outgoingLight *= 1.0 - 0.58 * cloudShade(vWorldPos);
-      if (cityNight() > 0.0) outgoingLight += cityNight() * (lampLight(vWorldPos) * (0.35 + 1.6 * diffuseColor.rgb) + floodLight(vWorldPos, diffuseColor.rgb));
+      if (cityNight() > 0.0) {
+        // Among buildings of its own (town.ts) the light is for the walls.
+        float ours = uTownRect.w > 0.5 && all(lessThan(abs(vWorldPos.xy - uTownRect.xy), vec2(uTownRect.z))) ? 1.0 : 0.0;
+        outgoingLight += cityNight() * (lampLight(vWorldPos) * (0.35 + 1.6 * diffuseColor.rgb) * mix(1.0, 0.4, ours) + floodLight(vWorldPos, diffuseColor.rgb) * mix(1.0, 0.1, ours));
+      }
       if (water > 0.0) {
         vec3 toEye = cameraPosition - vWorldPos;
         float eyeDist = length(toEye);
@@ -183,7 +257,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         vec2 at = view.z > 0.01 ? cameraPosition.xy - view.xy * (cameraPosition.z / view.z) : vWorldPos.xy;
         vec3 sea = waterColor(at, view, eyeDist * length(fwidth(view)) / max(view.z, 0.003));
         // Shallow water lets the bottom through.
-        outgoingLight = mix(outgoingLight, sea, smoothstep(0.0, 1.0, water));
+        outgoingLight = mix(outgoingLight, sea, mapped.z > 0.0 ? water : smoothstep(0.0, 1.0, water));
       }
       #include <opaque_fragment>`,
     )
@@ -235,6 +309,8 @@ interface Tile {
   lastUsed: number;
   retryAt: number;
   seg: number; // mesh cells per side
+  /** On steep ground: finer heights, mesh and photos. */
+  fine: boolean;
   uniforms?: TileUniforms;
   normals?: THREE.Texture;
   /** Drawn as its children (which may still be fading in or out). */
@@ -272,6 +348,9 @@ const MIN_USEFUL_TIME = 1.2;
 /** How far ahead of the aircraft to fetch (s of flight). */
 const LOOKAHEAD = 3;
 /** Open sea is drawn by the water shader: no need for photos of it closer than this. */
+/** Mountainsides: ground that climbs this much of the width of its tile. */
+const STEEP = 0.22;
+const steep = (t: Tile): boolean => t.state === 'ready' && t.box.max.z - t.box.min.z - 2 > t.sizeM * STEEP;
 const SEA_MAX_Z = 15;
 /** Under the 3D city nobody sees the ground. */
 const COVERED_MAX_Z = 16;
@@ -293,6 +372,8 @@ export class Terrain extends THREE.Group {
   lodFactor = 2.4; // split a tile when the camera is closer than lodFactor × its size
   /** The 1956-57 photos have about 1 m of detail: 0.9 m per pixel at z17. */
   maxZ = 17;
+  /** Finest zoom on steep ground: its photos close by. */
+  closeUp = 17;
   /** For a picture: pixels of the height of the screen; splits until every pixel has one of the photo. 0 = as `lodFactor` says. */
   sharp = 0;
   maxConcurrent = 20;
@@ -383,7 +464,7 @@ export class Terrain extends THREE.Group {
     t = {
       z, x, y, key, parent, children: null, state: 'idle', box,
       sizeM: box.max.x - box.min.x, lastUsed: 0, retryAt: 0,
-      seg: 32, open: false, finest: false, fade: 1, seen: -10, wanted: -10,
+      seg: 32, fine: false, open: false, finest: false, fade: 1, seen: -10, wanted: -10,
     };
     this.tiles.set(key, t);
     return t;
@@ -427,7 +508,7 @@ export class Terrain extends THREE.Group {
       if (t.finest) return t.z;
       if (t.z >= SEA_MAX_Z && t.state === 'ready' && t.box.max.z < 1.05) return SEA_MAX_Z; // box has 1 m of margin
       if (t.z >= COVERED_MAX_Z && this.isCovered(t.box)) return COVERED_MAX_Z;
-      return this.maxZ;
+      return Math.max(this.maxZ, t.z >= 16 && t.fine && steep(t) ? this.closeUp : 0);
     };
     /** Flying fast, close-up tiles would be behind us before they arrive. */
     const worthIt = (t: Tile) => t.sizeM * lod > speed * MIN_USEFUL_TIME;
@@ -555,8 +636,10 @@ export class Terrain extends THREE.Group {
     this.inFlight.add(t);
     const abort = (t.abort = new AbortController());
     try {
-      t.seg = t.z <= 15 ? 32 : 64;
-      const nres = t.z <= 15 ? 256 : 128;
+      // Steep ground gets all the detail there is: cells of 1.8 m near by, and slopes from heights 0.9 m apart.
+      t.fine = !lite && t.z >= 16 && !!t.parent && steep(t.parent);
+      t.seg = t.z <= 15 ? 32 : t.fine && t.z === 17 ? 128 : 64;
+      const nres = t.z <= 15 || (t.fine && t.z <= 17) ? 256 : 128;
       const [built, bitmap] = await Promise.all([this.buildMesh(t, t.seg, nres, abort.signal), loadPhoto(t.z, t.x, t.y, abort.signal)]);
       if (!bitmap && t.parent && t.z > 12 && t.parent.uniforms?.uNoPhoto.value === 0) {
         // The photos end at the parent's zoom: keep showing it.
@@ -622,6 +705,7 @@ export class Terrain extends THREE.Group {
       from = new Float32Array(vertexCount(seg));
       for (let k = 0; k < from.length; k++) from[k] = built.position[k * 3 + 2];
     }
+    g.setAttribute('lean', new THREE.BufferAttribute(built.lean, 2));
     g.setAttribute('parentHeight', new THREE.BufferAttribute(from, 1));
     g.computeBoundingSphere();
     t.uniforms = {
@@ -657,7 +741,7 @@ export class Terrain extends THREE.Group {
   private buildMesh(t: Tile, seg: number, nres: number, signal: AbortSignal): Promise<BuiltTile> {
     // Workers run several builds at once (they mostly wait on the network). Tiles sharing an
     // elevation tile, and blocks of neighbouring ones, go to the same worker so its cache serves them.
-    const sh = t.z - Math.min(t.z, ELEV_MAX_Z) + 1;
+    const sh = t.z - Math.min(t.z, t.fine ? ELEV_FINE_Z : ELEV_MAX_Z) + 1;
     const w = this.workers[(((t.x >> sh) * 7 + (t.y >> sh) * 13) >>> 0) % this.workers.length];
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -667,7 +751,7 @@ export class Terrain extends THREE.Group {
         w.postMessage({ type: 'cancel', id } satisfies TerrainWorkerMsg);
         reject(new Error('cancelled'));
       });
-      const msg: TerrainWorkerMsg = { type: 'build', id, z: t.z, x: t.x, y: t.y, seg, nres, origin: this.origin };
+      const msg: TerrainWorkerMsg = { type: 'build', id, z: t.z, x: t.x, y: t.y, seg, nres, top: t.fine ? ELEV_FINE_Z : ELEV_MAX_Z, origin: this.origin };
       w.postMessage(msg);
     });
   }
@@ -754,7 +838,7 @@ export class Terrain extends THREE.Group {
   /** Zoom level of the finest tile loaded under a position (-1: none). */
   zoomAt(wx: number, wy: number): number {
     const [lat, lon] = fromUTM(wx + this.origin[0], wy + this.origin[1]);
-    for (let z = this.maxZ; z >= ROOT_Z; z--) {
+    for (let z = Math.max(this.maxZ, this.closeUp); z >= ROOT_Z; z--) {
       if (this.tiles.get(`${z}/${Math.floor(lonToTileX(lon, z))}/${Math.floor(latToTileY(lat, z))}`)?.state === 'ready') return z;
     }
     return -1;

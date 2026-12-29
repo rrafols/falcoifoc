@@ -14,6 +14,8 @@ https://creativecommons.org/licenses/by/4.0/):
   - flightsim/public/cities/ and combat/public/cities/  (index of ICGC's 3D city model tilesets,
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
+  - combat/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
+    buildings of Vilanova and the coast of Mallorca © Dirección General del Catastro, transformed)
   - any COPC point clouds and elevation grids built by the scripts
     (viewer*/scripts/build-copc.sh, flightsim/scripts/build-region.sh)
 

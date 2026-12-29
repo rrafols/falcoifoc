@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Buildings for places that have no 3D city: public/towns/<place>.bin, read by src/town.ts.
+
+  python3 scripts/build-towns.py vilanova <cadastre dir> <heights dir>
+  python3 scripts/build-towns.py nuria - <heights dir>
+  python3 scripts/build-towns.py mallorca <cadastre dir> <heights dir>          the houses of 1956
+  python3 scripts/build-towns.py mallorca-today <cadastre dir> <heights dir>    all of today's
+
+Mallorca has no LiDAR here: the ground is the one that the game shows (Mapterhorn, downloaded into <heights dir>), and the roofs go by
+the number of floors. If <heights dir> has a top.tif, the highest point of the buildings (UTM 31N, 0.5 m), they are fitted to it.
+
+Outlines: the Spanish cadastre (INSPIRE buildings, BU.BUILDING and BU.BUILDINGPART as GML; the older ones for a battle of 1938),
+or the rectangles below. Roofs: planes fitted to heights from the ICGC's LiDAR (territorial v3r1), as made by PDAL and gdal_translate:
+<tile>_top.raw, the highest point of class 6 (0.5 m), and <tile>_gnd.raw, the ground (1 m), float32 with -99 for nothing.
+
+All numbers are int16: for each building [corners, planes, style, seed, ground dm, height dm], its planes [a, b (thousandths), c (dm at
+the first corner)], where the roof is the lowest of them, and its corners [x, y (dm from the middle of the battle), 1 if a
+window can be in the wall that begins there].
+"""
+import glob, math, os, re, subprocess, sys, urllib.request
+import numpy as np
+
+place, cadastre, heights = sys.argv[1:4]
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+HOUSE, SLATE, STONE, SHED, MODERN = 0, 3, 4, 5, 6
+CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365)}[place.split('-')[0]]
+
+
+def utm(lat, lon):
+    a, f, k = 6378137, 1 / 298.257222101, 0.9996
+    e = f * (2 - f); p = math.radians(lat); l = math.radians(lon - 3)
+    n = a / math.sqrt(1 - e * math.sin(p) ** 2); t = math.tan(p) ** 2; q = e / (1 - e); C = q * math.cos(p) ** 2; A = l * math.cos(p)
+    M = a * ((1 - e / 4 - 3 * e * e / 64 - 5 * e ** 3 / 256) * p - (3 * e / 8 + 3 * e * e / 32 + 45 * e ** 3 / 1024) * math.sin(2 * p) + (15 * e * e / 256 + 45 * e ** 3 / 1024) * math.sin(4 * p) - 35 * e ** 3 / 3072 * math.sin(6 * p))
+    return 500000 + k * n * (A + (1 - t + C) * A ** 3 / 6), k * (M + n * math.tan(p) * (A * A / 2 + (5 - t + 9 * C + 4 * C * C) * A ** 4 / 24))
+
+
+X0, Y0 = utm(*CENTRE)
+# The coast of Mallorca is longer than such numbers reach: counted from here instead (SHIFT in src/town.ts).
+if place.startswith('mallorca'): X0, Y0 = X0 - 400, Y0 + 300
+
+
+class Grid:
+    """A raster: value at a place, nan where there is none."""
+    def __init__(self, x0, y1, step, data):
+        self.x0, self.y1, self.step, self.data = x0, y1, step, np.where(data < -50, np.nan, data)
+
+    def at(self, x, y):
+        i = np.floor((self.y1 - np.asarray(y)) / self.step).astype(int); j = np.floor((np.asarray(x) - self.x0) / self.step).astype(int)
+        ok = (i >= 0) & (j >= 0) & (i < self.data.shape[0]) & (j < self.data.shape[1])
+        return np.where(ok, self.data[np.clip(i, 0, self.data.shape[0] - 1), np.clip(j, 0, self.data.shape[1] - 1)], np.nan)
+
+
+def inside(poly, x, y):
+    r = np.zeros(np.shape(x), bool)
+    for (x1, y1), (x2, y2) in zip(poly, np.roll(poly, -1, 0)):
+        if y1 != y2: r ^= ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)
+    return r
+
+
+def area(p):
+    x, y = p[:, 0], p[:, 1]
+    return 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+
+
+def tidy(p):
+    """Counter-clockwise, without points that change nothing."""
+    p = np.asarray(p, float)
+    if np.allclose(p[0], p[-1]): p = p[:-1]
+    if area(p) < 0: p = p[::-1]
+    while len(p) > 3:
+        a, b = np.roll(p, 1, 0), np.roll(p, -1, 0); d = b - a
+        off = np.abs((p - a)[:, 0] * d[:, 1] - (p - a)[:, 1] * d[:, 0]) / np.maximum(np.hypot(*d.T), 1e-6)
+        k = int(np.argmin(off))
+        if off[k] > 0.18: break
+        p = np.delete(p, k, 0)
+    return p
+
+
+def fit(p, top, step, kinds=('flat', 'gable', 'shed'), turn=None):
+    """Planes (a, b, c at the first corner) whose lowest is nearest to the measured roof; its height above sea level."""
+    lo, hi = p.min(0), p.max(0)
+    X, Y = np.meshgrid(np.arange(lo[0] + step / 2, hi[0], step), np.arange(lo[1] + step / 2, hi[1], step))
+    ok = inside(p, X, Y); x, y = X[ok], Y[ok]
+    if len(x) < 8: return None
+    z = top.at(x, y); seen = ~np.isnan(z)
+    if seen.sum() < max(8, 0.35 * len(x)): return None
+    x, y, z = x[seen] - p[0][0], y[seen] - p[0][1], z[seen]
+    # Chimneys, dishes and stairwells aside, and what is seen of the yard.
+    m = np.median(z); keep = np.abs(z - m) < 3.5 if len(kinds) == 3 else z > np.percentile(z, 12)
+    x, y, z = x[keep], y[keep], z[keep]
+    flat = float(np.median(z)); best = (np.mean(np.abs(z - flat)) * (0.72 if len(kinds) == 3 else 1), [(0, 0, flat)]) if 'flat' in kinds else (1e9, None)
+    d = np.roll(p, -1, 0) - p; k = int(np.argmax(np.hypot(*d.T))); main = math.atan2(d[k][1], d[k][0]) if turn is None else turn
+    for th in (main, main + math.pi / 2):
+        nx, ny = -math.sin(th), math.cos(th); u = x * nx + y * ny; w = x * math.cos(th) + y * math.sin(th)
+        a, b = np.percentile(u, [2, 98]); a2, b2 = np.percentile(w, [2, 98])
+        if b - a < 2: continue
+        ways = []
+        if 'shed' in kinds: ways.append(('shed', a)); ways.append(('shed', b))
+        if 'gable' in kinds: ways += [('gable', a + (b - a) * f) for f in (0.35, 0.42, 0.5, 0.58, 0.65)]
+        if 'hip' in kinds: ways += [('hip', (a + b) / 2)]
+        for kind, c in ways:
+            v = np.abs(u - c)
+            if kind == 'hip':
+                if b - a > b2 - a2: continue
+                v = np.maximum(v, np.abs(w - (a2 + b2) / 2) - ((b2 - a2) - (b - a)) / 2)
+            for _ in range(2):
+                A = np.stack([np.ones_like(v), -v], 1); (r, s), *_ = np.linalg.lstsq(A, z, rcond=None)
+                e = np.abs(z - r + s * v)
+            if not 0.1 < s < 1.6: continue
+            err = float(np.mean(np.minimum(e, 2)))
+            if err < best[0] - 0.03:
+                planes = [(-s * nx, -s * ny, r + s * c), (s * nx, s * ny, r - s * c)]
+                if kind == 'shed': planes = [planes[0] if c == a else planes[1]]
+                if kind == 'hip':
+                    q = (a2 + b2) / 2; h = ((b2 - a2) - (b - a)) / 2; cx, cy = math.cos(th), math.sin(th)
+                    planes += [(-s * cx, -s * cy, r + s * (q + h)), (s * cx, s * cy, r - s * (q - h))]
+                best = (err, planes)
+    return best[1], flat, best[0]
+
+
+out, log = [], []
+
+
+def put(p, planes, style, ground, flags, seed, tall):
+    p = np.round((p - [X0, Y0]) * 10).astype(int)
+    if np.abs(p).max() > 32760: return
+    out.extend([len(p), len(planes), style, seed, round(ground * 10), round(tall * 10)])
+    for a, b, c in planes: out.extend([round(a * 1000), round(b * 1000), round((c - ground) * 10)])
+    for (x, y), f in zip(p, flags): out.extend([x, y, int(f)])
+
+
+if place == 'nuria':
+    top = Grid(430180, 4694400.4, 0.4, np.fromfile(f'{heights}/top.raw', np.float32).reshape(901, 801))
+    gnd = Grid(430180, 4694401, 1, np.fromfile(f'{heights}/gnd.raw', np.float32).reshape(361, 321))
+    # Middle (cells of 0.4 m from the corner of the heights, right and down), length, width, turn, style, roof.
+    BLOCKS = [
+        (383, 442, 290, 37, 27.5, SLATE, 'gable'), (540, 458, 165, 34, -63, SLATE, 'gable'), (297, 555, 90, 34, -63, SLATE, 'gable'), (362, 410, 86, 42, -63, STONE, 'gable'),
+        (448, 350, 90, 54, 27.5, SLATE, 'hip'), (432, 384, 108, 36, 27.5, STONE, 'flat'), (303, 455, 90, 22, 27.5, STONE, 'flat'), (335, 506, 76, 20, 27.5, STONE, 'flat'), (457, 440, 74, 20, 27.5, STONE, 'flat'),
+        (537, 418, 82, 14, -63, STONE, 'flat'), (627, 410, 78, 40, -82, STONE, 'flat'), (627, 411, 46, 28, -82, SLATE, 'gable'), (722, 462, 56, 27, -57, SHED, 'gable'), (647, 125, 34, 24, 0, SHED, 'gable'),
+        (393, 468, 15, 15, 27.5, STONE, 'tower'), (400, 474, 34, 46, -63, STONE, 'gable'),
+        (122, 660, 134, 27, -84, SLATE, 'gable'), (119, 555, 30, 26, 0, SHED, 'flat'), (119, 803, 26, 42, 0, SHED, 'gable'),
+    ]
+    for i, (cx, cy, L, W, deg, style, roof) in enumerate(BLOCKS):
+        t = math.radians(deg); u = np.array([math.cos(t), math.sin(t)]) * L * 0.2; v = np.array([-math.sin(t), math.cos(t)]) * W * 0.2
+        c = np.array([430180 + cx * 0.4, 4694400.4 - cy * 0.4]); p = np.array([c - u - v, c + u - v, c + u + v, c - u + v])
+        got = fit(p, top, 0.4, ('flat' if roof == 'tower' else roof,), t)
+        g = np.nanmin(gnd.at(p[:, 0], p[:, 1]))
+        if not got: print('nothing at', i); continue
+        planes, flat, err = got
+        if roof == 'tower':
+            # A pointed roof on the bell tower; the scan caught little more than its top.
+            r = W * 0.2; flat = np.nanmax(top.at(*(c + np.random.default_rng(1).uniform(-r, r, (400, 2))).T)); s = 1.1
+            planes = [(s * m[0], s * m[1], flat - s * float(np.dot(m, c - p[0]))) for m in (u / np.hypot(*u), -u / np.hypot(*u), v / np.hypot(*v), -v / np.hypot(*v))]
+        log.append((p, planes)); print(i, roof, 'ground', round(g, 1), 'height', round(flat - g, 1), 'off by', round(err, 2), 'planes', len(planes))
+        put(p, planes, style, g, [1] * 4, i, flat - g)
+elif place.startswith('mallorca'):
+    today = place.endswith('today')
+    W, E, S, N = 527500, 535000, 4375500, 4382500
+
+    def raster(name, tif, step):
+        raw = f'{heights}/{name}-{place}.raw'
+        subprocess.run(['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:25831', '-te', *map(str, (W, S, E, N)), '-tr', str(step), str(step), '-r', 'bilinear' if step > 0.5 else 'near', '-dstnodata', '-99', '-ot', 'Float32', '-of', 'ENVI', tif, raw], check=True)
+        return Grid(W, N, step, np.fromfile(raw, np.float32).reshape(round((N - S) / step), round((E - W) / step)))
+
+    def ground():
+        z, n = 15, 2 ** 15; tif = f'{heights}/gnd.tif'; R = 20037508.342789244
+        tile = lambda lat, lon: (int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n))
+        (x0, y0), (x1, y1) = tile(39.60, 3.315), tile(39.525, 3.412)
+        if not os.path.exists(tif):
+            big = np.zeros(((y1 - y0 + 1) * 512, (x1 - x0 + 1) * 512), np.float32)
+            for x in range(x0, x1 + 1):
+                for y in range(y0, y1 + 1):
+                    f = f'{heights}/{z}_{x}_{y}'
+                    if not os.path.exists(f + '.webp'):
+                        try: data = urllib.request.urlopen(urllib.request.Request(f'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', headers={'User-Agent': 'town-bake/1.0'}), timeout=30).read()
+                        except urllib.error.HTTPError as e:
+                            if e.code == 404: continue
+                            raise
+                        open(f + '.webp', 'wb').write(data)
+                    subprocess.run(['gdal_translate', '-q', '-of', 'ENVI', '-co', 'INTERLEAVE=BSQ', f + '.webp', f + '.raw'], check=True)
+                    r, g, b = np.fromfile(f + '.raw', np.uint8)[:3 * 512 * 512].reshape(3, 512, 512).astype(np.float32)
+                    big[(y - y0) * 512:(y - y0 + 1) * 512, (x - x0) * 512:(x - x0 + 1) * 512] = np.maximum(r * 256 + g + b / 256 - 32768, 0)
+            big.tofile(f'{heights}/merc.raw')
+            open(f'{heights}/merc.hdr', 'w').write(f'ENVI\nsamples = {big.shape[1]}\nlines = {big.shape[0]}\nbands = 1\nheader offset = 0\nfile type = ENVI Standard\ndata type = 4\ninterleave = bsq\nbyte order = 0\n')
+            side = 2 * R / n
+            subprocess.run(['gdal_translate', '-q', '-a_srs', 'EPSG:3857', '-a_ullr', *map(str, (x0 * side - R, R - y0 * side, (x1 + 1) * side - R, R - (y1 + 1) * side)), f'{heights}/merc.raw', tif], check=True)
+        return raster('gnd', tif, 1)
+    gnd = ground(); top = raster('top', f'{heights}/top.tif', 0.5) if os.path.exists(f'{heights}/top.tif') else None
+    year, parts = {}, {}
+    for f in glob.glob(f'{cadastre}/BUILDING_*.xml'):
+        for m in re.finditer(r'<bu-ext2d:Building gml:id="ES\.SDGC\.BU\.(\w+)">(.*?)</bu-ext2d:Building>', open(f, encoding='latin1').read(), re.S):
+            y = re.search(r'dateOfConstruction>.*?beginning>(\d+)', m[2], re.S); use = re.search(r'currentUse>([^<]*)', m[2])
+            year[m[1]] = (int(y[1]) if y else 9999, use[1] if use else '')
+    for f in glob.glob(f'{cadastre}/BUILDINGPART_*.xml'):
+        for m in re.finditer(r'<bu-ext2d:BuildingPart gml:id="ES\.SDGC\.BU\.(\w+?)_part(\d+)">.*?</bu-ext2d:BuildingPart>', open(f, encoding='latin1').read(), re.S):
+            floors, line = re.search(r'numberOfFloorsAboveGround>(\d+)', m[0]), re.search(r'<gml:posList[^>]*>([^<]*)', m[0])
+            if floors and line and int(floors[1]) > 0: parts[m[1], m[2]] = (tidy(np.array([float(v) for v in line[1].split()]).reshape(-1, 2)), int(floors[1]))
+    print(len(year), 'buildings,', len(parts), 'parts above ground')
+    M, done, measured = np.zeros((N - S, E - W), np.float32), [], 0
+    for key, (p, floors) in sorted(parts.items()):
+        built, use = year.get(key[0], (9999, '')); old = 1000 < built <= 1956; size = abs(area(p))
+        if (not today and not old) or len(p) > 90 or size < 7: continue
+        # In 1956 nothing here had more than three floors: the rest was added on top.
+        if not today: floors = min(floors, 3)
+        g = np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*p.mean(0)))
+        if np.isnan(g).all(): continue
+        g = float(np.nanmedian(g)); seed = int(key[0][:7], 36) % 30000; tall = (3.3 if old else 3.0) * floors + 0.7
+        got = fit(p, top, 0.5) if top else None
+        if got and 2.2 < got[1] - g < 3.9 * floors + 4.5: planes, flat, _ = got; tall = flat - g; measured += 1
+        else:
+            d = np.roll(p, -1, 0) - p; k = int(np.argmax(np.hypot(*d.T))); n = np.array([-d[k][1], d[k][0]]) / np.hypot(*d[k]); across = (p - p[0]) @ n
+            wide = across.max() - across.min(); mid = (across.min() + across.max()) / 2; s = 0.27
+            # Tiled roofs on houses; terraces on blocks of flats and hotels, and on some houses.
+            tiled = len(p) <= 8 and 4 < wide < 13 and size < 260 and floors <= 3 and seed % 10 < (8 if old else 5)
+            ridge = g + tall + s * wide / 2
+            planes = [(-s * n[0], -s * n[1], ridge + s * mid), (s * n[0], s * n[1], ridge - s * mid)] if tiled else [(0, 0, g + tall)]
+        style = HOUSE if old else SHED if 'industrial' in use or 'agriculture' in use else MODERN
+        done.append((p, planes, g, tall, seed, style))
+        j0, j1 = int(p[:, 0].min() - W), int(p[:, 0].max() - W) + 1; i0, i1 = int(N - p[:, 1].max()), int(N - p[:, 1].min()) + 1
+        if i0 < 0 or j0 < 0 or i1 >= N - S or j1 >= E - W: continue
+        J, I = np.meshgrid(np.arange(j0, j1 + 1), np.arange(i0, i1 + 1)); ins = inside(p, W + 0.5 + J, N - 0.5 - I); M[I[ins], J[ins]] = np.maximum(M[I[ins], J[ins]], tall)
+    H = Grid(W, N, 1, M)
+    for p, planes, g, tall, seed, style in done:
+        d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
+        put(p, planes, style, g, ~(H.at(mid[:, 0], mid[:, 1]) >= tall - 1.5), seed, tall)
+    t = np.array([q[3] for q in done]); c = np.array([q[0].mean(0) - [X0, Y0] for q in done])
+    print(len(done), 'kept,', measured, 'measured; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'from', c.min(0).round(), 'to', c.max(0).round(), 'sloping', sum(len(q[1]) > 1 for q in done))
+else:
+    def grid(suffix, step, n):
+        big = np.full((3 * n, 4 * n), -99, np.float32)
+        for i, e in enumerate(range(391, 395)):
+            for j, m in enumerate(range(565, 562, -1)):
+                big[j * n:(j + 1) * n, i * n:(i + 1) * n] = np.fromfile(f'{heights}/{e}{m}_{suffix}.raw', np.float32).reshape(n + 1, n + 1)[1:, :n]
+        return Grid(391000, 4566000, step, big)
+    top, gnd = grid('top', 0.5, 2000), grid('gnd', 1, 1000)
+    year = {}
+    for f in glob.glob(f'{cadastre}/BUILDING_*.xml'):
+        for m in re.finditer(r'<bu-ext2d:Building gml:id="ES\.SDGC\.BU\.(\w+)">.*?dateOfConstruction>.*?beginning>(\d+)', open(f, encoding='latin1').read(), re.S): year[m[1]] = int(m[2])
+    parts, newer = {}, {}
+    for f in glob.glob(f'{cadastre}/BUILDINGPART_*.xml'):
+        for m in re.finditer(r'<bu-ext2d:BuildingPart gml:id="ES\.SDGC\.BU\.(\w+?)_part(\d+)">.*?</bu-ext2d:BuildingPart>', open(f, encoding='latin1').read(), re.S):
+            old = 1000 < year.get(m[1], 9999) <= 1956
+            c = [float(v) for v in re.search(r'<gml:posList[^>]*>([^<]*)', m[0])[1].split()]
+            floors = re.search(r'numberOfFloorsAboveGround>(\d+)', m[0])
+            if floors and int(floors[1]) > 0: (parts if old else newer)[m[1], m[2]] = (tidy(np.array(c).reshape(-1, 2)), int(floors[1]))
+    print(len(year), 'buildings,', len(parts), 'old parts')
+    # Where there is an old building, and how high: a wall against another has no windows.
+    M = np.zeros((3000 * 1, 4000), np.float32); done = []
+    for key, (p, floors) in sorted(parts.items()):
+        # The works are a model of their own (src/assets.ts).
+        x, y = p.mean(0) - [X0, Y0]
+        if -165 < x < 135 and -75 < y < 195: continue
+        if len(p) > 60 or abs(area(p)) < 9: continue
+        g = np.nanmedian(np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*p.mean(0))))
+        got = fit(p, top, 0.5)
+        if np.isnan(g): continue
+        # What stands there now is new, or gone, if it doesn't fit its floors.
+        if not got or not 2.2 < got[1] - g < 3.9 * floors + 4.5: planes, flat = [(0, 0, g + 3.3 * min(floors, 3) + 0.6)], g + 3.3 * min(floors, 3) + 0.6
+        else: planes, flat, _ = got
+        # Storeys added since: hardly any house had more than four.
+        if flat - g > 14.5 and abs(area(p)) < 500: planes, flat = [(0, 0, g + 12.5)], g + 12.5
+        done.append((p, planes, g, flat - g, int(key[0][:7], 36) % 30000))
+        j0, j1 = int(p[:, 0].min() - 391000), int(p[:, 0].max() - 391000) + 1; i0, i1 = int(4566000 - p[:, 1].max()), int(4566000 - p[:, 1].min()) + 1
+        if i0 < 0 or j0 < 0 or i1 >= 3000 or j1 >= 4000: continue
+        J, I = np.meshgrid(np.arange(j0, j1 + 1), np.arange(i0, i1 + 1)); ins = inside(p, 391000.5 + J, 4565999.5 - I)
+        M[I[ins], J[ins]] = np.maximum(M[I[ins], J[ins]], flat - g)
+    # In streets that are still mostly old, a new block has taken the place of a house: a plain one of two or three storeys, by guess.
+    S = np.zeros((3001, 4001)); S[1:, 1:] = (M > 0).cumsum(0).cumsum(1); before, r = len(done), 32
+    for key, (p, floors) in sorted(newer.items()):
+        c = p.mean(0); x, y = c - [X0, Y0]; j, i = int(c[0] - 391000), int(4566000 - c[1])
+        if (-165 < x < 135 and -75 < y < 195) or not (r < i < 3000 - r and r < j < 4000 - r) or len(p) > 30 or not 25 < abs(area(p)) < 420: continue
+        if (S[i + r, j + r] - S[i - r, j + r] - S[i + r, j - r] + S[i - r, j - r]) / (4 * r * r) < 0.24 or M[i, j] > 0: continue
+        g = np.nanmedian(np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*c)))
+        if np.isnan(g): continue
+        seed = int(key[0][:7], 36) % 30000; tall = (6.4, 6.9, 9.6, 7.2)[seed % 4]
+        d = np.roll(p, -1, 0) - p; k = int(np.argmax(np.hypot(*d.T))); n = np.array([-d[k][1], d[k][0]]) / np.hypot(*d[k])
+        across = (p - p[0]) @ n; mid = (across.min() + across.max()) / 2; ridge = g + tall + 0.32 * (across.max() - mid)
+        planes = [(0, 0, g + tall)] if seed % 5 < 2 or len(p) > 8 else [(-0.32 * n[0], -0.32 * n[1], ridge + 0.32 * mid), (0.32 * n[0], 0.32 * n[1], ridge - 0.32 * mid)]
+        done.append((p, planes, g, tall, seed))
+        j0, j1 = int(p[:, 0].min() - 391000), int(p[:, 0].max() - 391000) + 1; i0, i1 = int(4566000 - p[:, 1].max()), int(4566000 - p[:, 1].min()) + 1
+        J, I = np.meshgrid(np.arange(j0, j1 + 1), np.arange(i0, i1 + 1)); ins = inside(p, 391000.5 + J, 4565999.5 - I); M[I[ins], J[ins]] = np.maximum(M[I[ins], J[ins]], tall)
+    print(before, 'measured,', len(done) - before, 'by guess')
+    H = Grid(391000, 4566000, 1, M)
+    for p, planes, g, tall, seed in done:
+        d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
+        put(p, planes, HOUSE, g, H.at(mid[:, 0], mid[:, 1]) < 2, seed, tall)
+    t = np.array([q[3] for q in done]); print(len(done), 'kept; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'sloping', sum(len(q[1]) > 1 or q[1][0][:2] != (0, 0) for q in done))
+
+os.makedirs(f'{ROOT}/public/towns', exist_ok=True)
+a = np.array(out, np.int16); a.tofile(f'{ROOT}/public/towns/{place}.bin'); print(place, a.nbytes, 'bytes')

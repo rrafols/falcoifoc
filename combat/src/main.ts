@@ -32,6 +32,7 @@ import type { ModelFactory } from './planes/model';
 import { loadModel } from './planes/models';
 import { enemyOf, SIDE_NAME, SPECS, type PlaneId, type Side } from './planes/specs';
 import { Cities } from './cities';
+import { hasTown, Town } from './town';
 import { CityLights } from './citylights';
 import { PlaneBatch } from './planes/batch';
 import { setReflections } from './planes/coded';
@@ -47,7 +48,8 @@ import { drawTitle, TITLE_ASPECT } from './logo';
 import { airUniforms } from './planes/coat';
 import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { useModernPhotos } from './terrain/photos';
-import { Terrain, terrainUniforms } from './terrain/terrain';
+import { isOut, openWater } from './water';
+import { paleRock, Terrain, terrainUniforms } from './terrain/terrain';
 import { runUploads } from './uploads';
 import { TouchControls, wholeScreen } from './touch';
 import { elongation, phaseIcon } from './moon';
@@ -213,25 +215,32 @@ let watched = false;
 
 /** Pixels a city tile may be off before a finer one is loaded. */
 const CITY_ERROR = lite ? 5 : 1.6;
-let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, lamps: CityLights | null = null, share = 1;
+let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, houses: Town | null = null, lamps: CityLights | null = null, share = 1;
 /** Detail of the ground: less when the computer can't keep up. */
 function setDetail(): void {
   terrain.lodFactor = Math.max(lite ? 0.85 : 1.2, (lite ? 2.2 : 3.2) * share);
+  // Rocks close by; the photos of 1956 have nothing sharper.
+  terrain.closeUp = lite || share < 0.75 || !battle.arcade || battle.arcade.old ? 17 : 19;
   if (!cities) return;
   cities.errorTarget = CITY_ERROR / share;
   cities.preload!.nearDetail = lite ? 2 : share < 0.8 ? 1 : 0.5;
 }
 /** Places with a file of lamps (scripts/build-lamps.mjs). */
-const LIT = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'costabrava', 'delta', 'tarragona', 'girona'];
+const LIT = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'costabrava', 'mallorca', 'delta', 'tarragona', 'girona'];
 /** Another place: its ground instead of the one there was. */
 function openGround(): void {
   terrain?.removeFromParent();
   terrain?.dispose();
   cities?.removeFromParent();
   cities?.dispose();
+  houses?.removeFromParent();
+  houses?.dispose();
+  houses = null;
   setZone(battle.zone);
   useModernPhotos(arcade && !battle.arcade!.old);
   origin = toUTM(...battle.centre);
+  terrainUniforms.uPale.value = paleRock(battle.id);
+  void openWater(battle.id);
   lamps?.removeFromParent();
   lamps?.dispose();
   lamps = null;
@@ -245,15 +254,22 @@ function openGround(): void {
   }
   traffic.open(lit ?? null, origin);
   trains.open(battle.zone === 31 ? origin : null);
-  const town = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
-  if (town) {
-    scene.add(town, town.ruins);
+  const place = battle.id.replace(/^(hist|camp|quick)-|-(red|endless)$/g, '');
+  // Where there are fights in both times, today's houses have a file of their own.
+  const town = !battle.arcade?.old && hasTown(`${place}-today`) ? `${place}-today` : place;
+  if (hasTown(town)) {
+    scene.add((houses = new Town(town)));
+    void houses.load().catch((err) => console.warn('houses unavailable', err));
+  }
+  const city = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
+  if (city) {
+    scene.add(city, city.ruins);
     // The whole area at 1 m (4 m on phones) from the moment the menu opens, and twice as fine around the aircraft.
     const r = battle.arcade!.radius;
-    town.preload = { x: 0, y: 0, radius: r + 300, detail: lite ? 4 : 1, near: new THREE.Vector3(...battle.arcade!.at, 0), nearRadius: 700, nearDetail: 0.5 };
-    terrain.isCovered = (box) => town.covers(box);
-    terrain.hasCity = (box) => town.touches(box);
-    void town.load().catch((err) => console.warn('3D city unavailable', err));
+    city.preload = { x: 0, y: 0, radius: r + 300, detail: lite ? 4 : 1, near: new THREE.Vector3(...battle.arcade!.at, 0), nearRadius: 700, nearDetail: 0.5 };
+    terrain.isCovered = (box) => city.covers(box);
+    terrain.hasCity = (box) => city.touches(box);
+    void city.load().catch((err) => console.warn('3D city unavailable', err));
   }
   nesting = battle.arcade && (battle.arcade.coast || battle.arcade.city) && !battle.arcade.inland ? battle.arcade.radius : 0;
   setDetail();
@@ -285,7 +301,7 @@ function openBattle(b: Battle): void {
 }
 /** The ground, or the roofs where the city is loaded. */
 function surfaceAt(x: number, y: number): number | null {
-  const g = terrain.heightAt(x, y), roof = cities?.roofAtPoint(x, y) ?? null;
+  const g = isOut(x, y) ? 0 : terrain.heightAt(x, y), roof = cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null;
   return roof !== null && g !== null && roof > g + 3 ? roof : g;
 }
 const effects = new Effects(() => output.height);
@@ -600,13 +616,13 @@ const picture = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.webp`
 const MODES = [
   { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'mission'), name: 'Mission', about: 'Five or six waves: defend or attack' },
   { of: () => mine().arenas.filter((b) => b.arcade!.mode === 'endless'), name: 'Endless', about: 'As long as you last' },
-  { of: () => mine().historic, name: 'Historical', about: 'Real battles over Catalonia, 1938–39' },
+  { of: () => mine().historic, name: 'Historical', about: 'Real battles of the war, 1936–39' },
   { of: () => mine().campaign, name: 'Campaign', about: 'Choose your missions; what you lose stays lost' },
   { of: () => QUICK, name: 'Quick fight', about: 'One fight, your way' },
   { of: () => [daily.battle], name: 'Daily challenge', about: 'The same for everyone, new every day' },
 ];
 const placeOf = (b: Battle) => b === daily.battle ? daily.place : b.id.replace(/-red$/, '').replace(/^(quick|hist|camp)-|-endless$/, '');
-const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria', costabrava: 'Costa Brava', delta: 'Delta de l’Ebre', tarragona: 'Tarragona', girona: 'Girona', guixols: 'Sant Feliu de Guíxols', amposta: 'Amposta', rovira: 'Turó de la Rovira', campredo: 'Campredó', penedes: 'Penedès', ebro: 'Ebre', vilajuiga: 'Vilajuïga', segre: 'Balaguer', senia: 'La Sénia', nit: 'Barcelona' };
+const PLACES: Record<string, string> = { barcelona: 'Barcelona', pedraforca: 'Pedraforca', montserrat: 'Montserrat', nuria: 'Vall de Núria', costabrava: 'Costa Brava', delta: 'Delta de l’Ebre', tarragona: 'Tarragona', girona: 'Girona', guixols: 'Sant Feliu de Guíxols', amposta: 'Amposta', vilanova: 'Vilanova i la Geltrú', mallorca: 'Mallorca', rovira: 'Turó de la Rovira', campredo: 'Campredó', penedes: 'Penedès', ebro: 'Ebre', vilajuiga: 'Vilajuïga', segre: 'Balaguer', senia: 'La Sénia', nit: 'Barcelona' };
 /** The city in 3D that the battle is over. */
 const cityName = () => ['tarragona', 'girona'].includes(placeOf(battle)) ? placeName(placeOf(battle)) : 'Barcelona';
 const placeName = (place: string) => (place === 'nit' ? t('Barcelona by night') : PLACES[place]);
@@ -1737,7 +1753,7 @@ function workMenu(pad: MenuPad): void {
 }
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible || traffic.visible || trains.visible ? ['© OpenStreetMap'] : [])].join(' · ');
+const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(houses ? ['LiDAR © ICGC', '© Dirección General del Catastro'] : []), ...(lamps?.visible || traffic.visible || trains.visible ? ['© OpenStreetMap'] : [])].join(' · ');
 
 // ---------- The front page ----------
 /** What was on the screen just after the player's last victory. */

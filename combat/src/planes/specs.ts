@@ -2,7 +2,7 @@
 // Figures are rounded from published ones, which differ between sources and versions.
 
 export type Side = 'rep' | 'nat';
-export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'sm81' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229' | 'sb2' | 'hurricane' | 'p47' | 'bf110' | 'he162';
+export type PlaneId = 'i15' | 'i16' | 'cr32' | 'bf109' | 'ju52' | 'he111' | 'spitfire' | 'fw190' | 'me262' | 'b17' | 'ju87' | 'mosquito' | 'me163' | 'p51' | 'p38' | 'bf109g' | 'yak3' | 'zero' | 'do335' | 'sm79' | 'sm81' | 'me323' | 'zeppelin' | 'titan' | 'hydra' | 'f4u' | 'ho229' | 'sb2' | 'hurricane' | 'p47' | 'bf110' | 'he162' | 'he59' | 'm41' | 's55' | 's62';
 
 export interface Gun {
   /** Muzzle in the body frame (m): x forward, y left, z up. The same place as the barrel in details/. */
@@ -48,6 +48,7 @@ export interface PlaneSpec {
 
 const pv1 = { rate: 12.5, damage: 1, speed: 850 }; // 7.62 mm
 const shkas = { rate: 28, damage: 1, speed: 850 }; // 7.62 mm, very fast firing
+const vickers = { rate: 10, damage: 1, speed: 760 }; // 7.7 mm
 const breda = { rate: 11.5, damage: 2.6, speed: 760 }; // 12.7 mm
 const mg17 = { rate: 18, damage: 1, speed: 850 }; // 7.92 mm, some firing through the propeller
 
@@ -248,6 +249,32 @@ export const SPECS: Record<PlaneId, PlaneSpec> = {
     span: 24, length: 17.8, mass: 9300, area: 93, power: 1_450_000, vmax: 88, vne: 115, clMax: 1.45, gMax: 2.8, rollRate: 0.6, hp: 155,
     guns: [], ammo: 0,
     turrets: [{ at: [1.2, 0, 1.75], dir: [-0.6, 0, 0.8], cone: 70 }, { at: [-3.95, 0, -1.15], dir: [-0.8, 0, -0.6], cone: 55 }],
+  },
+  he59: {
+    id: 'he59', name: 'Heinkel He 59 B-2', nick: 'He 59', side: 'nat',
+    about: 'Biplane on floats that the Condor Legion flew from Pollença, in Mallorca.',
+    span: 23.7, length: 17.4, mass: 8900, area: 153, power: 985_000, vmax: 61, vne: 80, clMax: 1.5, gMax: 2.5, rollRate: 0.5, hp: 150,
+    guns: [], ammo: 0,
+    turrets: [{ at: [-3.2, 0, 1.0], dir: [-0.8, 0, 0.6], cone: 65 }, { at: [-3.0, 0, -1.15], dir: [-0.75, 0, -0.66], cone: 50 }, { at: [5.1, 0, 0.85], dir: [0.8, 0, 0.6], cone: 65 }],
+  },
+  m41: {
+    id: 'm41', name: 'Macchi M.41bis', nick: 'M.41', side: 'nat',
+    about: 'Flying boat fighter: three of them came to Mallorca with the first CR.32s, in August 1936.',
+    span: 11.1, length: 8.7, mass: 1540, area: 31.9, power: 313_000, vmax: 72, vne: 105, clMax: 1.45, gMax: 6, rollRate: 1.7, hp: 38,
+    guns: [{ at: [2.98, 0.24, -0.02], ...vickers }, { at: [2.98, -0.24, -0.02], ...vickers }], ammo: 500, turrets: [],
+  },
+  s55: {
+    id: 's55', name: 'Savoia-Marchetti S.55X', nick: 'S.55', side: 'nat',
+    about: 'Flying boat with two hulls: three of them bombed the landing of Bayo’s men in Mallorca.',
+    span: 24, length: 16.7, mass: 8300, area: 93, power: 1_190_000, vmax: 73, vne: 95, clMax: 1.45, gMax: 2.6, rollRate: 0.5, hp: 150,
+    guns: [], ammo: 0,
+    turrets: [{ at: [3.35, 2, 0.12], dir: [0.8, 0.1, 0.55], cone: 65 }, { at: [3.35, -2, 0.12], dir: [0.8, -0.1, 0.55], cone: 65 }, { at: [-3.7, 2, -0.3], dir: [-0.8, 0.1, 0.55], cone: 62 }, { at: [-3.7, -2, -0.3], dir: [-0.8, -0.1, 0.55], cone: 62 }],
+  },
+  s62: {
+    id: 's62', name: 'Savoia S.62', nick: 'S.62', side: 'rep',
+    about: 'Flying boat of the Republic’s navy: from Mahón and Barcelona they covered the landing in Mallorca.',
+    span: 15.5, length: 11, mass: 3800, area: 65, power: 410_000, vmax: 58, vne: 80, clMax: 1.5, gMax: 3.6, rollRate: 0.95, hp: 80,
+    guns: [{ at: [4.15, 0, 0.56], ...vickers }], ammo: 700, turrets: [{ at: [-1.95, 0, 0.52], dir: [-0.8, 0, 0.6], cone: 70 }],
   },
   // Bosses. Their strength is shared out among the parts that keep them in the air (boss.ts).
   me323: {

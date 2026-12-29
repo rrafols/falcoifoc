@@ -89,6 +89,8 @@ export interface Canopy {
   sections: { x: number; w: number; sill: number; top: number; e?: number }[];
   /** The windscreen: its flat front pane begins at the first of the last sections and ends at the front. */
   windscreen: { from: number; to: number; flat?: number };
+  /** Of a gunner in the open: no instruments or levers, and `bare`: no windscreen either. */
+  gunner?: 'bare' | 'screened';
   /** Straight sides and a flat roof, this wide as a share of the sill: the corner is at 60 degrees, where a rail belongs. */
   roof?: number;
   /** Metal frames: across at x, with their width; along at an angle (0 = sill, 90 = top) between two x. */

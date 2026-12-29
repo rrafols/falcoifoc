@@ -20,6 +20,7 @@ const PLACES = {
   costabrava: { at: [42.055, 3.205], half: 10000, reach: 9000, rural: true, parts: { costabrava: '41.965,3.084,42.145,3.326' } },
   tarragona: { at: [41.108, 1.256], half: 10000, reach: 8500, parts: { tarragona: '41.018,1.137,41.198,1.375' } },
   girona: { at: [41.985, 2.82], half: 10000, reach: 8500, parts: { girona: '41.895,2.699,42.075,2.941' } },
+  mallorca: { at: [39.558, 3.365], half: 10000, reach: 9000, rural: true, parts: { mallorca: '39.468,3.249,39.648,3.481' } },
   delta: { at: [40.72, 0.85], half: 10000, reach: 10000, rural: true, parts: { delta: '40.630,0.731,40.810,0.969' } },
 };
 async function load(name, box) {

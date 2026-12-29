@@ -1,6 +1,6 @@
 // The shots, one by one: where, in which light, who flies and what the camera does. Lengths and texts are in timeline.json.
 import * as THREE from 'three';
-import { ARCADE_PLANES, HISTORIC } from '../src/arcade';
+import { ARCADE_PLANES, HISTORIC, QUICK } from '../src/arcade';
 import { sign, stand, titleSign } from '../src/logo';
 import { key, Path, type Point } from './path';
 import type { PlaneId } from '../src/planes/specs';
@@ -20,9 +20,11 @@ export interface Shot {
 /** From the game itself: aircraft of the menu, and places with battles of their own. */
 export const FACTS = {
   aircraft: ARCADE_PLANES.filter((id) => id !== 'sb2').length,
-  places: new Set(['pedraforca', 'montserrat', 'nuria', ...HISTORIC.map((b) => b.id.replace('hist-', '')).map((p) => (p === 'nit' ? 'barcelona' : p))]).size,
+  places: new Set([...QUICK.map((b) => b.id.replace('quick-', '')), ...HISTORIC.map((b) => b.id.replace('hist-', '')).map((p) => (p === 'nit' ? 'barcelona' : p))]).size,
 };
 
+/** Language of the letters that stand in the landscape. */
+const ENGLISH = (new URLSearchParams(location.search).get('lang') ?? 'en') === 'en';
 const FONT = '"DIN Condensed", "Avenir Next Condensed", sans-serif';
 /** Letters as large as mountains. */
 function monument(rows: [text: string, size: number][], width: number, colour = '#fff3dc', brightness = 1): THREE.Mesh {
@@ -161,6 +163,14 @@ function gold(s: Stage, azimuth: number, height: number): void {
   s.sunAt(azimuth, height);
   s.look = { ...LOOK, exposure: 1.1, contrast: 1.18 };
 }
+/** Winter sun over Vilanova, on old film. */
+function old(s: Stage): void {
+  s.open('hist-vilanova', 'day', 'sunny', 900);
+  s.sunAt(208, 27);
+  s.heaps = 0.4;
+  s.look = { ...LOOK, exposure: 1.12, contrast: 1.24, bloom: 0.34, mono: 1 };
+}
+let struck = 0;
 let cast: Actor[] = [], thing: THREE.Object3D | null = null, spot = new V();
 
 /** The sign of the shot, if it has one. */
@@ -244,7 +254,7 @@ export const SHOTS: Record<string, Shot> = {
       stand((thing = monument([['MONTSERRAT', 1]], 2100)), new V(goal.x, goal.y, 2120).addScaledVector(h, 900), Math.atan2(-h.y, -h.x));
       s.scene.add(thing);
       const along = (t: number, up: number, side = 0): Point => [t, spot.x + h.x * 132 * t - h.y * side, spot.y + h.y * 132 * t + h.x * side, spot.z + up];
-      cast = [await s.actor('spitfire', 'rep', new Path([along(-1, -6), along(0.5, 0), along(1.1, 4), along(1.7, -22, 10), along(3, -190, 40)], [[0.75, 0], [1.75, 180], [2.4, 212]], 0.4))];
+      cast = [await s.actor('spitfire', 'rep', new Path([along(-1, -6), along(0.5, 0), along(1.7, 5), along(2.3, -14, 8), along(3.6, -170, 36)], [[1.5, 0], [2.5, 180], [3.1, 212]], 0.4))];
     },
     play(s, t, dt) {
       // The wall of cloud that it comes out of, torn open by the propeller.
@@ -303,12 +313,13 @@ export const SHOTS: Record<string, Shot> = {
   nuria: {
     before: 0.3,
     set(s) {
-      s.open('nuria', 'day', 'sunny', 3700);
-      s.weather.now.snow = 0.55;
+      s.open('nuria', 'day', 'snow', 3700);
+      // Snow that falls from thin cloud: the valley can still be seen.
+      Object.assign(s.weather.now, { fog: 1.1e-4, snow: 0.8, light: 0.62, sun: 0.35, cover: 0.55 });
       clearDay(s, 150, 30);
       s.look.high = [1, 1, 1.03];
-      s.heaps = 0.24;
-      const words = (thing = monument([['VALL DE NÚRIA', 1]], 3300, '#ffffff', 1.1));
+      s.heaps = 0.3;
+      const words = (thing = monument([['VALL DE NÚRIA', 1]], 3300, '#ffffff', 1.5));
       stand(words, new V(-700, 4300, 3420), -Math.PI / 2 + 0.2);
       s.scene.add(words);
     },
@@ -365,23 +376,36 @@ export const SHOTS: Record<string, Shot> = {
     },
   },
   // ---------- Touching the sea ----------
-  waves: {
-    before: 0.8,
+  train: {
+    before: 1.4,
     set(s) {
-      s.open('barcelona', 'day', 'sunny', 1900);
-      gold(s, 122, 17);
-      Object.assign(s.look, { exposure: 0.92, contrast: 1.3, bloom: 0.16 });
-      s.spray = 0.3;
+      s.open('tarragona', 'night', 'sunny', 1500);
+      s.look = { ...LOOK, exposure: 1.75, contrast: 1.16, saturation: 1.05, bloom: 0.5 };
       s.heaps = 0.3;
+      aim(s, at.set(4700, 2430, 60), to.set(4000, 2350, 0), 60, 0);
     },
     async cast(s) {
-      // Along the coast, and then into a turn with a wing tip in the spray.
-      const v = 118, lead = curve(-2, 4, (t) => { const u = Math.max(0, t - 1.05), a = 0.72 + 0.21 * u * u; return [980 + Math.cos(a) * v * t, -1150 + Math.sin(a) * v * t, 3.1 + 2.3 * Math.min(1, u * 1.4) + 0.35 * Math.sin(t * 3)]; }, 0.25);
-      cast = [await s.actor('spitfire', 'rep', new Path(lead, [[0.8, 0], [1.6, 34], [2, 38]], 0.5)), await s.actor('p51', 'rep', new Path(beside(lead, -34, 14, 1.4, 0.05), [[1, 0], [1.8, 30]], 0.5))];
+      await s.roads();
+      // West along the beach, towards the old town; one hunts the other along it, by the light of the moon.
+      const track = s.trains.tracks[1], front = 1800, rail = 25, v = 116, p = new V();
+      s.train(track, front, 1, rail, [['engine', 0], ['tender', 0], ...Array.from({ length: 7 }, (): [string, number] => ['coach', 1])]);
+      const along = (t: number, m: number, side: number, up: number): Point => {
+        const i = Math.max(1, Math.min(track.x.length - 2, Math.round(m / 10))), dx = track.x[i + 1] - track.x[i - 1], dy = track.y[i + 1] - track.y[i - 1], l = Math.hypot(dx, dy), k = (m - i * 10) / l;
+        p.set(track.x[i] + dx * k * 1 - (dy / l) * side, track.y[i] + dy * k + (dx / l) * side, 0);
+        return [t, p.x, p.y, Math.max(1, s.terrain.heightAt(p.x, p.y) ?? 3) + up];
+      };
+      const fly = (from: number, side: number, up: number, late: number): Point[] => [-2, -1, 0, 0.7, 1.4, 2.1].map((t) => along(t + late, from + v * t, side, up)).concat([along(2.8 + late, from + v * 2.8, side * 0.5, up + 8), along(4.4 + late, from + v * 4.4, -side, up + 60)]);
+      cast = [await s.actor('spitfire', 'rep', new Path(fly(front - 232, 8.2, 8, 0), [[0.3, 0], [0.9, 16], [1.6, -12], [2.4, 10]], 0.5)), await s.actor('bf109g', 'nat', new Path(fly(front - 186, 11, 7.5, 0), [[0.1, 0], [0.7, -30], [1.4, 26], [2.2, -24], [2.9, 0]], 0.5))];
     },
-    play(s, t, _dt, k) {
-      const a = cast[0];
-      aim(s, at.copy(a.pos).add(to.set(17 - 13 * k, -17 - 2 * k, 0)).setZ(1.25 + 0.5 * k), to.copy(a.pos).add(new V(-2, 3, 1.6)), 47, t, 0.12, 0.03);
+    play(s, t, dt) {
+      const [me, foe] = cast;
+      if (dt > 0 && ((t > 0.2 && t < 0.8) || (t > 1.25 && t < 2.2))) {
+        s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.4, -1.2, 0.8)), 0.012);
+        if (t > 1.4 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+      }
+      foe.smoke = key([[1.7, 0], [2.1, 0.8]], t);
+      foe.burning = t > 1.95;
+      follow(s, me, t, 25 - 2 * t, 7 - 2 * t, 5, 60, key([[0, 46], [2.8, 56]], t), 0.16, -0.03);
     },
   },
   skim: {
@@ -405,9 +429,9 @@ export const SHOTS: Record<string, Shot> = {
   towers: {
     before: 0.4,
     set(s) {
-      s.open('barcelona', 'day', 'sunny', 1900);
-      gold(s, 128, 24);
-      s.look.exposure = 1.04;
+      s.open('barcelona', 'dusk', 'sunny', 1900);
+      s.sunAt(262, 7);
+      s.look = { ...LOOK, exposure: 1.5, contrast: 1.1 };
       s.heaps = 0.3;
       aim(s, at.set(700, 850, 60), to.set(200, 1400, 60), 60, 0);
     },
@@ -426,6 +450,74 @@ export const SHOTS: Record<string, Shot> = {
       cast = [await s.actor('spitfire', 'rep', new Path(lead, [[0.4, 0], [1, 82], [1.35, 86], [2.1, 10]], 0.45)), await s.actor('hurricane', 'rep', new Path([go(-2, 12, 4), go(-0.1, 14, 3), go(0.7, 40, 3), go(1.4, 88, 3), go(2.3, 150, 3), go(4, 260, 3)], [[0.7, 0], [1.35, -80], [1.7, -80], [2.4, 0]], 0.45))];
     },
     play(s, t) { follow(s, cast[0], t, 25, 4, 3.5, 40, key([[0, 46], [1.1, 62]], t), 0.14 + 0.25 * Math.exp(-(((t - 1.15) / 0.2) ** 2)), 0.04); },
+  },
+  // ---------- 1938, in black and white ----------
+  // The works of Vilanova were bombed on 4 February 1938, by Heinkel 59s from Mallorca; fighters that defend them are the game's idea.
+  raid: {
+    before: 0.5,
+    set(s) { old(s); aim(s, at.set(420, -760, 520), to.set(-40, 60, 60), 60, 0); },
+    async cast(s) {
+      s.works();
+      cast = [];
+      const v = 62;
+      for (const [x, y, z] of [[0, 0, 0], [-26, 25, 4], [-28, -25, 3], [-58, 50, 8], [-60, -48, 7]]) cast.push(await s.actor('he59', 'nat', new Path([-2, 5].map((t): Point => { const f = v * t + x - 700; return [t, 0.5 * f - 0.866 * y + 20, 0.866 * f + 0.5 * y + 40, 430 + z]; }).map(([t, a, b, z]): Point => [t, -a, b, z]))));
+    },
+    play(s, t, _dt, k) {
+      // Behind them and a little lower: they against the sky, the town underneath.
+      const p = cast[0].path.where(t);
+      aim(s, at.set(p.x + 0.5 * 104 + 30 - 18 * k, p.y - 0.866 * 104 + 12, p.z - 9 - 3 * k), to.set(p.x - 0.5 * 150, p.y + 0.866 * 150, p.z - 26), 50, t, 0.05);
+    },
+  },
+  works: {
+    before: 1.2,
+    set(s) { old(s); aim(s, at.set(-330, -250, 90), to.set(0, 40, 30), 60, 0); },
+    async cast(s) {
+      s.works();
+      cast = [];
+      const v = 62;
+      for (const [x, y, z] of [[0, 0, 0], [-30, 27, 4], [-32, -27, 3]]) cast.push(await s.actor('he59', 'nat', new Path([-2, 5].map((t): Point => { const f = v * t + x - 130; return [t, -0.5 * f + 0.866 * y + 60, 0.866 * f + 0.5 * y + 130, 235 + z]; }))));
+      spot.set(-255, -190, (s.surfaceAt(-255, -190) ?? 20) + 34);
+      struck = 0;
+    },
+    play(s, t, dt) {
+      // A stick of bombs across the works: each takes a part of them with it.
+      const falls: [when: number, x: number, y: number, size: number, part: number][] = [[0.35, -128, -6, 13, -1], [0.62, -100, 34, 18, 0], [0.95, -58, 8, 15, -1], [1.3, 40, 118, 20, 1], [1.62, 78, 142, 14, -1], [1.95, 84, -34, 19, 2], [2.3, 118, -6, 13, -1]];
+      if (dt > 0 && t >= 0) while (struck < falls.length && t >= falls[struck][0]) {
+        const [, x, y, size, part] = falls[struck++], p = new V(x, y, (s.terrain.heightAt(x, y) ?? 15) + 5);
+        s.effects.explosion(p, size, true);
+        s.effects.rubble(p.clone().setZ(p.z + 6), new V(0, 0, 1), size);
+        if (part >= 0) s.assets[part].object.userData.stand(false);
+      }
+      if (dt > 0) for (const [when, x, y, size, part] of falls) if (part >= 0 && t > when) s.effects.blaze(new V(x, y, (s.terrain.heightAt(x, y) ?? 15) + 6), size * 0.45, 1, dt);
+      if (dt > 0 && Math.random() < dt * 5) s.effects.flak(new V(-120 + Math.random() * 360, 40 + Math.random() * 340, 200 + Math.random() * 90));
+      let shake = 0.05;
+      for (const [when, , , size] of falls) if (t > when + 0.12) shake += (size / 15) * Math.exp(-(t - when - 0.12) * 5);
+      aim(s, at.copy(spot).add(to.set(5 * t, 3 * t, 1.5 * t)), to.set(10, 62, 72), 52, t, shake);
+    },
+  },
+  roofs: {
+    before: 7,
+    set(s) { old(s); aim(s, at.set(700, 330, 120), to.set(0, 60, 40), 60, 0); },
+    async cast(s) {
+      s.works();
+      for (const [i, a] of s.assets.entries()) if (i !== 1) a.object.userData.stand(false);
+      // Low over the roofs, towards the smoke of the works, and up over it.
+      const way: [number, number, number][] = [[-2.8, 760, 330], [-1.8, 650, 292], [-0.8, 540, 250], [0.2, 432, 205], [1.2, 325, 165], [2.2, 215, 135], [3.2, 105, 118], [4.2, -5, 105]];
+      const lead = hug(s, way, 15, 9), mate = hug(s, way.map(([t, x, y]) => [t - 0.5, x + 5, y - 4] as [number, number, number]), 12, 9);
+      cast = [await s.actor('i16', 'rep', new Path(lead, [[0.2, 0], [0.8, -24], [1.6, 28], [2.5, -10], [3.2, 12]], 0.6, 0.8)), await s.actor('cr32', 'nat', new Path(mate, [[0, 0], [0.6, 34], [1.3, -38], [2.1, 26], [2.9, -40]], 0.6, 0.8))];
+    },
+    play(s, t, dt) {
+      const [me, foe] = cast;
+      for (const [i, a] of s.assets.entries()) if (dt > 0 && i !== 1) s.effects.blaze(a.pos.clone().add(new V(0, 0, 8)), 9, 1, dt);
+      if (dt > 0 && ((t > 0.3 && t < 1) || (t > 1.7 && t < 2.7))) {
+        s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1, -1, 1)), 0.014);
+        if (t > 2 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 4, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+      }
+      foe.smoke = key([[2.1, 0], [2.6, 0.8]], t);
+      follow(s, me, t, 17, 3.5 - 2 * t, 3.6, 55, 50 + 2 * t, 0.16, 0.04 * Math.sin(t * 2));
+      // And the film is no longer old.
+      s.look.mono = 1 - key([[1.5, 0], [2.7, 1]], t);
+    },
   },
   // ---------- Contact ----------
   contact: {
@@ -602,12 +694,15 @@ export const SHOTS: Record<string, Shot> = {
   scissors: {
     before: 1.2,
     set(s) {
-      s.open('pedraforca', 'dawn', 'sunny', 1150);
-      sunrise(s, 118, 18);
-      s.heaps = 0.55;
+      s.open('pedraforca', 'day', 'storm', 1500);
+      Object.assign(s.weather.now, { fog: 1.9e-4, light: 0.2 });
+      s.sunAt(118, 24);
+      s.heaps = 0.5;
+      s.look = { ...LOOK, exposure: 1.25 };
       battle(s);
     },
     async cast(s) {
+      struck = 0;
       // Round each other, each waiting for the other to come out in front.
       const dir = new V(-0.94, 0.12, -0.04).normalize(), flat = new V(-dir.y, dir.x, 0).normalize(), base = new V(2300, -480, 2190);
       const twist = (phase: number, late: number) => curve(-2, 4, (t) => { const u = t * 2.5 + phase, p = base.clone().addScaledVector(dir, 100 * (t - late)).addScaledVector(flat, Math.cos(u) * 13); return [p.x, p.y, p.z + Math.sin(u) * 13]; });
@@ -615,37 +710,37 @@ export const SHOTS: Record<string, Shot> = {
     },
     play(s, t, dt, k) {
       const [me, foe] = cast, dir = new V(-0.94, 0.12, -0.04).normalize(), mid = new V(2300, -480, 2190).addScaledVector(dir, 100 * t);
+      // Lightning behind them, twice.
+      for (const [n, when, y] of [[0, 0.55, 500], [1, 1.7, -900]]) if (dt > 0 && t >= when && struck === n) { struck++; s.weather.strike(s.camera.position, to.set(300, y, 2100)); }
       if (dt > 0 && ((t > 0.35 && t < 0.75) || (t > 1.35 && t < 1.8))) s.fire(t < 1 ? foe : me, dt, undefined, 0.012);
       aim(s, at.copy(mid).addScaledVector(dir, -44 + 8 * k).add(to.set(4, -13 + 10 * k, 5 + 3 * k)), to.copy(mid).addScaledVector(dir, 20), 36, t, 0.12, 0.16 * Math.sin(t * 1.6));
     },
   },
-  gully: {
+  avenue: {
     before: 0.9,
     set(s) {
-      s.open('nuria', 'day', 'sunny', 3700);
-      clearDay(s, 130, 46);
+      s.open('barcelona', 'dusk', 'rain', 900);
+      s.weather.now.fog = 3e-4;
       s.heaps = 0.4;
       battle(s);
-      Object.assign(s.look, { exposure: 1.25, contrast: 1.12 });
-      aim(s, at.set(560, -2050, 1950), to.set(420, -1300, 1900), 60, 0);
+      Object.assign(s.look, { exposure: 1.75, contrast: 1.16 });
+      aim(s, at.set(-1950, -100, 60), to.set(-2400, -100, 20), 60, 0);
     },
     async cast(s) {
-      const floor = bottom(s, [-1050, -1200, -1350, -1500, -1650, -1800, -1950, -2100, -2250, -2400], 150, 1000), way = timed(floor.map(([x, y], i) => [x + (i % 2 ? 11 : -11), y] as [number, number]), 125, -3), foe = hug(s, way, 16, 9);
-      cast = [await s.actor('hurricane', 'rep', new Path(hug(s, way.map(([t, x, y]) => [t + 0.34, x + 3, y] as [number, number, number]), 20, 9), [[0, 0]], 0.9, 0.7)), await s.actor('fw190', 'nat', new Path(foe, [[0, 0]], 0.9, 0.7))];
+      await s.roads();
+      // The Paral·lel, a street due west: its middle, between the two directions of its traffic.
+      const middle = (x: number): number => key([[1700, -121], [1900, -105], [2050, -95], [2400, -90], [2700, -84], [3100, -80]], -x);
+      const v = 118, street = (late: number, side: number, up: number) => curve(-2, 4, (t) => { const x = -1980 - v * t, y = middle(x), w = 4.5 * Math.sin((t + late) * 2.3); return [x, y + side + w, (s.terrain.heightAt(x, y) ?? 10) + up + 2 * Math.sin((t + late) * 1.7)]; }, 0.4);
+      cast = [await s.actor('hurricane', 'rep', new Path(street(0.4, 1, 14), [[0, 0]], 0.6, 0.8)), await s.actor('bf109g', 'nat', new Path(street(0, 0, 12).map(([t, x, a, z]): Point => [t - 0.42, x, a, z]), [[0, 0]], 0.6, 0.8))];
     },
     play(s, t, dt) {
       const [me, foe] = cast;
-      if (dt > 0 && ((t > 0.2 && t < 0.85) || (t > 1.2 && t < 1.8))) {
-        s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.6, -1.2, 1.2)), 0.016);
-        if (t > 1.3 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+      if (dt > 0 && ((t > 0.15 && t < 0.8) || (t > 1.15 && t < 1.8))) {
+        s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.6, -1.2, 1.2)), 0.012);
+        if (t > 1.2 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
       }
-      foe.smoke = key([[1.35, 0], [1.8, 0.9]], t);
-      foe.burning = t > 1.6;
-      // Ahead of both, looking back up the valley.
-      const dir = foe.path.where(t + 0.3).sub(foe.path.where(t - 0.3)).normalize(), flat = new V(-dir.y, dir.x, 0).normalize();
-      at.copy(foe.pos).addScaledVector(dir, 20 - 3 * t).addScaledVector(flat, 7 - 4 * t).add(to.set(0, 0, 2.2));
-      at.z = Math.max(at.z, (s.surfaceAt(at.x, at.y) ?? -1e9) + 3);
-      aim(s, at, to.copy(foe.pos).lerp(me.pos, 0.4), 50, t, 0.2, -0.05);
+      foe.smoke = key([[1.3, 0], [1.7, 0.7]], t);
+      follow(s, me, t, 19, 4 - 3 * t, 4.6, 60, 52 + 4 * t, 0.18, 0.04 * Math.sin(t * 2));
     },
   },
   seachase: {
@@ -771,8 +866,9 @@ export const SHOTS: Record<string, Shot> = {
   melee: {
     before: 1.6,
     set(s) {
-      s.open('montserrat', 'dawn', 'sunny', 330);
-      sunrise(s, 116, 17);
+      s.open('montserrat', 'dusk', 'sunny', 330);
+      s.sunAt(296, 9);
+      s.look = { ...LOOK, exposure: 1.35 };
       s.heaps = 0.55;
       battle(s);
     },
@@ -824,7 +920,7 @@ export const SHOTS: Record<string, Shot> = {
       s.open('montserrat', 'dawn', 'sunny', 330);
       sunrise(s, 118, 15);
       s.heaps = 0.6;
-      stand((thing = monument([[String(FACTS.aircraft), 0.62], ['AVIONS HISTÒRICS', 0.98]], 2350, '#fff0d2')), new V(-900, 1500, 2080), Math.atan2(-3700, 1500));
+      stand((thing = monument([[String(FACTS.aircraft), 0.62], [ENGLISH ? 'HISTORIC AIRCRAFT' : 'AVIONS HISTÒRICS', 0.98]], 2350, '#fff0d2')), new V(-900, 1500, 2080), Math.atan2(-3700, 1500));
       s.scene.add(thing);
     },
     async cast(s) {
@@ -839,13 +935,10 @@ export const SHOTS: Record<string, Shot> = {
   places: {
     before: 0.5,
     set(s) {
-      s.open('barcelona', 'day', 'sunny', 2300);
-      s.weather.now.horizon.set('#ecc9a8');
-      s.weather.now.beam.set('#ffcf9c');
-      s.sunAt(195, 15);
-      s.heaps = 0.35;
-      s.look = { ...LOOK, exposure: 1.14 };
-      stand((thing = monument([[String(FACTS.places), 0.3], ['ESCENARIS', 0.8]], 3300, '#fff0d2')), new V(-4100, 3900, 1620), Math.atan2(-1, 1.02));
+      s.open('barcelona', 'night', 'sunny', 2300);
+      s.heaps = 0.3;
+      s.look = { ...LOOK, exposure: 1.8, bloom: 0.45 };
+      stand((thing = monument([[String(FACTS.places), 0.3], [ENGLISH ? 'BATTLEGROUNDS' : 'ESCENARIS', 0.8]], 5000, '#fff0d2', 1.6)), new V(-4100, 3900, 1620), Math.atan2(-1, 1.02));
       s.scene.add(thing);
     },
     async cast(s) {

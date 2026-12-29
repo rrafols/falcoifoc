@@ -12,7 +12,7 @@ import { DIGITS, EMBLEMS, isOwn, parseOwn, type Emblem, type OwnName } from './o
 import type { PlaneShape } from './shapes';
 import { SPECS } from './specs';
 
-type Known = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'blue' | 'red' | Scheme;
+type Known = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'nat-02' | 'nat-silver' | 'rep-silver' | 'blue' | 'red' | Scheme;
 export type Paint = Known | OwnName;
 /** Schemes the player can earn (progress.ts), with the colour of the bands. */
 export const SCHEMES = { silver: '#1f5fae', desert: '#f2f1ea', forest: '#ffd166', night: '#8ecbff', sea: '#f2f1ea', gold: '#14202b' };
@@ -41,6 +41,11 @@ const COLOURS: Record<Known, Coat> = {
   'nat-sand': { top: '#c2a878', blotches: ['#5f6b3c', '#7a5636'], bottom: '#b9c0c0' },
   'nat-grey': { top: '#737c78', blotches: ['#68726e'], bottom: '#a9bbc4' },
   'nat-splinter': { top: '#6d7862', blotches: ['#4d5a48', '#6b5a48'], bottom: '#a3b6c0', splinter: true },
+  // One grey all over, as it left the German factories.
+  'nat-02': { top: '#8b8f80', blotches: [], bottom: '#8f9486' },
+  // The silver of the seaplanes.
+  'nat-silver': { top: '#a9adab', blotches: [], bottom: '#a3a8a8' },
+  'rep-silver': { top: '#b0b2ac', blotches: [], bottom: '#34383a' },
   // The fictional squadrons of the arcade mode.
   blue: { top: '#1f5fae', blotches: [], bottom: '#a9c8e6' },
   red: { top: '#b3241d', blotches: [], bottom: '#e0a49c' },

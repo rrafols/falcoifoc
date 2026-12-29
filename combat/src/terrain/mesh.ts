@@ -79,5 +79,7 @@ export function heightsOnParent(parent: Float32Array, pseg: number, seg: number,
 
 /** Finest elevation used, as 256-pixel tiles (~3.6 m per pixel). */
 export const ELEV_MAX_Z = 15;
+/** The same on steep ground close by (~0.9 m per pixel), where there is something so fine. */
+export const ELEV_FINE_Z = 17;
 /** Finest Terrarium zoom used as a fallback: ~30 m data, finer tiles add nothing. */
 export const TERRARIUM_MAX_Z = 12;

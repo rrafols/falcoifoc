@@ -268,6 +268,11 @@ export class Hud {
         this.text(`▼ ${t(a.name)} ${(from.distanceTo(a.pos) / 1000).toFixed(1)} km`, at.x, at.y, 11, world.rules.strike ? FOE : FRIEND, 'center');
       }
     }
+    // The bombers to cover are named, however far they are.
+    if (world instanceof ArcadeWorld) for (const p of world.charges) {
+      const at = this.project(p.pos, s.camera);
+      if (!at.behind) this.text(`▼ ${p.spec.nick} ${(from.distanceTo(p.pos) / 1000).toFixed(1)} km`, at.x, at.y - 26, 11, FRIEND, 'center');
+    }
     // Ground targets.
     for (const q of world.targets) {
       if (q.hp <= 0 || q.kind === 'positions') continue;
@@ -551,6 +556,14 @@ export class Hud {
       g.fillStyle = color;
       g.fillRect(x + 6, 94, 84 * k, 4);
     });
+    // Whom to cover: how many are left, how far and which way.
+    const mine = w.charges, me = w.player;
+    if (mine.length && me?.alive) {
+      const near = mine.reduce((a, b) => (a.pos.distanceToSquared(me.pos) < b.pos.distanceToSquared(me.pos) ? a : b)), to = near.pos.clone().sub(me.pos), far = to.length();
+      const hunted = w.planes.some((p) => p.alive && p.side !== w.side && mine.some((b) => b.pos.distanceToSquared(p.pos) < 600 ** 2));
+      const way = Math.atan2(to.dot(me.left), to.dot(me.fwd)), arrow = Math.abs(way) < 0.5 ? '▲' : Math.abs(way) > 2.6 ? '▼' : way > 0 ? '◀' : '▶';
+      this.text(`${arrow} ${hunted ? t('Your bombers are under attack: {n} left · {d} km', { n: mine.length, d: (far / 1000).toFixed(1) }) : t('Stay with your bombers: {n} · {d} km', { n: mine.length, d: (far / 1000).toFixed(1) })}`, mid, 120, 14, hunted ? BAD : FRIEND, 'center', true);
+    }
     const raid = w.planes.filter((p) => p.alive && p.side !== w.side && w.isBomber(p) && !w.bossOf(p) && !w.pilots.get(p)!.bombed);
     if (w.divers.length && w.time % 0.5 < 0.32) this.text(t('DIVE BOMBER GOING DOWN'), mid, this.h * 0.26, 20, BAD, 'center', true);
     const bosses = w.flyingBosses;

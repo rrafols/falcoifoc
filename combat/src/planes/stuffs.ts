@@ -35,5 +35,7 @@ export const SKINS: Record<Exclude<PlaneId, 'zeppelin' | 'hydra'>, Skin> = {
   mosquito: metal(GREY, { wing: 'wood', nose: 'wood', tail: 'wood' }),
   hurricane: metal(GREY, { tail: 'fabric', back: -1.5 }), p47: metal(ZINC), bf110: metal(RLM), he162: metal(RLM, { wing: 'wood', controls: 'metal' }),
   yak3: metal(GREY, { wing: 'wood', tail: 'wood', back: 0.4 }),
+  he59: { wing: 'fabric', nose: 'metal', tail: 'fabric', back: -1.8, controls: 'fabric', domed: true, primer: RLM },
+  m41: { wing: 'fabric', nose: 'wood', tail: 'wood', controls: 'fabric', primer: '#8f9a80' }, s55: { wing: 'wood', nose: 'wood', tail: 'wood', controls: 'fabric', primer: '#8f9a80' }, s62: { wing: 'fabric', nose: 'wood', tail: 'wood', controls: 'fabric', primer: '#8f9a80' },
   sm79: metal('#8f9a80', { wing: 'wood', tail: 'fabric', back: 2.2, domed: true }), sm81: metal('#8f9a80', { wing: 'wood', tail: 'fabric', back: 2.4, domed: true }),
 };

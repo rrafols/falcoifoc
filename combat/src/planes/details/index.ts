@@ -31,5 +31,9 @@ import { detail as hurricane } from './hurricane';
 import { detail as p47 } from './p47';
 import { detail as bf110 } from './bf110';
 import { detail as he162 } from './he162';
+import { detail as he59 } from './he59';
+import { detail as m41 } from './m41';
+import { detail as s55 } from './s55';
+import { detail as s62 } from './s62';
 
-export const DETAILS: Partial<Record<PlaneId, Detail | null>> = { i15, i16, cr32, bf109, ju52, he111, spitfire, fw190, me262, b17, ju87, mosquito, me163, p51, p38, bf109g, yak3, zero, do335, sm79, sm81, me323, f4u, ho229, sb2, titan, hurricane, p47, bf110, he162 };
+export const DETAILS: Partial<Record<PlaneId, Detail | null>> = { i15, i16, cr32, bf109, ju52, he111, spitfire, fw190, me262, b17, ju87, mosquito, me163, p51, p38, bf109g, yak3, zero, do335, sm79, sm81, me323, f4u, ho229, sb2, titan, hurricane, p47, bf110, he162, he59, m41, s55, s62 };

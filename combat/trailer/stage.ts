@@ -3,9 +3,11 @@
 // several moments (the blur of a real shutter).
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { ARENAS } from '../src/arcade';
+import { ARENAS, HISTORIC } from '../src/arcade';
+import { makeAssets, type Asset } from '../src/assets';
 import type { Battle } from '../src/battles';
 import { Cities } from '../src/cities';
+import { CityLights } from '../src/citylights';
 import { Clouds } from '../src/clouds';
 import { Effects } from '../src/effects';
 import { Fleet } from '../src/fleet';
@@ -18,8 +20,13 @@ import { SPECS, type PlaneId, type PlaneSpec, type Side } from '../src/planes/sp
 import { Sea } from '../src/sea';
 import { createSky, HORIZON, installHaze, skyReflections, skyTime, SUN_DIR } from '../src/sky';
 import { useModernPhotos } from '../src/terrain/photos';
-import { Terrain, terrainUniforms } from '../src/terrain/terrain';
+import { hasTown, Town } from '../src/town';
+import { openWater } from '../src/water';
+import { paleRock, Terrain, terrainUniforms } from '../src/terrain/terrain';
 import { Tracers, type Bullet } from '../src/tracers';
+import { Traffic } from '../src/traffic';
+import { VEHICLES } from '../src/trains/models';
+import { Trains } from '../src/trains/run';
 import { runUploads } from '../src/uploads';
 import { Weather, type TimeId, type WeatherId } from '../src/weather';
 import type { Path } from './path';
@@ -47,7 +54,10 @@ export interface Look {
   high: [number, number, number];
   bloom: number;
   vignette: number;
+  /** An old film: 1 = black and white, with its scratches; as it falls to 0, colour spreads from the middle. */
+  mono?: number;
 }
+const LAMPS = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'tarragona'];
 export const LOOK: Look = { exposure: 1.06, contrast: 1.12, saturation: 1.1, low: [0.96, 1, 1.07], high: [1.05, 1, 0.94], bloom: 0.3, vignette: 0.26 };
 
 /** An aircraft on a path. */
@@ -92,8 +102,14 @@ export class Stage {
   readonly sea: Sea;
   readonly effects: Effects;
   readonly tracers = new Tracers();
+  /** The cars of the roads, and the railways; only the trains that a shot asks for run on them. */
+  readonly traffic: Traffic;
+  readonly trains: Trains;
+  private time = 0;
   readonly actors: Actor[] = [];
   terrain!: Terrain;
+  private houses: Town | null = null;
+  private housed = false;
   cities: Cities | null = null;
   battle!: Battle;
   /** How many clouds to fly into, instead of the weather's. */
@@ -103,6 +119,11 @@ export class Stage {
   look: Look = { ...LOOK };
   /** 0 = black. */
   light = 1;
+  /** The same, between shots (timeline.json). */
+  fade = 1;
+  /** What there is to defend. */
+  assets: Asset[] = [];
+  private lamps: CityLights | null = null;
   /** What is written over the picture. */
   readonly words: HTMLCanvasElement;
   private wordsMap: THREE.CanvasTexture;
@@ -140,8 +161,10 @@ export class Stage {
     this.effects = new Effects(() => this.output.height);
     this.sea = new Sea((x, y) => this.surfaceAt(x, y), this.effects);
     this.effects.sea = this.sea;
+    this.traffic = new Traffic(() => this.output.height, this.sea);
+    this.trains = new Trains(() => this.output.height, this.effects);
     this.clouds.quality = 2; // finer than in the game
-    scene.add(this.sky, skylight, sun, sun.target, this.weather, this.effects, this.clouds, this.sea, this.tracers);
+    scene.add(this.sky, skylight, sun, sun.target, this.weather, this.effects, this.clouds, this.sea, this.tracers, this.traffic, this.trains);
 
     const words = (this.words = document.createElement('canvas'));
     words.width = width;
@@ -174,23 +197,44 @@ export class Stage {
     this.grade = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: {
         tMap: { value: this.sum.texture }, tBloom: { value: this.small[1].texture }, tWords: { value: this.wordsMap }, uA: { value: new THREE.Vector4() }, uB: { value: new THREE.Vector4() },
-        uLow: { value: new V() }, uHigh: { value: new V() }, uSeed: { value: 0 },
+        uC: { value: new THREE.Vector4() }, uLow: { value: new V() }, uHigh: { value: new V() }, uSeed: { value: 0 },
       },
       vertexShader, ...flat,
-      fragmentShader: `uniform sampler2D tMap, tBloom, tWords; uniform vec4 uA, uB; uniform vec3 uLow, uHigh; uniform float uSeed; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tMap, tBloom, tWords; uniform vec4 uA, uB, uC; uniform vec3 uLow, uHigh; uniform float uSeed; varying vec2 vUv;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         vec3 toScreen(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
         void main() {
-          vec3 c = texture2D(tMap, vUv).rgb + texture2D(tBloom, vUv).rgb * uB.x;
+          // Old film: it trembles in the gate, and colour comes back from the middle outwards.
+          float reach = (1.0 - uC.x) * 1.25, far = length((vUv - 0.5) * vec2(1.6, 1.0));
+          float mono = uC.x >= 1.0 ? 1.0 : uC.x <= 0.0 ? 0.0 : smoothstep(reach - 0.3, reach, far);
+          float turn = floor(uC.y / 3.0); // twenty pictures a second
+          vec2 at = vUv + mono * vec2(hash(vec2(turn, 1.0)) - 0.5, hash(vec2(turn, 2.0)) - 0.5) * 0.0022;
+          vec3 c = texture2D(tMap, at).rgb + texture2D(tBloom, at).rgb * uB.x;
           c = toScreen(c * uA.x);
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c = mix(vec3(l), c, uA.z);
           c *= mix(uLow, uHigh, smoothstep(0.1, 0.85, l));
+          c = mix(c, vec3(dot(c, vec3(0.34, 0.52, 0.14))) * vec3(1.03, 1.0, 0.94), mono);
           c = (c - 0.45) * uA.y + 0.45;
           // The lights roll off softly instead of clipping.
           c = mix(c, 1.0 - exp(-(c - 0.8) / 0.2) * 0.2, step(0.8, c));
           vec2 d = vUv - 0.5;
           c *= 1.0 - uB.y * smoothstep(0.25, 0.95, length(d * vec2(1.25, 1.0)) * 1.25);
+          if (mono > 0.0) {
+            float grain = hash(floor(gl_FragCoord.xy / max(1.0, uC.z / 900.0)) + turn * 7.3) - 0.5, old = 1.0 + 0.07 * (hash(vec2(turn, 3.0)) - 0.5);
+            old *= 1.0 - 0.45 * smoothstep(0.32, 0.75, length(d));
+            // Two scratches that wander, and now and then a hair or a speck.
+            for (int i = 0; i < 2; i++) {
+              float n = float(i), x = hash(vec2(floor(turn / 14.0), 5.0 + n)) + 0.004 * sin(turn * 0.7 + n), on = step(0.45, hash(vec2(floor(turn / 5.0), 8.0 + n)));
+              old += on * 0.16 * smoothstep(0.0009, 0.0, abs(vUv.x - x)) * hash(vec2(floor(vUv.y * 40.0), turn));
+            }
+            for (int i = 0; i < 4; i++) {
+              float n = float(i);
+              vec2 p = vec2(hash(vec2(turn, 11.0 + n)), hash(vec2(turn, 21.0 + n))), q = (vUv - p) * vec2(1.78, 1.0);
+              old -= step(0.6, hash(vec2(turn, 31.0 + n))) * 0.5 * smoothstep(0.0035, 0.0015, length(q) * (0.7 + 0.6 * hash(floor(vUv * 500.0))));
+            }
+            c = mix(c, c * old + grain * 0.1, mono);
+          }
           c *= uB.z;
           c += (hash(gl_FragCoord.xy + uSeed * 917.0) - 0.5) * 0.022 * uB.z;
           vec4 w = texture2D(tWords, vUv);
@@ -201,12 +245,15 @@ export class Stage {
 
   /** The ground of one of the game's places. `base`: where the clouds begin, m. */
   open(id: string, time: TimeId, weather: WeatherId, base: number, sight = 0): void {
-    const b = (this.battle = ARENAS.find((a) => a.id === id)!), a = b.arcade!;
+    const b = (this.battle = [...ARENAS, ...HISTORIC].find((a) => a.id === id)!), a = b.arcade!, place = id.replace('hist-', '');
     setZone(b.zone);
-    useModernPhotos(true);
+    useModernPhotos(!a.old);
     const origin = toUTM(...b.centre);
+    terrainUniforms.uPale.value = paleRock(id);
+    void openWater(id);
     this.terrain = new Terrain(this.renderer, origin, b.zone, b.centre);
     this.terrain.lodFactor = this.height > 1200 ? 5.2 : 4;
+    this.terrain.closeUp = 19;
     this.terrain.maxTiles = 3600;
     this.scene.add(this.terrain);
     if (a.city) {
@@ -218,11 +265,22 @@ export class Stage {
       town.errorTarget = 1.4;
       void town.load();
     }
+    if (hasTown(place)) {
+      this.houses = new Town(place);
+      this.scene.add(this.houses);
+      void this.houses.load().then(() => (this.housed = true));
+    } else this.housed = true;
+    this.traffic.open(a.old ? null : id, origin);
+    this.trains.open(origin);
     this.weather.onSettled = () => setReflections(skyReflections(this.renderer));
     this.weather.set(weather, false, time);
     this.weather.now.fog += sight;
     setReflections(skyReflections(this.renderer));
     this.clouds.base = base;
+    if ((time === 'dusk' || time === 'night') && LAMPS.includes(place)) {
+      this.scene.add((this.lamps = new CityLights(place, origin, () => this.output.height)));
+      void this.lamps.load();
+    }
   }
   /** Moves the sun: degrees from north, clockwise, and above the horizon. */
   sunAt(azimuth: number, height: number): void {
@@ -232,8 +290,40 @@ export class Stage {
     setReflections(skyReflections(this.renderer));
   }
 
+  /** Until the maps of roads and railways are here. */
+  async roads(): Promise<void> {
+    const { traffic, trains } = this;
+    for (let i = 0; i < 100 && !(traffic.pool.ready && trains.pool.ready && trains.tracks.length); i++) await new Promise((r) => setTimeout(r, 100));
+  }
+  /** One train, with its front at `at` m along a track when the shot starts. */
+  train(track: Trains['tracks'][number], at: number, way: 1 | -1, speed: number, ids: [id: string, paint: number][]): Trains['trains'][number] {
+    let long = 0;
+    const cars = ids.map(([id, paint]) => {
+      const model = VEHICLES.findIndex((v) => v.id === id), from = long + VEHICLES[model].long / 2;
+      long += VEHICLES[model].long;
+      return { model, paint, dust: 0.3, from, x: 0, y: 0, z: NaN, off: [0, 0] as [number, number] };
+    });
+    const train = { track, way, at, speed, top: speed, long, cars, calls: false, stop: null, wait: 0, puff: 0, done: false, rails: new Float32Array(0), first: 0, again: 0 };
+    // Nobody else sets out, and it is where the time of the shot says.
+    Object.assign(this.trains, { send: () => {}, drive: () => { train.at = at + way * speed * this.time; train.again = 0; } });
+    this.trains.trains = [train];
+    return train;
+  }
+
+  /** What the battle of this place defends, standing on its ground. */
+  works(): Asset[] {
+    this.assets = makeAssets(this.battle.arcade!);
+    for (const a of this.assets) {
+      a.pos.z = this.terrain.heightAt(a.pos.x, a.pos.y) ?? 0;
+      a.object.position.copy(a.pos);
+      a.object.userData.stand?.(true);
+      this.scene.add(a.object);
+    }
+    return this.assets;
+  }
+
   surfaceAt(x: number, y: number): number | null {
-    const g = this.terrain?.heightAt(x, y) ?? null, roof = this.cities?.roofAtPoint(x, y) ?? null;
+    const g = this.terrain?.heightAt(x, y) ?? null, roof = this.cities?.roofAtPoint(x, y) ?? this.houses?.roofAt(x, y) ?? null;
     return roof !== null && g !== null && roof > g + 3 ? roof : g;
   }
 
@@ -270,6 +360,7 @@ export class Stage {
   /** Everything that flies, burns or drifts goes on by `dt`; `t`: time in the shot. */
   step(t: number, dt: number): void {
     skyTime.value += dt;
+    this.time = t;
     this.tracers.step(dt);
     for (const a of this.actors) {
       a.place(t, dt);
@@ -299,6 +390,9 @@ export class Stage {
     sun.target.position.copy(near);
     sun.position.copy(near).addScaledVector(SUN_DIR, 60);
     this.sea.update(dt, camera.position);
+    const ground = (x: number, y: number) => this.terrain.heightAt(x, y), mesh = this.cities && ((x: number, y: number) => this.cities!.heightAt(x, y));
+    this.traffic.update(dt, camera, ground, mesh);
+    this.trains.update(dt, camera, ground, mesh);
     this.tracers.draw(camera);
   }
 
@@ -311,8 +405,9 @@ export class Stage {
       cities.update();
     }
     terrain.update(this.camera);
+    this.lamps?.update((x, y) => terrain.heightAt(x, y));
     for (let i = 0; i < 6; i++) runUploads(this.renderer);
-    return terrain.stats.loading + (cities ? cities.stats.loading + (cities.progress < 0.999 ? 1 : 0) : 0) + (terrain.stats.rendered < 8 ? 1 : 0);
+    return terrain.stats.loading + (cities ? cities.stats.loading + (cities.progress < 0.999 ? 1 : 0) : 0) + (terrain.stats.rendered < 8 ? 1 : 0) + (this.housed ? 0 : 1);
   }
 
   /** One moment, added to the frame. */
@@ -346,7 +441,8 @@ export class Stage {
     this.blur.render(renderer);
     renderer.setRenderTarget(null);
     g.uA.value.set(look.exposure, look.contrast, look.saturation, 0);
-    g.uB.value.set(look.bloom, look.vignette, light, 0);
+    g.uB.value.set(look.bloom, look.vignette, light * this.fade, 0);
+    g.uC.value.set(look.mono ?? 0, frame, this.height, 0);
     g.uLow.value.set(...look.low);
     g.uHigh.value.set(...look.high);
     g.uSeed.value = (frame % 64) / 64;

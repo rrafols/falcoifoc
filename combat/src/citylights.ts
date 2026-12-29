@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { VEIL_GLSL, veilUniforms } from './clouds';
 import { FLOODLIT } from './floodlit';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
+import { TRAIN_LIGHT_GLSL, trainLightUniforms } from './trains/light';
 
 const STEP = 0.4; // m, as in the file
 /** The lamps near the battle, one per cell, in a texture for the city's shader. */
@@ -25,7 +26,7 @@ const reached = new Uint8Array(ACROSS * ACROSS);
 const reach = new THREE.DataTexture(reached, ACROSS, ACROSS, THREE.RedFormat, THREE.UnsignedByteType);
 reach.minFilter = reach.magFilter = THREE.NearestFilter;
 reach.needsUpdate = true;
-export const floodUniforms = { uFloods: { value: floods }, uFloodCount: { value: 0 }, uFloodReach: { value: reach } };
+export const floodUniforms = { uFloods: { value: floods }, uFloodCount: { value: 0 }, uFloodReach: { value: reach }, ...trainLightUniforms };
 
 export class CityLights extends THREE.Points {
   private next = 0;
@@ -161,19 +162,21 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
     }
     return min(c, vec3(1.1));
   }
-  /** What the nearest lamps throw on the street and on the walls beside it. */
+  ${TRAIN_LIGHT_GLSL}
+  /** What the nearest lamps, and passing trains, throw on the street and on the walls beside it. */
   vec3 lampLight(vec3 p) {
     vec2 q = (p.xy + ${HALF.toFixed(1)}) / ${CELL.toFixed(1)};
     ivec2 cell = ivec2(floor(q));
     float sum = 0.0;
-    if (cell.x < 1 || cell.y < 1 || cell.x > ${SIZE - 2} || cell.y > ${SIZE - 2}) return vec3(0.0);
+    vec3 trains = trainLight(p);
+    if (cell.x < 1 || cell.y < 1 || cell.x > ${SIZE - 2} || cell.y > ${SIZE - 2}) return trains;
     for (int i = 0; i < 9; i++) {
       vec4 l = texelFetch(uLamps, cell + ivec2(i % 3 - 1, i / 3 - 1), 0);
       vec3 d = p - l.xyz;
       float r2 = dot(d.xy, d.xy);
       sum += l.w * exp(-r2 / 70.0) * smoothstep(400.0, 100.0, r2) * smoothstep(13.0, 3.0, abs(d.z));
     }
-    return vec3(1.0, 0.66, 0.34) * sum * 0.3;
+    return trains + vec3(1.0, 0.66, 0.34) * sum * 0.3;
   }`;
 export const CITY_LIGHTS_GLSL = /* glsl */ `
   ${LAMP_LIGHT_GLSL}

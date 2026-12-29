@@ -1,11 +1,10 @@
 // Frames and sound into an MP4: H.264 (High), 60 frames a second, AAC stereo.
-//   swift trailer/encode.swift frames sound.wav out.mp4 width height megabits [en]
-// With `en`, frames e#####.jpg are used where they exist.
+//   swift trailer/encode.swift frames sound.wav out.mp4 width height megabits
 import AVFoundation
 import CoreImage
 import Foundation
 
-let a = CommandLine.arguments, frames = a[1], width = Int(a[4])!, height = Int(a[5])!, rate = Int(a[6])! * 1_000_000, english = a.count > 7
+let a = CommandLine.arguments, frames = a[1], width = Int(a[4])!, height = Int(a[5])!, rate = Int(a[6])! * 1_000_000
 let out = URL(fileURLWithPath: a[3]), files = FileManager.default
 try? files.removeItem(at: out)
 let writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
@@ -40,8 +39,7 @@ while true {
     did = true
   }
   if video.isReadyForMoreMediaData {
-    let number = String(format: "%05d.jpg", frame), e = "\(frames)/e\(number)", f = "\(frames)/f\(number)"
-    let path = english && files.fileExists(atPath: e) ? e : f
+    let number = String(format: "%05d.jpg", frame), path = "\(frames)/f\(number)"
     guard files.fileExists(atPath: path) else { break }
     try autoreleasepool {
       guard let image = CIImage(contentsOf: URL(fileURLWithPath: path), options: [.colorSpace: NSNull()]) else { throw CocoaError(.fileReadCorruptFile) }

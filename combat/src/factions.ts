@@ -15,7 +15,7 @@ export const ROSTER: Record<Faction, PlaneId[]> = {
 };
 /** For each fighter, the one on the other side that is a match for it. */
 export const MATCH: Partial<Record<PlaneId, PlaneId>> = {
-  i15: 'cr32', i16: 'bf109', hurricane: 'bf110', spitfire: 'bf109g', yak3: 'zero', mosquito: 'me262', p38: 'fw190', f4u: 'bf109g', p47: 'fw190', p51: 'do335',
+  m41: 'i15', i15: 'cr32', i16: 'bf109', hurricane: 'bf110', spitfire: 'bf109g', yak3: 'zero', mosquito: 'me262', p38: 'fw190', f4u: 'bf109g', p47: 'fw190', p51: 'do335',
   cr32: 'i15', bf109: 'i16', zero: 'yak3', bf110: 'hurricane', bf109g: 'spitfire', fw190: 'p47', do335: 'p51', he162: 'f4u', me262: 'p51', ho229: 'p38', me163: 'p51',
 };
 /** Bombers of an attack in the waves where the defenders had none to stop. */
@@ -34,6 +34,8 @@ export function facing(w: Wave, { foes, strike }: ArcadeRules): Wave {
 
 /** What changes in a battle seen from the other side, besides turning it round. */
 interface Turned {
+  /** How many wait for the bombers, against the usual: 1 unless it says otherwise. Tuned with simulated battles. */
+  ambush?: number;
   orders: string;
   history?: string;
   simplified?: string;
@@ -48,6 +50,7 @@ const TURNED: Record<string, Turned> = {
   montserrat: { orders: 'Destroy the airfield.', history: 'Without its airfield on the plain, Falcó has nowhere to land. Your dive bombers know the way; the blue fighters are waiting for them behind the needles of rock.' },
   nuria: { orders: 'Destroy the radar station.', history: 'Three radars at the bottom of a deep valley see everything you do. They are almost 2,000 m up and ringed by peaks of 2,900: your bombers have to come in high, in full view, and a giant fortress guards the last approach.' },
   costabrava: { orders: 'Sink the supply ships.', history: 'Three ships in the bay of l’Estartit, between the long beach and the Medes Islands. Bring your bombers in from the sea. The cliffs of the Montgrí are a good place to shake off whoever is behind you, and a giant fortress comes last.' },
+  mallorca: { orders: 'Sink the supply ships.' },
   delta: { orders: 'Sink the supply ships.', history: 'The ships wait off the mouth of the Ebro, and there is not a hill to hide behind: they will see you coming from far away. Stay close to your bombers.' },
   tarragona: {
     orders: 'Bring the convoy to port.', history: 'Three of your ships are steaming along the coast to the port of Tarragona, with everything that Foc needs to stay. Falcó’s bombers come for them again and again. Your destroyers fire at whatever comes near; the rest is up to you.',
@@ -77,10 +80,43 @@ const TURNED: Record<string, Turned> = {
       ],
     },
   },
-  rovira: { orders: 'Bomb the railways, under fire from the hill.', simplified: 'On this side you escort the bombers. The battery of the Turó de la Rovira fires at you from its hill. Not a recorded raid: the railway targets, the fighters and the number of aircraft are invented. The city is today’s.', rules: { planes: ITALY, friends: 5, time: 'dusk' } },
-  guixols: { orders: 'Escort the bombers to the port.', simplified: 'On this side you escort the bombers. Here they aim at three ships in the port; on 22 January 1938 the bombs fell on the square and the town hall. The fighters on both sides, the number of waves and the names of the ships are invented.', rules: { planes: ITALY } },
-  amposta: { orders: 'Escort the bombers to the bridge.', simplified: 'On this side you escort the bombers. We don’t know whether anyone defended the bridge from the air that day: the fighters on both sides are invented. The photos, of 1956, show the one that was rebuilt.', rules: { planes: ITALY, strike: 3 } },
-  'hist-barcelona': { orders: 'Escort the bombers from Mallorca.', simplified: 'On this side you escort the bombers. Here they aim at three ships off the port. In March 1938 the bombs fell on the city and killed around a thousand people, most of them civilians. The Italian fighters are added for the game, and the city is today’s.', rules: { planes: ITALY } },
+  rovira: { orders: 'Protect the bombers on their way to the railways, under fire from the hill.', simplified: 'On this side you escort the bombers. The battery of the Turó de la Rovira fires at you from its hill. Not a recorded raid: the railway targets, the fighters and the number of aircraft are invented. The city is today’s.', rules: {
+    planes: ITALY, friends: 3, time: 'dusk',
+    waves: [
+      { fighters: [['i15', 3]], hunters: [['i15', 3]], strike: ['sm81', 3] },
+      { fighters: [['i15', 4]], hunters: [['i16', 4]], strike: ['sm79', 4] },
+      { fighters: [['i16', 4]], hunters: [['i15', 5]], strike: ['sm81', 5], ground: 3 },
+      { fighters: [['i15', 4], ['i16', 1, true]], hunters: [['i16', 6]], strike: ['sm79', 5] },
+      { fighters: [['i16', 5], ['i16', 1, true]], hunters: [['i15', 4], ['i16', 3]], strike: ['sm79', 6] },
+    ],
+  } },
+  guixols: { ambush: 0.35, orders: 'Escort the bombers to the port.', simplified: 'On this side you escort the bombers. Here they aim at three ships in the port; on 22 January 1938 the bombs fell on the square and the town hall. The fighters on both sides, the number of waves and the names of the ships are invented.', rules: { planes: ITALY } },
+  'hist-mallorca': {
+    orders: 'Escort the bombers to the ships of the landing.', simplified: 'On this side you escort the bombers. The Savoia S.62s, the CR.32s, the Macchis and the bombers are real; the Republic’s I-15s are not, for they didn’t come to Spain until that autumn. The number of waves and of aircraft, and where each ship lies, are invented. Sources differ on the Macchis: M.41 for some, another type for others. The photos are of 1956.',
+    rules: {
+      planes: ['cr32', 'm41'], friends: 3, guard: undefined,
+      waves: [
+        { fighters: [['s62', 3]], hunters: [['s62', 2]], strike: ['s55', 3] },
+        { fighters: [['s62', 4]], hunters: [['i15', 2]], strike: ['s55', 3], ground: 2 },
+        { fighters: [['i15', 3], ['s62', 2]], hunters: [['i15', 3]], strike: ['sm81', 3] },
+        { fighters: [['i15', 3], ['i15', 1, true]], hunters: [['i15', 4]], strike: ['sm81', 5], ground: 2 },
+      ],
+    },
+  },
+  vilanova: {
+    orders: 'Escort the bombers to the Pirelli works.', simplified: 'On this side you escort the bombers. The raids of 4, 5 and 7 February 1938 are real, and they killed Amàlia Albà, a worker aged 21. The fighters on both sides and the number of waves are invented. The works are drawn over the photos of 1956. The houses are those from before 1956 that still stand, with a few by guess.',
+    rules: {
+      planes: ITALY, friends: 3,
+      waves: [
+        { fighters: [['i15', 3]], hunters: [['i15', 2]], strike: ['he59', 3] },
+        { fighters: [['i15', 4]], hunters: [['i15', 3]], strike: ['he59', 4] },
+        { fighters: [['i16', 4]], hunters: [['i15', 4]], strike: ['he59', 5], ground: 3 },
+        { fighters: [['i15', 4], ['i16', 1, true]], hunters: [['i16', 4]], strike: ['he59', 6] },
+      ],
+    },
+  },
+  amposta: { ambush: 0.5, orders: 'Escort the bombers to the bridge.', simplified: 'On this side you escort the bombers. We don’t know whether anyone defended the bridge from the air that day: the fighters on both sides are invented. The photos, of 1956, show the one that was rebuilt.', rules: { planes: ITALY, strike: 3 } },
+  'hist-barcelona': { ambush: 1.25, orders: 'Escort the bombers from Mallorca.', simplified: 'On this side you escort the bombers. Here they aim at three ships off the port. In March 1938 the bombs fell on the city and killed around a thousand people, most of them civilians. The Italian fighters are added for the game, and the city is today’s.', rules: { planes: ITALY } },
   segre: {
     orders: 'Protect the supplies of the bridgehead.', simplified: 'On this side you defend. We found no record of this attack: the offensive is real; the depot by the road, the Katiuskas and the fighters of each wave are invented.',
     rules: {
@@ -106,14 +142,20 @@ const TURNED: Record<string, Turned> = {
       ],
     },
   },
-  campredo: { orders: 'Escort the bombers: cut the bridges.', simplified: 'On this side you escort the bombers. We found nothing about aircraft at this crossing, nor about bridges like these: both are invented. The night, the dawn and the place are real.', rules: { planes: FRANCO } },
-  ebro: { orders: 'Escort the bombers: cut the bridges.', simplified: 'On this side you escort the bombers. A day like many others by Móra d’Ebre, not a recorded action. The places of the bridges are approximate.', rules: { planes: FRANCO } },
-  penedes: { orders: 'Escort the raid on the wasps’ nest.', simplified: 'On this side you escort the bombers. One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft flew in each wave is invented.', rules: { planes: FRANCO } },
-  nit: { orders: 'Escort the bombers through the night.', simplified: 'On this side you escort the bombers. Not a recorded night, and in those raids the bombers flew alone. Here they aim at ships; the real bombs fell on the city. Its lights are on, as today; then it was blacked out.', rules: { planes: ITALY } },
-  vilajuiga: { orders: 'Attack the last Republican airfield.', simplified: 'On this side you escort the bombers. Only four Republican aircraft got into the air that morning, José Falcó’s among them: those that come later are invented, and so are the bombers. The airfield’s exact place is approximate.', rules: { planes: ['bf109'], waves: [{ fighters: [['i15', 2], ['i16', 2]], strike: ['he111', 3] }, { fighters: [['i16', 5], ['i16', 1, true]], strike: ['he111', 3] }, { fighters: [['i15', 5]], strike: ['he111', 4] }, { fighters: [['i15', 4], ['i16', 2], ['i16', 2, true]], strike: ['he111', 5] }] } },
+  campredo: { ambush: 0.4, orders: 'Escort the bombers: cut the bridges.', simplified: 'On this side you escort the bombers. We found nothing about aircraft at this crossing, nor about bridges like these: both are invented. The night, the dawn and the place are real.', rules: { planes: FRANCO } },
+  ebro: { ambush: 0.35, orders: 'Escort the bombers: cut the bridges.', simplified: 'On this side you escort the bombers. A day like many others by Móra d’Ebre, not a recorded action. The places of the bridges are approximate.', rules: { planes: FRANCO } },
+  penedes: { ambush: 0.7, orders: 'Escort the raid on the wasps’ nest.', simplified: 'On this side you escort the bombers. One airfield stands for all four, on flat ground west of Els Monjos: we don’t know its exact place. Which aircraft flew in each wave is invented.', rules: { planes: FRANCO } },
+  nit: { ambush: 1.35, orders: 'Escort the bombers through the night.', simplified: 'On this side you escort the bombers. Not a recorded night, and in those raids the bombers flew alone. Here they aim at ships; the real bombs fell on the city. Its lights are on, as today; then it was blacked out.', rules: { planes: ITALY } },
+  vilajuiga: { ambush: 0.65, orders: 'Attack the last Republican airfield.', simplified: 'On this side you escort the bombers. Only four Republican aircraft got into the air that morning, José Falcó’s among them: those that come later are invented, and so are the bombers. The airfield’s exact place is approximate.', rules: { planes: ['bf109'], waves: [{ fighters: [['i15', 2], ['i16', 2]], strike: ['he111', 4] }, { fighters: [['i16', 5], ['i16', 1, true]], strike: ['he111', 4] }, { fighters: [['i15', 5]], strike: ['he111', 4] }, { fighters: [['i15', 4], ['i16', 2], ['i16', 2, true]], strike: ['he111', 5] }] } },
 };
 const ENDLESS = { orders: 'Keep attacking for as long as you can.', history: 'Wave after wave, each harder, and your bombers with every one. Whatever they destroy is rebuilt somewhere under your nose: go on for as long as you have aircraft. Every fifth wave brings an extra one.' };
 
+/** Real attacks: part of the defenders leave the player alone and wait for the bombers, or these would get through by themselves. */
+function ambushed(w: Wave, much = 1): Wave {
+  if (!w.strike || w.hunters) return w;
+  const all = w.fighters.reduce((n, f) => n + f[1], 0), [plane] = w.fighters.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return { ...w, fighters: w.fighters.map(([p, n, ace]) => [p, ace ? n : Math.max(2, Math.round(n * 0.6)), ace]), hunters: [[plane, Math.max(1, Math.round(much * Math.min(9, Math.max(w.strike[1] + 1, all))))]] };
+}
 /** The same battle for whoever flies on the other side: those who defended attack, and those who attacked defend. */
 export function turn(b: Battle): Battle {
   const a = b.arcade!, place = b.id.replace(/^(hist|camp)-|-endless$/, ''), turned = (/^(hist|camp)-/.test(b.id) && TURNED[`hist-${place}`]) || TURNED[place], real = !!b.simplified;
@@ -125,6 +167,10 @@ export function turn(b: Battle): Battle {
     // The enemy's base is now the player's own.
     ...(turned.endless && a.base && { guard: a.base.filter(([kind]) => kind !== 'hangar' && kind !== 'fuel'), sites: a.sites }),
   };
+  if (real && rules.strike && rules.waves) {
+    rules.waves = rules.waves.map((w) => ambushed(w, turned.ambush));
+    if (!turned.rules?.friends) rules.friends = Math.max(3, Math.round((a.friends ?? 5) * 0.6));
+  }
   // The squadron of the campaign has both types.
   if (b.id.startsWith('camp-') && rules.planes === ITALY) rules.planes = FRANCO;
   return {

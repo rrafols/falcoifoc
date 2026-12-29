@@ -3,6 +3,7 @@
 import type { Force } from './ground';
 import type { Role } from './pilot';
 import type { PlaneId, Side } from './planes/specs';
+import type { ShipId } from './ships/models';
 import type { TimeId } from './weather';
 
 export interface Group {
@@ -29,6 +30,8 @@ export interface Wave {
   boss?: PlaneId;
   /** Attacks: bombers of the player's side in this wave. */
   strike?: [PlaneId, count: number];
+  /** Attacks: enemy fighters that wait on the way of those bombers, and go for them instead of the player. */
+  hunters?: Wave['fighters'];
   /** Red forces on the ground or at sea (ground.ts). */
   ground?: number;
   /** Lorries on `road`; the wave lasts until they are destroyed or have got through. */
@@ -58,9 +61,11 @@ export interface ArcadeRules {
   radius: number;
   ceiling: number;
   /** What the bombers go for, and where (m east and north of the centre). */
-  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'bridges' | 'suspension' | 'yards' | 'none';
+  assets: 'ships' | 'camp' | 'airfield' | 'station' | 'bridges' | 'suspension' | 'yards' | 'factory' | 'none';
   /** Where each of the three is: m east and north of the centre, and heading (radians). Otherwise around `at`. */
   sites?: [east: number, north: number, heading: number][];
+  /** Which ships those are, instead of three freighters: model, number among its names, name, and half its length and width (m). */
+  fleet?: [ship: ShipId, which: number, name: string, half: [number, number]][];
   at: [number, number];
   /** Bombers come from between these directions (degrees counter-clockwise from east), this high. */
   from: [number, number];

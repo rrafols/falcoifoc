@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TargetGroup, TargetKind } from './battles';
 import type { ModelFactory } from './planes/model';
+import { Ship } from './ships/ship';
 import { SPECS, type PlaneId, type Side } from './planes/specs';
 
 export interface GroundTarget {
@@ -119,6 +120,7 @@ export function makeTargets(g: TargetGroup, toWorld: (lat: number, lon: number) 
 
 /** Blackens a destroyed target. */
 export function burn(t: GroundTarget): void {
+  if (t.object instanceof Ship) return t.object.char(1);
   t.object.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh) m.material = burntMat;

@@ -29,14 +29,14 @@ npm run check:lang    # every text translated to Catalan and Spanish?
 | The same two for Foc | `tarragona-red`, `girona-red` | The other way round: bring your own convoy to port, with two destroyers beside it; and defend the airfield, whose guns fire on your side |
 | Historical | `hist-…`: `guixols`, `amposta`, `barcelona`, `rovira`, `segre`, `senia`, `campredo`, `ebro`, `penedes`, `nit`, `vilajuiga` | Eleven missions of 1938–39 with guns only (`HISTORIC` in `src/arcade.ts`). In `segre` you bomb a column of lorries; in `senia` you escort SB-2 bombers to an airfield, or fly as gunner in one; in `rovira` you serve the anti-aircraft battery; in `campredo` the battle starts at night and ends by day. What is invented is said in each `simplified`. |
 | Campaign | `camp-…` | The same eleven missions in six stages, with two to choose from in all but the last (`STAGES` in `src/arcade.ts`); each brings something else if you win. The squadron has I-15s, I-16s and eight pilots with names: you choose who flies, they gain experience, get wounded (and miss a mission) or are lost. Saved in the browser (`src/campaign.ts`); campaigns from before are carried over. |
-| Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria`, `quick-costabrava`, `quick-delta` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
-| Endless | the eight places with `-endless`, and `rovira-endless` at the battery | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
+| Quick fight | `quick-barcelona`, `quick-pedraforca`, `quick-montserrat`, `quick-nuria`, `quick-costabrava`, `quick-mallorca`, `quick-delta` | One fight with everyone in the air from the start. The menu asks for the place, 10 to 150 aircraft, and two teams (with any split) or free for all |
+| Endless | the eight places with `-endless`, `mallorca-endless`, and `rovira-endless` at the battery | Biplanes first, then faster fighters up to jets; bombers every third wave (every sixth, Stukas that dive on the target); an extra aircraft every fifth; Me 163 rocket fighters from wave 11; a boss every tenth, the Me 323 and an airship in turn |
 
 | Daily challenge | `daily` | Five waves, the last with a super boss. Place, weather, aircraft, enemies and upgrades come from the date (UTC), so they are the same for everyone without a server. The best score of the day is kept |
 
 The menu has two steps: the battle (mode, place, weather, enemy pilots and, in quick fights, teams and bosses) and
 the aircraft, which flies over the chosen place; drag to turn it. There are twenty: I-15, CR.32, I-16, Bf 109 B and G, Hurricane, Spitfire, Fw 190, Zero, Yak-3, Mustang,
-Lightning, Thunderbolt, Mosquito, Corsair, Bf 110 (its rear gunner fires by himself), Do 335, Me 262, He 162 and the Horten flying wing. Bombers (Ju 52, SM.79, SM.81, He 111, B-17, Ju 87) and the Me 163 are only enemies.
+Lightning, Thunderbolt, Mosquito, Corsair, Bf 110 (its rear gunner fires by himself), Do 335, Me 262, He 162 and the Horten flying wing. Bombers (Ju 52, SM.79, SM.81, He 111, He 59 floatplanes, S.55 flying boats, B-17, Ju 87) and the Me 163 are only enemies.
 
 You have three aircraft. A battle is lost when they are gone or everything you protect is destroyed. Each
 battle has an edge and a ceiling: a red grid appears in the air and the aircraft turns back by itself.
@@ -228,6 +228,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/planes/coat.ts` | Worn paint that grows in battle: dirt, oil, soot, chips, and raindrops. Every effect can be tried in the panel of `hangar.html` |
 | `src/planes/flames.ts`, `src/casings.ts`, `src/glow.ts` | Exhaust flames, falling cartridge cases, halos round what shines |
 | `src/cars/` | Nine vehicles of 1929–37 modelled in code (`models.ts`), on show in `hangar.html?car=taxi`. `pool.ts` draws the lighter versions of the game, `roads.ts` reads the roads, their crossings and heights |
+| `src/ships/` | Ships modelled in code (`models.ts`), on show in `hangar.html?ship=destroyer`, and used in every battle at sea. |
 | `src/trains/` | Trains of the 1930s modelled in code (`models.ts`), on show in `hangar.html?train=coast`. `run.ts` runs them on the railways of Catalonia (`public/rails/`, made by `scripts/build-rails.mjs` from OpenStreetMap). After changing a model: `node scripts/build-trains.mjs` |
 | `src/hall.ts`, `src/orbit.ts` | The hangar page: aircraft, cars and trains, each with its panel; its camera, which stays above the floor |
 | `src/planes/torn.ts` | Real holes in the skin: the cut in the shader, torn edges, ribs and spars under it (`hangar.html?plane=i15&holes=1`) |
@@ -292,6 +293,13 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../NOTICE) i
   elevation model (CC BY 4.0): `src/terrain/patches.ts`.
 - Street lamps and night traffic: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
   `node scripts/build-roads.mjs` makes `public/roads/` (all the roads for cars), and `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.
+- Houses of the coast of Mallorca, from Porto Cristo to Cala Millor: outlines, floors and dates © Dirección General del Catastro, transformed. Those of up to 1956 for the battle of 1936, all of today's for endless and quick fights. Roofs and heights are guessed from the floors until there is LiDAR (see `scripts/build-towns.py`).
+- Shorelines of the Ebro delta, the Costa Brava, Sant Feliu de Guíxols and Mallorca, where heights and colours don't tell the sea from the land: outlines © OpenStreetMap contributors, ODbL. `python3 scripts/build-water.py delta <directory>` makes `public/water/delta.png`, drawn by `src/water.ts`. `src/horizon.ts` works out where cliffs hide the sun from the water.
+- On steep ground near the aircraft the terrain is finer: heights 0.9 m apart where Mapterhorn has them (smoothed: they hold about 6 m of real detail), cells of 1.8 m
+  and photos of 0.22 m per pixel (`steep`, `closeUp` in `src/terrain/terrain.ts`). Not on phones, nor over the photos of 1956.
+- Buildings of Vilanova and of the Núria sanctuary (`public/towns/`, made by `scripts/build-towns.py`, drawn by `src/town.ts`):
+  outlines © Dirección General del Catastro (INSPIRE buildings, transformed: only those from before 1956, some replaced ones guessed) and
+  roofs from the ICGC's LiDAR territorial v3r1 (CC BY 4.0). Walls, windows and colours are invented;
 - 3D cities (Barcelona, Tarragona 2015, Girona 2014): © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
   `public/cities/` holds only the index of tiles.
   `node scripts/build-city-index.mjs` builds it from `flightsim/`'s, with everything within 5 km of the battles (1.2 km for Tarragona) in

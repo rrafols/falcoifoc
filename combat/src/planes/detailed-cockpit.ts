@@ -140,6 +140,7 @@ export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, s
   const rise = Array.from({ length: 41 }, (_, i) => lerp(arch.x0, arch.x1, i / 40)), peak = open ? rise.reduce((p, x) => (arch.top(x) > arch.top(p) + 1e-4 ? x : p)) : arch.x0;
 
   // --- Glass
+  if (c.gunner !== 'bare') {
   if (open && !flat && peak > arch.x0 + 0.01) {
     sheet(arch.x0, peak, true);
     if (peak < arch.x1 - 0.01) sheet(peak, arch.x1);
@@ -205,6 +206,7 @@ export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, s
     })], () => [1, 0, 0.3]);
     on.paint(m, 'plainAbove');
   }
+  }
 
   // --- The well: walls and floor
   const eye = cab.crew[0].eye, { x0, x1 } = opening, tub = new Mesh();
@@ -235,6 +237,7 @@ export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, s
     const a = (i / 10) * Math.PI;
     return [Math.cos(a) * wide, Math.min(sill, crown - 0.03) + (crown - Math.min(sill, crown - 0.03)) * Math.sin(a) ** 0.6];
   });
+  if (!c.gunner) {
   const board = new Mesh();
   board.cap([...top.map(([y, z]): P3 => [xp, y, z]), [xp, -wide * 0.75, low], [xp, wide * 0.75, low]], [-1, 0, 0]);
   on.solid('black', board);
@@ -289,10 +292,11 @@ export function buildCabin(on: Piece, cab: Cabin, host: HullShape, q: Quality, s
   const lever = (p: P3, to: P3, knob: 'red' | 'black' | 'yellow') => on.solid('steel', new Mesh().tube([p, to], 0.006, 5)).solid(knob, new Mesh().ball(to, [0.018, 0.018, 0.018], q.lite ? 5 : 8));
   lever([eye[0] + 0.3, wall - 0.05, down2(0.55)], [eye[0] + 0.33, wall - 0.06, down2(0.42)], 'black');
   lever([eye[0] + 0.24, wall - 0.05, down2(0.55)], [eye[0] + 0.22, wall - 0.06, down2(0.44)], 'red');
+  }
 
   // As broad as there is room for.
   const elbow = clamp((Math.min(host.halfAt(clamp(eye[0], host.x0, host.x1), down2(0.32)), host.halfAt(clamp(eye[0], host.x0, host.x1), down2(0.5)), Math.max(0.26, opening.edge((x0 + x1) / 2)[0])) - Math.abs(eye[1]) - 0.03) / 0.3, 0.68, 1);
-  for (const { eye: e, back } of cab.crew) person(on, e, back, down2, floor, q, open, !back, elbow, back ? on : headFor?.(e) ?? on);
+  for (const { eye: e, back } of cab.crew) person(on, e, back, down2, floor, q, open, !back && !c.gunner, elbow, back ? on : headFor?.(e) ?? on);
   if (c.headrest) {
     const { x, top: z, w } = c.headrest, plate = new Mesh(), n = 10, ring = Array.from({ length: n + 1 }, (_, i): P2 => { const a = (i / n) * Math.PI; return [Math.cos(a) * w, z - w * 0.5 + Math.sin(a) * w * 0.5]; });
     const bottom = Math.min(down2(0.4), z - w), outline = [...ring, [-w, bottom] as P2, [w, bottom] as P2];

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Side } from './planes/specs';
-import { ship } from './assets';
+import { Ship } from './ships/ship';
 import { lorry, type GroundTarget } from './targets';
 
 export type Force = 'truck' | 'gun' | 'boat' | 'tank' | 'flak' | 'rockets' | 'fuel' | 'hangar' | 'plane' | 'freighter' | 'destroyer' | 'cruiser';
@@ -29,7 +29,7 @@ export interface ForceSpec {
 export const FORCES: Record<Force, ForceSpec> = {
   truck: { name: 'Lorry', points: 80, hp: 40, half: [3.2, 1.3, 1.6] },
   gun: { name: 'Gun', points: 140, hp: 55, half: [2.6, 2.6, 1.3], range: 850 },
-  boat: { name: 'Gunboat', points: 160, hp: 90, half: [12, 2.8, 2.6], range: 750, afloat: true },
+  boat: { name: 'Gunboat', points: 160, hp: 90, half: [12, 2.7, 2.6], range: 750, afloat: true },
   tank: { name: 'Tank', points: 200, hp: 95, half: [3.4, 1.7, 1.4], armour: 0.35, stream: 520, rounds: 9 },
   flak: { name: 'Flak lorry', points: 180, hp: 50, half: [3.4, 1.4, 1.7], stream: 900, rounds: 22 },
   rockets: { name: 'Rocket battery', points: 260, hp: 70, half: [3.6, 2.4, 2], rocket: 1900 },
@@ -37,39 +37,15 @@ export const FORCES: Record<Force, ForceSpec> = {
   hangar: { name: 'Hangar', points: 500, hp: 260, half: [18, 12, 5.5], armour: 0.45 },
   plane: { name: 'Parked aircraft', points: 150, hp: 40, half: [4.5, 4, 1.6] },
   freighter: { name: 'Freighter', points: 500, hp: 300, half: [50, 7, 5], armour: 0.22, stream: 480, rounds: 8, afloat: true },
-  destroyer: { name: 'Destroyer', points: 700, hp: 360, half: [48, 5, 5], armour: 0.16, range: 1100, bursts: 2, stream: 800, rounds: 18, afloat: true },
-  cruiser: { name: 'Cruiser', points: 2500, hp: 1100, half: [82, 8.5, 7], armour: 0.1, range: 1500, bursts: 4, stream: 950, rounds: 26, rocket: 2200, afloat: true },
+  destroyer: { name: 'Destroyer', points: 700, hp: 360, half: [51, 4.9, 5], armour: 0.16, range: 1100, bursts: 2, stream: 800, rounds: 18, afloat: true },
+  cruiser: { name: 'Cruiser', points: 2500, hp: 1100, half: [88, 8.3, 7], armour: 0.1, range: 1500, bursts: 4, stream: 950, rounds: 26, rocket: 2200, afloat: true },
 };
 
 const mat = (color: number, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
-const hull = mat(0x5b1f1b), grey = mat(0x6d747a), dark = mat(0x1d1f21), wood = mat(0x8b6f4a), sand = mat(0x9c8a62, 0.95), olive = mat(0x565a3e, 0.85), white = mat(0xd9d6ca, 0.6), steel = mat(0x7e878d, 0.55), rust = mat(0x4a2f28, 0.85);
+const hull = mat(0x5b1f1b), grey = mat(0x6d747a), dark = mat(0x1d1f21), sand = mat(0x9c8a62, 0.95), olive = mat(0x565a3e, 0.85), white = mat(0xd9d6ca, 0.6);
 const box = (l: number, w: number, h: number, x: number, y: number, z: number) => new THREE.BoxGeometry(l, w, h).translate(x, y, z + h / 2);
 const barrel = (r: number, l: number, tilt: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, l, 10).rotateZ(-Math.PI / 2).translate(l / 2, 0, 0).rotateY(-tilt).translate(x, y, z);
 const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
-
-/** A 24 m gunboat; the origin is at the waterline. */
-function boat(): THREE.Group {
-  const g = new THREE.Group();
-  const plan = (k: number) => {
-    const s = new THREE.Shape();
-    s.moveTo(-11.5, -2.4 * k);
-    s.lineTo(4, -2.7 * k);
-    s.quadraticCurveTo(9.5, -2.1 * k, 12.4, 0);
-    s.quadraticCurveTo(9.5, 2.1 * k, 4, 2.7 * k);
-    s.lineTo(-11.5, 2.4 * k);
-    return s;
-  };
-  const slab = (k: number, h: number, z: number) => new THREE.ExtrudeGeometry(plan(k), { depth: h, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, z);
-  add(g, hull, slab(1, 2.1, -0.7));
-  add(g, wood, slab(0.95, 0.08, 1.4));
-  add(g, grey, box(4.6, 3, 1.7, 0.4, 0, 1.45), box(2.4, 2.4, 1.1, 0.9, 0, 3.15), new THREE.CylinderGeometry(0.06, 0.09, 4, 8).rotateX(Math.PI / 2).translate(-0.6, 0, 5.6));
-  add(g, dark, box(0.08, 2.1, 0.55, 2.12, 0, 3.5), box(6.4, 0.75, 0.75, -4.6, 1.75, 1.45), box(6.4, 0.75, 0.75, -4.6, -1.75, 1.45));
-  for (const x of [6.6, -8.6]) {
-    add(g, grey, new THREE.CylinderGeometry(0.75, 0.9, 0.8, 16).rotateX(Math.PI / 2).translate(x, 0, 1.85));
-    add(g, dark, barrel(0.07, 2.6, 0.7, x, 0.16, 2.4), barrel(0.07, 2.6, 0.7, x, -0.16, 2.4));
-  }
-  return g;
-}
 
 /** A gun behind sandbags. */
 function gun(): THREE.Group {
@@ -148,36 +124,6 @@ function hangar(): THREE.Group {
   return g;
 }
 
-/** A warship `long` m from bow to stern, with so many turrets; the origin is at the waterline. */
-function warship(long: number, turrets: number[], funnels: number[]): THREE.Group {
-  const g = new THREE.Group(), l = long / 2, w = long * 0.052, plan = (k: number, bow = 1) => {
-    const s = new THREE.Shape();
-    s.moveTo(-l, -w * 0.6 * k);
-    s.quadraticCurveTo(-l - 2, 0, -l, w * 0.6 * k);
-    s.bezierCurveTo(-l * 0.6, w * k, l * 0.2, w * 1.02 * k, l * 0.62, w * 0.62 * k);
-    s.quadraticCurveTo(l * 0.88, w * 0.3 * k, l * bow, 0);
-    s.quadraticCurveTo(l * 0.88, -w * 0.3 * k, l * 0.62, -w * 0.62 * k);
-    s.bezierCurveTo(l * 0.2, -w * 1.02 * k, -l * 0.6, -w * k, -l, -w * 0.6 * k);
-    return s;
-  };
-  const slab = (k: number, h: number, z: number, bow = 1) => new THREE.ExtrudeGeometry(plan(k, bow), { depth: h, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, z);
-  const z = long * 0.045, k = long / 96;
-  add(g, hull, slab(0.95, 2.4, -2, 0.96));
-  add(g, steel, slab(1, z, 0.4, 0.98), slab(1.02, 0.3, z + 0.1));
-  add(g, wood, slab(0.96, 0.1, z + 0.36, 0.98));
-  const top = z + 0.45;
-  add(g, steel, box(16 * k, 5.6 * k, 3 * k, l * 0.25, 0, top), box(9 * k, 5 * k, 3 * k, l * 0.27, 0, top + 3 * k), box(6 * k, 6.4 * k, 2.2 * k, l * 0.28, 0, top + 6 * k), box(20 * k, 4 * k, 2.4 * k, -l * 0.18, 0, top), box(5 * k, 3.4 * k, 4 * k, -l * 0.36, 0, top + 2 * k));
-  add(g, dark, box(0.15, 5.4 * k, 0.8 * k, l * 0.28 + 3.02 * k, 0, top + 6.9 * k), ...funnels.map((x) => new THREE.CylinderGeometry(1.5 * k, 1.5 * k, 1.2 * k, 16).rotateX(Math.PI / 2).translate(x * l, 0, top + 9.4 * k)));
-  add(g, steel, ...funnels.map((x) => new THREE.CylinderGeometry(1.45 * k, 1.7 * k, 7 * k, 16).rotateX(Math.PI / 2).translate(x * l, 0, top + 5.4 * k)), new THREE.CylinderGeometry(0.12 * k, 0.28 * k, 15 * k, 8).rotateX(Math.PI / 2).translate(l * 0.2, 0, top + 13 * k), box(0.2, 5 * k, 0.2, l * 0.2, 0, top + 16 * k));
-  for (const x of turrets) {
-    const fore = x > 0 ? 1 : -1, high = Math.abs(x) < 0.55 ? 1.9 * k : 0;
-    add(g, steel, new THREE.CylinderGeometry(2 * k, 2.2 * k, 1.2 * k + high, 18).rotateX(Math.PI / 2).translate(x * l, 0, top + (1.2 * k + high) / 2), box(4.2 * k, 3.4 * k, 1.8 * k, x * l, 0, top + 1.1 * k + high));
-    add(g, dark, ...[0.7, -0.7].map((y) => barrel(0.2 * k, 6 * k, 0.32, 0, 0, 0).rotateZ(fore > 0 ? 0 : Math.PI).translate(x * l + fore * 1.8 * k, y * k, top + 2.1 * k + high)));
-  }
-  add(g, dark, ...[1, -1].flatMap((s) => [-0.02, -0.3].map((x) => barrel(0.1 * k, 2.6 * k, 0.8, x * l, s * 3 * k, top + 3.4 * k))));
-  return g;
-}
-
 /** A strip of beaten earth with its marks; arcade.ts lays it over the ground, point by point. */
 export function runway(long: number, wide: number): THREE.Mesh {
   const c = document.createElement('canvas'), g = c.getContext('2d')!;
@@ -200,11 +146,14 @@ export function runway(long: number, wide: number): THREE.Mesh {
   return o;
 }
 
+let launched = 0;
 /** `parked`: the aircraft, for kind 'plane'. */
 export function makeForce(kind: Force, side: Side, pos: THREE.Vector3, heading: number, parked?: THREE.Object3D): GroundTarget {
   const { hp, half, armour, name, afloat } = FORCES[kind], object = {
-    truck: lorry, gun, boat, tank, flak: flakLorry, rockets, fuel: fuelTank, hangar, plane: () => parked ?? new THREE.Group(),
-    freighter: () => ship(rust), destroyer: () => warship(96, [0.72, 0.5, -0.62, -0.82], [0.06, -0.1]), cruiser: () => warship(166, [0.74, 0.54, -0.56, -0.76], [0.05, -0.12]),
+    truck: lorry, gun, tank, flak: flakLorry, rockets, fuel: fuelTank, hangar, plane: () => parked ?? new THREE.Group(),
+    // The ships of each side have their own paint; those of a convoy, their own names.
+    boat: () => new Ship('launch', side === 'nat' ? 0 : 1), freighter: () => new Ship('freighter', side === 'nat' ? 2 : 1, launched++),
+    destroyer: () => new Ship('destroyer', side === 'nat' ? 1 : 0, launched++), cruiser: () => new Ship('cruiser', side === 'nat' ? 1 : 0),
   }[kind]();
   object.rotation.z = heading;
   return { kind, side, name, pos, heading, half, hp, maxHp: hp, bulletproof: false, armour, afloat, object, lift: 0, burnt: 0, gaps: [], vel: new THREE.Vector3() };

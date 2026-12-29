@@ -10,13 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), at = args.indexOf('--url'), url = at >= 0 ? args.splice(at, 2)[1] : 'http://localhost:5177', PORT = 9398;
 const out = fileURLToPath(new URL('../public/menu/', import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229', 'hurricane', 'p47', 'bf110', 'he162', 'sb2'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
+const BLUE = ['i15', 'i16', 'cr32', 'bf109', 'spitfire', 'fw190', 'me262', 'mosquito', 'zero', 'yak3', 'bf109g', 'p51', 'p38', 'do335', 'f4u', 'ho229', 'hurricane', 'p47', 'bf110', 'he162', 'sb2', 'm41'], RED = ['zeppelin', 'me323', 'titan', 'hydra'];
 /** Those that Foc flies (src/factions.ts), also in its red. */
-const FOC = ['cr32', 'bf109', 'zero', 'bf110', 'bf109g', 'fw190', 'do335', 'he162', 'me262', 'ho229'].map((n) => `${n}-red`);
+const FOC = ['cr32', 'm41', 'bf109', 'zero', 'bf110', 'bf109g', 'fw190', 'do335', 'he162', 'me262', 'ho229'].map((n) => `${n}-red`);
 /** Where the camera is: degrees round the centre, distance and height in metres; and what it looks at, m from the centre, if not that. */
-const PLACES = { tarragona: [-68, 1750, 460], girona: [-155, 1150, 260, 1850, 100], costabrava: [-20, 2600, 620], delta: [15, 3300, 900], rovira: [0, 0, 0], guixols: [-60, 1900, 560], amposta: [-150, 620, 150], campredo: [-130, 2300, 620], barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520], segre: [-120, 2400, 620], senia: [-60, 1900, 620], nit: [-62, 1500, 420] };
+const PLACES = { tarragona: [-68, 1750, 460], girona: [-155, 1150, 260, 1850, 100], costabrava: [-20, 2600, 620], delta: [15, 3300, 900], rovira: [0, 0, 0], guixols: [-60, 1900, 560], vilanova: [0, 0, 0], mallorca: [-35, 1500, 420, 1150, 60], amposta: [-150, 620, 150], campredo: [-130, 2300, 620], barcelona: [-62, 1500, 420], pedraforca: [75, 2500, 900], montserrat: [-60, 2700, 700], nuria: [-100, 2600, 1000], penedes: [-150, 2300, 620], ebro: [-75, 2300, 700], vilajuiga: [-110, 2500, 520], segre: [-120, 2400, 620], senia: [-60, 1900, 620], nit: [-62, 1500, 420] };
 /** Places that only a historical mission has. */
-const HISTORIC = ['guixols', 'amposta', 'rovira', 'campredo', 'penedes', 'ebro', 'vilajuiga', 'segre', 'senia', 'nit'];
+const HISTORIC = ['guixols', 'vilanova', 'mallorca', 'amposta', 'rovira', 'campredo', 'penedes', 'ebro', 'vilajuiga', 'segre', 'senia', 'nit'];
 const wanted = (names) => names.filter((n) => !args.length || args.includes(n));
 
 mkdirSync(out, { recursive: true });
@@ -84,6 +84,14 @@ try {
         c.settings.radio = false; c.weather.set('sunny', false, 'dawn');
         k.updateProjectionMatrix = () => { k.position.set(eye.x - 24, eye.y + 13, eye.z + 5.5); k.up.set(0, 0, 1); k.lookAt(eye.x + 24, eye.y - 9, eye.z - 1); k.fov = 50; o(); c.world.post.mine.visible = false; };`);
       await sleep(5000);
+    }
+    if (name === 'vilanova') {
+      // The Pirelli works, also there only during the battle.
+      await run(`combat.input.lock = () => {}; combat.start()`);
+      for (let i = 0; i < 100 && !(await run(`return combat.mode === 'flying' && !!combat.world`)); i++) await sleep(300);
+      await run(`const c = combat, k = c.camera, o = k.updateProjectionMatrix.bind(k); document.querySelectorAll('#app canvas')[1].style.visibility = 'hidden'; c.settings.radio = false;
+        k.updateProjectionMatrix = () => { k.position.set(-190, -330, 150); k.up.set(0, 0, 1); k.lookAt(20, 60, 25); k.fov = 45; o(); };`);
+      await sleep(4000);
     }
     if (east || north) await run(`const k = combat.camera, o = k.updateProjectionMatrix.bind(k), g = combat.terrain.heightAt(${east}, ${north}) ?? 0;
       k.updateProjectionMatrix = () => { k.position.set(${Math.round(east + radius * Math.cos((angle * Math.PI) / 180))}, ${Math.round(north + radius * Math.sin((angle * Math.PI) / 180))}, g + ${height}); k.up.set(0, 0, 1); k.lookAt(${east}, ${north}, g); k.fov = 48; o(); };`), await sleep(8000);

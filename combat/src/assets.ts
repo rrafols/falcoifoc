@@ -1,7 +1,9 @@
 // What the player defends in the arcade missions: supply ships at anchor, a mountain camp, an airfield or a radar station.
 import * as THREE from 'three';
+import { BRICK, Builder, RUINED, shadeOf, WORKS as WORKS_WALL, type Corner } from './town';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ArcadeRules } from './battles';
+import { Ship } from './ships/ship';
 import { bridge } from './targets';
 
 export interface Asset {
@@ -19,43 +21,10 @@ export interface Asset {
 }
 
 const mat = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
-const hullPaint = mat(0x2b3a47), red = mat(0x7e2a22), deck = mat(0x8b6f4a), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), stone = mat(0xb5a888, 0.95), concrete = mat(0x8f8c84, 0.95);
+const red = mat(0x7e2a22), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), stone = mat(0xb5a888, 0.95), concrete = mat(0x8f8c84, 0.95);
 const box = (l: number, w: number, h: number, x: number, y: number, z: number) => new THREE.BoxGeometry(l, w, h).translate(x, y, z + h / 2);
 const tube = (r: number, h: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, h, 20).rotateX(Math.PI / 2).translate(x, y, z + h / 2);
 const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
-
-/** A 100 m cargo steamer; the origin is at the waterline. */
-export function ship(paint = hullPaint): THREE.Group {
-  const g = new THREE.Group();
-  const plan = (k: number, l: number) => {
-    const s = new THREE.Shape();
-    s.moveTo(-l, -5 * k);
-    s.quadraticCurveTo(-l - 5, 0, -l, 5 * k);
-    s.bezierCurveTo(-l + 14, 7.4 * k, l - 26, 7.4 * k, l - 8, 4.5 * k);
-    s.quadraticCurveTo(l + 1, 2 * k, l + 4, 0);
-    s.quadraticCurveTo(l + 1, -2 * k, l - 8, -4.5 * k);
-    s.bezierCurveTo(l - 26, -7.4 * k, -l + 14, -7.4 * k, -l, -5 * k);
-    return s;
-  };
-  const slab = (k: number, l: number, h: number, z: number) => new THREE.ExtrudeGeometry(plan(k, l), { depth: h, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, z);
-  add(g, red, slab(0.95, 46, 2.6, -2));
-  add(g, paint, slab(1, 47, 5.4, 0.6));
-  add(g, white, slab(1.01, 47.1, 0.35, 5.6));
-  add(g, deck, slab(0.97, 46.6, 0.15, 6));
-  // Raised forecastle and poop, hatches, cranes, bridge and funnel.
-  add(g, paint, box(13, 7, 2.4, 38, 0, 6), box(12, 9, 2.2, -41, 0, 6));
-  for (const x of [25, 14, -20, -31]) add(g, black, box(7.5, 5.4, 1.2, x, 0, 6.1));
-  add(g, white, box(15, 10.5, 3, -2, 0, 6.1), box(12, 9.6, 2.8, -2, 0, 9.1), box(6.5, 11.5, 2.7, 1.2, 0, 11.9));
-  add(g, black, box(0.12, 9.6, 1, 4.5, 0, 13), box(8.6, 0.1, 0.8, -2, 4.86, 10.2), box(8.6, 0.1, 0.8, -2, -4.86, 10.2));
-  add(g, buff, tube(1.75, 7.5, -6, 0, 11.6));
-  add(g, black, tube(1.8, 1.5, -6, 0, 18.2));
-  for (const x of [19.5, -25.5]) {
-    add(g, buff, tube(0.42, 17, x, 0, 6));
-    for (const s of [1, -1]) add(g, buff, new THREE.CylinderGeometry(0.16, 0.16, 11, 8).rotateX(Math.PI / 2).rotateY(0.95 * s).translate(x + 4.6 * s, 0, 12));
-  }
-  for (const s of [1, -1]) add(g, white, ...[-5.5, 1].map((x) => new THREE.SphereGeometry(1, 14, 10).scale(3.2, 1, 0.9).translate(x, s * 6, 10.4))); // lifeboats
-  return g;
-}
 
 /** Tents, fuel tanks, crates and a radio mast. */
 function camp(): THREE.Group {
@@ -147,6 +116,119 @@ function suspension(): THREE.Group {
   return g;
 }
 
+/**
+ * The Pirelli works of Vilanova, over their outlines in the aerial photo of 1956: middle (pixels of 0.357 m from the
+ * middle of the battle, east and south), length, width, turn (degrees), height and roof. The heights are guessed from the shadows.
+ */
+type Roof = 'teeth' | 'gables' | 'flat' | 'court';
+const WORKS: [x: number, y: number, long: number, wide: number, turn: number, high: number, roof: Roof, rows: number][][] = [
+  [[-295, -130, 93, 95, 25, 11, 'court', 13], [-325, 145, 48, 20, 20, 6, 'gables', 2], [-140, 45, 70, 38, 20, 9, 'gables', 3], [-105, -230, 14, 90, 20, 6, 'flat', 0]],
+  [[-8, -355, 60, 86, 20, 7, 'teeth', 9], [160, -510, 82, 28, 20, 7, 'teeth', 6], [193, -390, 86, 45, 20, 11, 'gables', 2], [265, -245, 76, 48, 20, 8, 'flat', 3]],
+  [[255, 85, 96, 106, 22, 14, 'court', 10]],
+];
+const PIXEL = 500 / 1400, NORTH = THREE.MathUtils.degToRad(-0.84); // the grid's north is not quite the photo's
+const inTown = (x: number, y: number): [number, number] => [(x * Math.cos(NORTH) + y * Math.sin(NORTH)) * PIXEL, (x * Math.sin(NORTH) - y * Math.cos(NORTH)) * PIXEL];
+/** Middle of each part of the works. */
+export const WORKS_AT = ([[-230, -60], [150, -370], [255, 85]] as const).map(([x, y]): [number, number, number] => [...inTown(x, y), 0]);
+const rubble = [mat(0x756d60, 1), mat(0x57433a, 1), mat(0x50453d, 1), mat(0x35312d, 1)];
+
+/** One part of the works: first as it stood, then in ruins. */
+function factory(i: number): THREE.Group {
+  const whole = new Builder(), ruin = new Builder(), left = new Map<THREE.Material, THREE.BufferGeometry[]>(), shadow: [Corner[], number][] = [];
+  let seed = i + 1;
+  const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 9; k++) dice();
+  const [x0, y0] = WORKS_AT[i];
+  WORKS[i].forEach(([px, py, L, W, turn, H, roof, rows], part) => {
+    const [x, y] = inTown(px, py), way = THREE.MathUtils.degToRad(turn) + NORTH, cos = Math.cos(way), sin = Math.sin(way), style = i === 0 && roof !== 'court' ? BRICK : WORKS_WALL;
+    const at = (u: number, v: number, wall: number): Corner => [x - x0 + u * cos - v * sin, y - y0 + u * sin + v * cos, wall];
+    /** A block from u0, v0 to u1, v1 (m along and across); its roof rises `lift` m per metre towards +v, from `high`. */
+    const block = (to: Builder, u0: number, v0: number, u1: number, v1: number, high: number, lift = 0, walls: [number, number, number, number] = [1, 1, 1, 1], from = -6, kind = style) => {
+      const c = [at(u0, v0, walls[0]), at(u1, v0, walls[1]), at(u1, v1, walls[2]), at(u0, v1, walls[3])];
+      to.add(c, [[-sin * lift, cos * lift, high]], 0, kind, part + i * 4 + 1, from);
+      if (to === whole) shadow.push([c.map((q): Corner => [q[0] + x0, q[1] + y0, 0]), high + (lift * (v1 - v0)) / 2]);
+    };
+    /** Rows of roofs with the glass to the north, so that the sun doesn't dazzle whoever works below. */
+    const teeth = (l: number, w: number, z: number, n: number) => {
+      const p = w / n, up = Math.min(3.2, p * 0.48);
+      for (let k = 0; k < n; k++) block(whole, -l / 2, k * p - w / 2, l / 2, (k + 1) * p - w / 2 - 0.25, z, up / p, [0, 0, 2, 0], z - 0.05);
+    };
+    const l = L / 2, w = W / 2;
+    if (roof === 'court') {
+      // Blocks of several floors round a yard that is covered with teeth; a low wall round their roofs.
+      const t = 13;
+      block(whole, -l, -w, l, -w + t, H); block(whole, -l, w - t, l, w, H);
+      block(whole, -l, -w + t, -l + t, w - t, H); block(whole, l - t, -w + t, l, w - t, H);
+      for (const [a, b, c, d] of [[-l, -w, l, -w + 0.4], [-l, w - 0.4, l, w], [-l, -w, -l + 0.4, w], [l - 0.4, -w, l, w]]) block(whole, a, b, c, d, H + 1, 0, [0, 0, 0, 0], H - 0.1);
+      // Stairs and water tanks above the corners.
+      for (const s of [1, -1]) block(whole, s * (l - 7) - 3, w - 9, s * (l - 7) + 3, w - 4, H + 3.4, 0, [1, 0, 0, 0], H);
+      block(whole, -l + t, -w + t, l - t, w - t, 5.5);
+      teeth(L - 2 * t, W - 2 * t, 5.5, rows);
+    } else if (roof === 'teeth') {
+      block(whole, -l, -w, l, w, H);
+      teeth(L, W, H, rows);
+    } else if (roof === 'gables') {
+      for (let k = 0, p = W / rows; k < rows; k++) {
+        const v = k * p - w;
+        block(whole, -l, v, l, v + p / 2, H, 0.42, [k ? 0 : 1, 1, 0, 1]);
+        block(whole, -l, v + p / 2, l, v + p, H + 0.21 * p, -0.42, [0, 1, k < rows - 1 ? 0 : 1, 1]);
+        // A lantern along the ridge lets out the heat.
+        const z = H + 0.21 * p - 0.5;
+        block(whole, -l + 5, v + p / 2 - 1.3, l - 5, v + p / 2, z + 1.5, 0.3, [2, 0, 0, 0], z);
+        block(whole, -l + 5, v + p / 2, l - 5, v + p / 2 + 1.3, z + 1.89, -0.3, [0, 0, 2, 0], z);
+      }
+    } else {
+      block(whole, -l, -w, l, w, H);
+      for (let k = 0; k < rows; k++) {
+        const v = (k - (rows - 1) / 2) * 11;
+        block(whole, -l * 0.8, v - 1.8, l * 0.8, v + 1.8, H + 1.6, 0.2, [2, 2, 2, 2], H);
+      }
+    }
+    // In ruins: pieces of the walls, burnt inside, and what fell from the roofs.
+    const bits = (n: number, one: (a: number, b: number) => void) => { for (let k = 0; k < n; k++) if (dice() > 0.18) one(k / n, (k + 1) / n); };
+    const stump = () => H * (0.12 + 0.88 * dice() ** 1.6), tilt = () => (dice() - 0.5) * 0.9;
+    for (const s of [1, -1]) {
+      bits(Math.ceil(L / 4.2), (a, b) => block(ruin, a * L - l, s * w - (s > 0 ? 0.6 : 0), b * L - l, s * w + (s > 0 ? 0 : 0.6), stump(), tilt(), undefined, undefined, style + RUINED));
+      bits(Math.ceil(W / 4.2), (a, b) => block(ruin, s * l - (s > 0 ? 0.6 : 0), a * W - w, s * l + (s > 0 ? 0 : 0.6), b * W - w, stump(), tilt(), undefined, undefined, style + RUINED));
+    }
+    const heap = (m: THREE.Material, g: THREE.BufferGeometry, u: number, v: number, z: number) => {
+      const q = at(u, v, 0);
+      if (!left.has(m)) left.set(m, []);
+      left.get(m)!.push(g.rotateZ(way).translate(q[0], q[1], z));
+    };
+    heap(rubble[3], box(L - 1, W - 1, 6.3, 0, 0, -6), 0, 0, 0);
+    for (let k = 0; k < (L * W) / 7; k++) {
+      const big = dice() ** 3, g = box(0.5 + 4 * big + dice(), 0.4 + 2 * big + dice(), 0.25 + 0.7 * dice(), 0, 0, 0).rotateX(tilt()).rotateY(tilt()).rotateZ(dice() * 3), u = (dice() - 0.5) * (L - 3), v = (dice() - 0.5) * (W - 3);
+      // Higher where the walls stood.
+      heap(rubble[Math.floor(dice() * 4)], g, u, v, 0.2 + 1.6 * Math.max(Math.abs(u) / l, Math.abs(v) / w) ** 4 * dice());
+    }
+  });
+  const intact = new THREE.Group().add(whole.mesh()), wreck = new THREE.Group().add(ruin.mesh());
+  if (i === 0) {
+    // The brick chimney: 49 metres. Its place beside the boiler house is a guess.
+    const [cx, cy] = inTown(-75, 25), stack = (to: THREE.Group, h: number) => {
+      const b = new Builder(), ring = (r: number): Corner[] => Array.from({ length: 20 }, (_, k) => [cx - x0 + r * Math.cos((k * Math.PI) / 10), cy - y0 + r * Math.sin((k * Math.PI) / 10), 0]);
+      // Narrower and narrower, on a square foot, with a collar at the top.
+      for (let z = 0; z < h; z += 3.5) b.add(ring(2.35 - 0.022 * z), [[0, 0, Math.min(z + 3.5, h)]], 0, BRICK, 5, z ? z - 0.02 : -6);
+      const f = 3.1;
+      b.add([[-f, -f, 0], [f, -f, 0], [f, f, 0], [-f, f, 0]].map(([u, v]): Corner => [cx - x0 + u, cy - y0 + v, 0]), [[0, 0, 5]], 0, BRICK, 5, -6);
+      if (h > 40) b.add(ring(1.75), [[0, 0, h - 1]], 0, BRICK, 5, h - 2.6);
+      to.add(b.mesh());
+    };
+    stack(intact, 49);
+    stack(wreck, 17);
+    shadow.push([[[cx - 1.8, cy - 1.8, 0], [cx + 1.8, cy - 1.8, 0], [cx + 1.8, cy + 1.8, 0], [cx - 1.8, cy + 1.8, 0]], 49]);
+  }
+  for (const [m, gs] of left) add(wreck, m, ...gs);
+  wreck.visible = false;
+  const all = new THREE.Group().add(intact, wreck);
+  all.userData.stand = (up: boolean) => {
+    [intact.visible, wreck.visible] = [up, !up];
+    shadeOf(`works ${i}`, up ? shadow : shadow.map(([c]) => [c, 1.5]));
+  };
+  return all;
+}
+
 const NAMES = {
   ships: ['Mercè', 'Montserrat', 'Eulàlia'],
   camp: ['West camp', 'Fuel depot', 'East camp'],
@@ -155,19 +237,21 @@ const NAMES = {
   bridges: ['North bridge', 'Middle bridge', 'South bridge'],
   suspension: ['The bridge'],
   yards: ['Sagrera yard', 'Clot station', 'Glòries station'],
+  factory: ['West works', 'North works', 'South works'],
 };
-const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10], bridges: [100, 3], suspension: [67, 4], yards: [70, 70] };
+const HALF: Record<keyof typeof NAMES, [number, number]> = { ships: [50, 7], camp: [30, 16], airfield: [20, 16], station: [14, 10], bridges: [100, 3], suspension: [67, 4], yards: [70, 70], factory: [55, 55] };
 
 /** What there is to defend: three things around `at`, or where `sites` says. */
-export function makeAssets({ assets: kind, at, sites }: ArcadeRules): Asset[] {
+export function makeAssets({ assets: kind, at, sites, fleet }: ArcadeRules): Asset[] {
   if (kind === 'none') return [];
   const afloat = kind === 'ships';
-  return NAMES[kind].map((name, i) => {
-    const k = i - 1, site = sites?.[i], heading = site?.[2] ?? (afloat ? 0.75 + k * 0.12 : k * 0.5);
-    const object = afloat ? ship() : kind === 'camp' ? camp() : kind === 'station' ? station() : kind === 'bridges' ? bridge(200) : kind === 'suspension' ? suspension() : kind === 'yards' ? new THREE.Group() : airfield(i);
+  return NAMES[kind].map((usual, i) => {
+    const [ship, which, name, half] = fleet?.[i] ?? ['freighter' as const, i, usual, HALF[kind]];
+    const k = i - 1, site = kind === 'factory' ? WORKS_AT[i] : sites?.[i], heading = site?.[2] ?? (afloat ? 0.75 + k * 0.12 : k * 0.5);
+    const object = afloat ? new Ship(ship, 0, which) : kind === 'camp' ? camp() : kind === 'station' ? station() : kind === 'bridges' ? bridge(200) : kind === 'suspension' ? suspension() : kind === 'yards' ? new THREE.Group() : kind === 'factory' ? factory(i) : airfield(i);
     const pos = site ? new THREE.Vector3(site[0], site[1], 0) : new THREE.Vector3(at[0] + k * 330, at[1] + k * (afloat ? 300 : 60) + (k ? 0 : -70), 0);
     object.rotation.z = heading;
     object.traverse((o) => (o.castShadow = false));
-    return { name, pos, heading, half: HALF[kind], hp: 100, object, gone: 0, afloat, ...(kind === 'suspension' && { tough: 0.42 }), ...(kind === 'yards' && { tough: 0.42 }) };
+    return { name, pos, heading, half, hp: 100, object, gone: 0, afloat, ...(kind === 'suspension' && { tough: 0.42 }), ...(kind === 'yards' && { tough: 0.42 }) };
   });
 }

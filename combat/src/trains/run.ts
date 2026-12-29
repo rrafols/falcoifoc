@@ -7,6 +7,7 @@ import type { Height } from '../cars/roads';
 import { lite } from '../device';
 import type { Effects, Puff } from '../effects';
 import { uAtm } from '../sky';
+import { lightTrains, LIT, type Lit } from './light';
 import { VEHICLES } from './models';
 
 const STEP = 0.2; // m, as in the file
@@ -142,7 +143,7 @@ const IDLE: Puff = { ...STEAM, size: 0.8, grow: 1.1, life: 3.5, alpha: 0.28 };
 export class Trains extends THREE.Group {
   /** How many of them, 0..1: fewer on slow devices (output.ts). */
   share = 1;
-  readonly pool = new CarPool({ models: VEHICLES, file: 'trains/trains.bin', upTo: lite ? [40, 350, Infinity] : [130, 650, Infinity], wide: 3.3, most: [120, 24] });
+  readonly pool = new CarPool({ models: VEHICLES, file: 'trains/trains.bin', coaches: true, upTo: lite ? [40, 350, Infinity] : [130, 650, Infinity], wide: 3.3, most: [120, 24] });
   private lamps = new CarLamps(MOST * 2, this.pool.spots);
   tracks: Track[] = [];
   trains: Train[] = [];
@@ -307,7 +308,7 @@ export class Trains extends THREE.Group {
 
   update(dt: number, camera: THREE.PerspectiveCamera, ground: Height, mesh: Height | null): void {
     this.visible = this.tracks.length > 0;
-    if (!this.visible) return;
+    if (!this.visible) return lightTrains([]);
     const { pool, lamps, trains } = this, eye = this.eye.copy(camera.position), night = uAtm.value[16] < 0.7, front = this.spot, back = new THREE.Vector3();
     camera.getWorldDirection(this.ahead);
     if ((this.wait -= dt) <= 0) {
@@ -317,6 +318,7 @@ export class Trains extends THREE.Group {
     lamps.visible = night;
     lamps.begin(camera, this.pixelHeight(), REACH);
     pool.begin(camera, night);
+    const lit: { far: number; cars: Lit[] }[] = [];
     for (let i = trains.length - 1; i >= 0; i--) {
       const t = trains[i], { track, way } = t;
       this.drive(t, dt);
@@ -335,7 +337,7 @@ export class Trains extends THREE.Group {
           c.off[q] = Math.abs(was - now) < 8 ? was - now : 0;
         }));
       }
-      const calm = Math.exp(-dt * 2.5);
+      const calm = Math.exp(-dt * 2.5), shine: (typeof lit)[number] = { far: Infinity, cars: [] };
       t.cars.forEach((c, k) => {
         const v = VEHICLES[c.model], middle = t.at - way * c.from, half = v.long * 0.34, m = Math.round(middle / EVERY);
         if (track.what[m] === TUNNEL || !this.point(t, middle + way * half, front) || !this.point(t, middle - way * half, back)) return void (c.z = NaN);
@@ -347,10 +349,18 @@ export class Trains extends THREE.Group {
         c.z = (front.z + back.z) / 2;
         const far = Math.hypot(x - eye.x, y - eye.y, c.z - eye.z), size = Math.min(1, Math.max(0, (REACH - far) / (REACH * 0.12))), people = COACHES.includes(c.model);
         pool.put(c.model, c.paint, c.dust, x, y, c.z, fx, fy, up, size, far, !k || people, !k);
+        // The windows, and the fire between engine and tender; nothing that is far behind the camera.
+        if (night && (people || c.model === ENGINE) && far < LIT && (x - eye.x) * this.ahead.x + (y - eye.y) * this.ahead.y > -60) {
+          const bright = Math.min(1, (LIT - far) / 500), back = people ? 0 : 4.2, small = c.model !== COACHES[0];
+          shine.cars.push({ x: x - fx * back, y: y - fy * back, z: c.z - up * back, fx, fy, half: people ? (small ? 5 : 7.4) : 0, wide: small ? 1.2 : 1.53, bright: bright * (people ? 0.52 : 0.55 + 0.12 * Math.sin(t.at * 1.7) + 0.08 * Math.sin(t.at * 4.1)) });
+          shine.far = Math.min(shine.far, far);
+        }
         if (night && (!k || k === t.cars.length - 1)) lamps.put(x - eye.x, y - eye.y, c.z - eye.z, fx, fy, up, c.model);
         if (c.model === ENGINE && far < REACH * 0.8) this.smoke(t, dt, x + fx * CHIMNEY[0], y + fy * CHIMNEY[0], c.z + CHIMNEY[2] + up * CHIMNEY[0], fx, fy, far);
       });
+      if (shine.cars.length) lit.push(shine);
     }
+    lightTrains(lit.sort((a, b) => a.far - b.far).map((s) => s.cars));
     pool.end();
     if (night) lamps.end();
   }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { lite } from '../device';
 import { ATMOSPHERE_GLSL, uAtm } from '../sky';
+import { CARRIAGE_GLSL } from '../trains/light';
 import { CARS } from './models';
 import { STUFFS, type Colours } from './stuffs';
 
@@ -22,6 +23,8 @@ export interface Kinds {
   file: string;
   /** Up to which distance each version is used (m). */
   upTo: readonly number[];
+  /** Has coaches, with something to be seen through their windows by night. */
+  coaches?: boolean;
   /** Of their shadow, m. */
   wide: number;
   /** Shadows and beams at once. */
@@ -128,24 +131,29 @@ export class CarPool extends THREE.Group {
       m.envMap = sky;
       painted.add(m);
       m.side = THREE.DoubleSide; // simplified shapes have a few triangles the wrong way round
+      m.customProgramCacheKey = () => (kinds.coaches ? 'coaches' : 'cars');
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', `#include <common>
             attribute float stuff; attribute vec3 paint; uniform sampler2D uPaints, uLooks;
-            varying mediump vec3 vPaint; varying mediump vec4 vLook; varying mediump float vDust;`)
+            varying mediump vec3 vPaint; varying mediump vec4 vLook; varying mediump float vDust;
+            ${kinds.coaches ? 'varying vec3 vIn, vSight; varying mediump float vSeed;' : ''}`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vPaint = texelFetch(uPaints, ivec2(int(stuff + 0.5), int(paint.x + 0.5)), 0).rgb;
             vPaint *= vPaint * (0.3 * vPaint + 0.7); // from sRGB
             vLook = texelFetch(uLooks, ivec2(int(stuff + 0.5), 0), 0);
             vDust = paint.y * (0.35 + 0.65 * smoothstep(1.3, 0.2, position.z));
+            ${kinds.coaches ? 'vIn = position; vSeed = paint.y; vSight = transpose(mat3(instanceMatrix)) * (instanceMatrix * vec4(position, 1.0)).xyz;' : ''}
             if (vLook.w > 0.5 || vLook.z > 0.1) vLook.zw *= paint.z; // lamps on`);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying mediump vec3 vPaint; varying mediump vec4 vLook; varying mediump float vDust;')
+          .replace('#include <common>', '#include <common>\nvarying mediump vec3 vPaint; varying mediump vec4 vLook; varying mediump float vDust;' + (kinds.coaches ? `\nvarying vec3 vIn, vSight; varying mediump float vSeed;\n${CARRIAGE_GLSL}` : ''))
           .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, vec3(0.2, 0.17, 0.125), vDust);')
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vLook.x, 0.95, vDust);')
           .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y * (1.0 - vDust);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vLook.z * vec3(2.6, 2.2, 1.5) + vLook.w * vec3(1.6, 0.06, 0.03);');
+          .replace('#include <emissivemap_fragment>', `${kinds.coaches ? 'float pixel = length(fwidth(vIn)); if (vLook.z > 0.1 && vLook.z < 0.6) totalEmissiveRadiance += carriage(vIn, normalize(vSight), vSeed, pixel); else' : ''}
+            totalEmissiveRadiance += vLook.z * vec3(2.6, 2.2, 1.5);
+            totalEmissiveRadiance += vLook.w * vec3(1.6, 0.06, 0.03);`);
       };
     }
     this.add(this.shadows, this.beams);

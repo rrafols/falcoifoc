@@ -6,16 +6,19 @@ import { Path } from './path';
 import { clear, FACTS, inScene, SHOTS } from './shots';
 import { repeatable, Stage } from './stage';
 import timeline from './timeline.json';
-import { write } from './words';
+import { write, type Lang } from './words';
 
 const q = new URLSearchParams(location.search), width = Number(q.get('w')) || 1280, height = Math.round((width * 9) / 16);
 /** Moments per frame, and how much of the frame the shutter is open. */
-const MOMENTS = (Number(q.get('moments')) || 4) * (['engine', 'burst', 'flyby', 'crossing', 'skim', 'waves'].includes(q.get('shot') ?? '') ? 2 : 1), SHUTTER = 0.55, FRAME = 1 / timeline.fps;
+const MOMENTS = (Number(q.get('moments')) || 4) * (['engine', 'burst', 'flyby', 'crossing', 'skim', 'train', 'avenue', 'roofs'].includes(q.get('shot') ?? '') ? 2 : 1), SHUTTER = 0.55, FRAME = 1 / timeline.fps;
+const lang = (q.get('lang') ?? 'en') as Lang;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const id = q.get('shot') ?? '', entry = timeline.shots.find((s) => s.id === id), shot = SHOTS[id];
+const id = q.get('shot') ?? '', entry = (timeline.shots as { id: string; from: number; to: number; pace?: number; in?: number; out?: number }[]).find((s) => s.id === id), shot = SHOTS[id];
 repeatable(20261225 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 100_000);
-const stage = new Stage(width, height), long = entry ? entry.to - entry.from : 1;
+const stage = new Stage(width, height);
+/** How fast time runs in the shot (slow motion), and how long it lasts by its own clock. */
+const pace = entry?.pace ?? 1, long = entry ? (entry.to - entry.from) * pace : 1;
 
 /** Tiles that hang and never arrive: the coarser ones behind them are shown, and waiting for them again in every frame would take hours. */
 let hung = 0;
@@ -59,10 +62,10 @@ async function ready(): Promise<string> {
   }
   const before = shot.before ?? 0;
   if (q.has('check')) report();
-  for (let t = -before; t < -1e-6; t += FRAME) {
-    stage.step(t, FRAME);
-    shot.play(stage, t, FRAME, 0);
-    stage.warm(FRAME);
+  for (let t = -before; t < -1e-6; t += FRAME * pace) {
+    stage.step(t, FRAME * pace);
+    shot.play(stage, t, FRAME * pace, 0);
+    stage.warm(FRAME * pace);
   }
   return `${late ? `${late} still loading; ` : ''}lowest ${low.toFixed(0)} m (${who})`;
 }
@@ -119,9 +122,9 @@ function report(): void {
 }
 let clock = 0;
 async function draw(frame: number): Promise<void> {
-  const t0 = frame * FRAME, time = (entry?.from ?? 0) + t0;
+  const t0 = frame * FRAME * pace, time = (entry?.from ?? 0) + frame * FRAME;
   if (shot) {
-    const dt = (FRAME * SHUTTER) / MOMENTS;
+    const dt = (FRAME * SHUTTER * pace) / MOMENTS;
     for (let i = 0; i < MOMENTS; i++) {
       const t = t0 + i * dt, step = t - clock;
       clock = t;
@@ -134,10 +137,12 @@ async function draw(frame: number): Promise<void> {
       stage.expose(Math.max(0, step), 1 / MOMENTS, i === 0);
     }
   } else stage.light = 0;
-  write(stage.words, time, timeline.words, 'ca');
+  const soft = (k: number) => THREE.MathUtils.smoothstep(k, 0, 1);
+  stage.fade = !entry ? 1 : (entry.in ? soft((time - entry.from) / entry.in) : 1) * (entry.out ? soft((entry.to - FRAME - time) / entry.out) : 1);
+  write(stage.words, time, timeline.words, lang);
   stage.develop(frame);
 }
-/** Draws a frame and sends it to render.mjs; frames with words also with English beneath them. */
+/** Draws a frame and sends it to render.mjs. */
 async function send(frame: number, number: number, to: string): Promise<void> {
   const post = async (name: string) => {
     const blob = await new Promise<Blob>((r) => stage.renderer.domElement.toBlob((b) => r(b!), 'image/jpeg', 0.97));
@@ -145,14 +150,9 @@ async function send(frame: number, number: number, to: string): Promise<void> {
   };
   await draw(frame);
   await post('f');
-  const time = (entry?.from ?? 0) + frame * FRAME;
-  if (!timeline.words.some((w) => time >= w.from - 1e-6 && time < w.to - 1e-6)) return;
-  write(stage.words, time, timeline.words, 'en');
-  stage.develop(frame);
-  await post('e');
 }
 Object.assign(window, { stage, THREE, Path, titleSign, stand, SHOTS, FACTS, trailer: { ready, draw, send } });
 if (q.has('play')) void ready().then(async (r) => {
   console.log(r);
-  for (let f = 0; f < long / FRAME; f++) await draw(f), await wait(0);
+  for (let f = 0; f < long / pace / FRAME; f++) await draw(f), await wait(0);
 });

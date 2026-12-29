@@ -4,11 +4,11 @@
 
 import { setZone, toUTM, tileLat, tileLon } from '../geo';
 import { patch } from './patches';
-import { ELEV_MAX_Z, TERRARIUM_MAX_Z, edgeRing, gridVertexCount, skirtDepth, vertexCount } from './mesh';
+import { TERRARIUM_MAX_Z, edgeRing, gridVertexCount, skirtDepth, vertexCount } from './mesh';
 
 export type TerrainWorkerMsg =
   | { type: 'zone'; zone: number }
-  | { type: 'build'; id: number; z: number; x: number; y: number; seg: number; nres: number; origin: [number, number] }
+  | { type: 'build'; id: number; z: number; x: number; y: number; seg: number; nres: number; top: number; origin: [number, number] }
   | { type: 'cancel'; id: number };
 
 export interface BuiltTile {
@@ -17,6 +17,8 @@ export interface BuiltTile {
   position: Float32Array;
   /** World-frame normals as (x, y) bytes on a (nres + 1)² grid whose outer samples lie on the tile's edges. */
   normals: Uint8Array;
+  /** For each vertex, the normal (x, y) of the ground some 20 m around: the same from both sides of a tile's edge. */
+  lean: Float32Array;
   minH: number;
   maxH: number;
   skirt: number; // m
@@ -146,14 +148,43 @@ function bilinear(data: Float32Array, w: number, h: number, fx: number, fy: numb
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
 }
 
-const PAD = 3; // elevation pixels kept around a tile: enough for its neighbours' first samples
+/** Half the width over which `lean` is taken, m. */
+const AROUND = 10;
+const PAD = 18; // elevation pixels kept around a tile: enough for its neighbours' first samples, their smoothing, and AROUND
 
+/** Width of the facets below, in pixels of level 17. */
+const FACET = 6.55;
+/**
+ * The finest levels are a coarser model enlarged: facets 5.8 m wide, whose edges show as ripples all over a slope (measured at
+ * Núria, but it is so elsewhere too). A mean exactly as wide as a facet cancels them. What rises more than they do, which depends on
+ * the slope, is rock, and stays.
+ */
+function smooth(grid: Float32Array, w: number, facet: number, pixel: number): Float32Array {
+  const r = Math.ceil((facet - 1) / 2), edge = (facet - (2 * r - 1)) / 2;
+  const pass = (from: Float32Array, step: number, other: number) => {
+    const to = new Float32Array(from);
+    for (let j = 0; j < w; j++) for (let i = r; i < w - r; i++) {
+      const o = j * other + i * step;
+      let v = edge * (from[o - r * step] + from[o + r * step]);
+      for (let q = 1 - r; q < r; q++) v += from[o + q * step];
+      to[o] = v / facet;
+    }
+    return to;
+  };
+  const wide = pass(pass(grid, 1, w), w, 1), out = new Float32Array(wide);
+  for (let j = 1; j < w - 1; j++) for (let i = 1; i < w - 1; i++) {
+    const o = j * w + i, slope = Math.hypot(wide[o + 1] - wide[o - 1], wide[o + w] - wide[o - w]) / (2 * pixel), d = grid[o] - wide[o];
+    const low = 0.06 + 0.5 * slope, t = Math.min(Math.max((Math.abs(d) - low) / (0.3 + 0.5 * slope), 0), 1);
+    out[o] += d * t * t * (3 - 2 * t);
+  }
+  return out;
+}
 /**
  * Elevation pixels under tile z/x/y plus a border from the neighbouring tiles, so heights and slopes
  * on a tile's edge are the same from both sides. Returns a sampler over tile coordinates (0..1).
  */
-async function elevationAround(z: number, x: number, y: number): Promise<(u: number, v: number) => number> {
-  const ez = Math.min(z, ELEV_MAX_Z), sh = z - ez;
+async function elevationAround(z: number, x: number, y: number, top: number): Promise<(u: number, v: number) => number> {
+  const ez = Math.min(z, top), sh = z - ez;
   const n = 256 >> sh; // pixels across the tile
   const ex = x >> sh, ey = y >> sh;
   const px = (x - (ex << sh)) * n, py = (y - (ey << sh)) * n; // the tile's corner in its elevation tile
@@ -191,14 +222,15 @@ async function elevationAround(z: number, x: number, y: number): Promise<(u: num
       }
     }
   }
-  return (u, v) => bilinear(grid, w, w, u * n + PAD - 0.5, v * n + PAD - 0.5);
+  const even = ez > 15 ? smooth(grid, w, FACET / 2 ** (17 - ez), (40075016 * Math.cos((tileLat(y + 0.5, z) * Math.PI) / 180)) / 256 / 2 ** ez) : grid;
+  return (u, v) => bilinear(even, w, w, u * n + PAD - 0.5, v * n + PAD - 0.5);
 }
 
 const cancelled = new Set<number>();
 
 async function build(msg: Extract<TerrainWorkerMsg, { type: 'build' }>): Promise<BuiltTile | null> {
-  const { z, x, y, seg, nres, origin } = msg;
-  const elev = await elevationAround(z, x, y);
+  const { z, x, y, seg, nres, top, origin } = msg;
+  const elev = await elevationAround(z, x, y, top);
   if (cancelled.delete(msg.id)) return null;
 
   const s = seg + 1;
@@ -252,16 +284,23 @@ async function build(msg: Extract<TerrainWorkerMsg, { type: 'build' }>): Promise
     }
   }
 
+  const lean = new Float32Array(nv * 2), wideE = Math.abs(E1 - E0), pixel = wideE / Math.max(256 >> Math.max(z - top, 0), 1), reach = Math.max(AROUND, pixel), step = reach / wideE;
+  for (let j = 0; j <= seg; j++) for (let i = 0; i <= seg; i++) {
+    const u = i / seg, v = j / seg, nx = (elev(u - step, v) - elev(u + step, v)) / (2 * reach), ny = (elev(u, v + step) - elev(u, v - step)) / (2 * reach), len = Math.hypot(nx, ny, 1);
+    lean.set([nx / len, ny / len], (j * s + i) * 2);
+  }
+
   // Skirts: copies of the edge vertices dropped below the surface.
   const skirt = skirtDepth(E1 - E0);
   edgeRing(seg).forEach((src, k) => {
     const dst = nGrid + k;
+    lean.copyWithin(dst * 2, src * 2, src * 2 + 2);
     position[dst * 3] = position[src * 3];
     position[dst * 3 + 1] = position[src * 3 + 1];
     position[dst * 3 + 2] = position[src * 3 + 2] - skirt;
   });
 
-  return { id: msg.id, center: [cE, cN], position, normals, minH, maxH, skirt };
+  return { id: msg.id, center: [cE, cN], position, normals, lean, minH, maxH, skirt };
 }
 
 self.onmessage = async (ev: MessageEvent<TerrainWorkerMsg>) => {
@@ -277,7 +316,7 @@ self.onmessage = async (ev: MessageEvent<TerrainWorkerMsg>) => {
   active.add(msg.id);
   try {
     const t = await build(msg);
-    if (t) self.postMessage(t, [t.position.buffer, t.normals.buffer]);
+    if (t) self.postMessage(t, [t.position.buffer, t.normals.buffer, t.lean.buffer]);
   } catch (err) {
     self.postMessage({ id: msg.id, error: String(err) });
   } finally {

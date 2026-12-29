@@ -1,5 +1,5 @@
-// Draws the shots of the trailer, frame by frame, into numbered JPEGs: f00000.jpg…, and e00000.jpg… where there are words, with English beneath.
-//   node trailer/render.mjs --out folder [--width 3840] [--moments 6] [--jobs 3] [--every 1] [--shots a,b] [--url http://localhost:5183]
+// Draws the shots of the trailer, frame by frame, into numbered JPEGs: f00000.jpg…
+//   node trailer/render.mjs --out folder [--width 3840] [--moments 6] [--jobs 3] [--every 1] [--lang en] [--shots a,b] [--url http://localhost:5183]
 // --every 15 draws only one frame in 15, to look at the framing.
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ async function work(n) {
     const first = Math.round(shot.from * timeline.fps), count = Math.round((shot.to - shot.from) * timeline.fps), t0 = Date.now();
     const todo = Array.from({ length: count }, (_, i) => i).filter((i) => i % every === 0);
     if (!again && todo.every((i) => existsSync(name(first + i)))) continue;
-    const c = await open(`${url}/trailer/index.html?shot=${shot.id}&w=${width}&moments=${moments}${process.argv.includes('--check') ? '&check' : ''}`, { profile: join(profiles, String(n)), port: base + n });
+    const c = await open(`${url}/trailer/index.html?shot=${shot.id}&w=${width}&moments=${moments}&lang=${arg('lang', 'en')}${process.argv.includes('--check') ? '&check' : ''}`, { profile: join(profiles, String(n)), port: base + n });
     try {
       for (let i = 0; i < 150 && !(await c.run('return !!window.trailer').catch(() => false)); i++) await sleep(200);
       const note = await c.run('return trailer.ready()'), t1 = Date.now();
