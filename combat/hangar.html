@@ -2,34 +2,80 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Hangar · aircraft models</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hangar · aircraft, cars and trains</title>
     <link rel="icon" href="data:," />
-    <style>body { margin: 0; overflow: hidden; } #label { position: fixed; left: 16px; top: 12px; font: 14px system-ui; } #label a { margin-right: 12px; color: #14324a; } body.night #label a { color: #b9cfe2; }
-      #tries { position: fixed; right: 16px; bottom: 16px; width: 270px; padding: 14px 16px; border-radius: 10px; background: rgba(16, 24, 34, 0.86); color: #e8eef4; font: 14px system-ui; }
-      #tries h2 { margin: 12px 0 6px; font-size: 13px; color: #f0c04a; } #tries h2:first-child { margin-top: 0; }
-      #tries label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; cursor: pointer; } #tries input[type='range'] { width: 130px; } #tries input[type='checkbox'] { width: 18px; height: 18px; }
-      #tries button { min-height: 32px; padding: 4px 12px; margin: 2px 6px 2px 0; border: 1px solid #5d7389; border-radius: 6px; background: #24384c; color: inherit; font: inherit; cursor: pointer; }
-      @media (max-width: 700px) { #tries { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 38vh; overflow: auto; } }</style>
+    <style>
+      body { margin: 0; overflow: hidden; font: 14px system-ui; background: #2a2622; color: #f1ece2; } button { font: inherit; color: inherit; cursor: pointer; }
+      canvas { display: block; max-width: 100vw; touch-action: none; } body.plain nav, body.plain section, body.plain form { display: none; }
+      nav a { color: inherit; text-decoration: none; } a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #f0c04a; outline-offset: 2px; }
+      #side { position: fixed; left: 16px; top: 16px; bottom: 16px; width: 224px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; } #side > * { pointer-events: auto; }
+      #kinds { display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; gap: 4px; border-radius: 10px; background: rgba(24, 20, 17, 0.86); } #kinds a { padding: 8px 0; border-radius: 7px; text-align: center; } #kinds a:hover { background: rgba(90, 76, 60, 0.7); } #kinds a.on { background: #e0a312; color: #1a1408; font-weight: 600; }
+      #list { display: grid; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: thin; border-radius: 8px; }
+      #list a, #back { padding: 7px 12px; border-radius: 6px; background: rgba(24, 20, 17, 0.78); } #list a:hover, #back:hover { background: rgba(60, 50, 40, 0.92); } #list a.on { background: #f1ece2; color: #1a1408; font-weight: 600; } #list small { float: right; opacity: 0.7; }
+      #about { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(520px, calc(100% - 640px)); padding: 12px 18px; border-radius: 10px; background: rgba(24, 20, 17, 0.78); text-align: center; } #about:not(:has(h1:not(:empty))) { display: none; } #about h1 { margin: 0 0 4px; font-size: 20px; } #about p { margin: 0; line-height: 1.4; } #about small { opacity: 0.65; }
+      #tries { position: fixed; right: 16px; bottom: 16px; width: 250px; max-height: calc(100% - 60px); overflow: auto; padding: 14px 16px; border-radius: 10px; background: rgba(24, 20, 17, 0.84); }
+      #tries h2 { margin: 12px 0 6px; font-size: 13px; color: #f0c04a; } #tries h2:first-child { margin-top: 0; } #tries label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; cursor: pointer; } #tries input[type='range'] { width: 120px; accent-color: #e0a312; } #tries input[type='checkbox'] { width: 18px; height: 18px; accent-color: #e0a312; }
+      #tries button { padding: 5px 10px; border: 1px solid #6b6055; border-radius: 6px; background: none; } #tries button:hover { background: rgba(90, 76, 60, 0.6); } #tries button.on { background: #f1ece2; border-color: #f1ece2; color: #1a1408; } .choice, #looks, #paints { display: flex; gap: 6px; flex-wrap: wrap; }
+      #tries #paints button { width: 38px; height: 38px; padding: 0; border: 2px solid #6b6055; border-radius: 50%; } #tries #paints button.on { border-color: #fff; outline: 2px solid #e0a312; }
+      @media (max-width: 900px) { #side { left: 8px; right: 8px; top: 8px; bottom: auto; width: auto; } #list { display: flex; overflow-x: auto; } #list a { white-space: nowrap; } #list small, #back { display: none; } #about { display: none; } #tries { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 32vh; } }
+    </style>
   </head>
   <body>
-    <div id="label"></div>
-    <form id="tries">
-      <h2>1 · Wear and bullets</h2>
+    <div id="side"><nav id="kinds" aria-label="What to look at"></nav><nav id="list" aria-label="Models"></nav><nav style="display: grid"><a id="back" href="./">← Back to the battles</a></nav></div>
+    <section id="about"><h1></h1><p></p><small></small></section>
+    <form id="tries"></form>
+    <template id="planes">
+      <h2>Side</h2>
+      <div class="choice"><button type="button" id="t-blue">Falcó</button><button type="button" id="t-red">Foc</button></div>
+      <h2>Wear and bullets</h2>
       <label>Wear <input type="range" id="t-wear" min="0" max="7" step="1" value="1" /></label>
       <label>Bullet damage <input type="range" id="t-hits" min="0" max="10" step="1" value="0" /></label>
-      <h2>2 · Engine and guns</h2>
+      <h2>Engine and guns</h2>
       <button type="button" id="t-start">Stop engine</button><button type="button" id="t-fire">Fire (hold)</button>
       <label>Full power <input type="checkbox" id="t-boost" /></label>
-      <h2>3 · Glow</h2>
+      <h2>Glow</h2>
       <label>Halos <input type="checkbox" id="t-glow" checked /></label>
       <label>Night <input type="checkbox" id="t-night" /></label>
-      <h2>4 · Movement</h2>
+      <h2>Movement</h2>
       <label>Turn, in g <input type="range" id="t-load" min="1" max="9" step="0.1" value="1" /></label>
       <label>Shaking <input type="range" id="t-shake" min="0" max="1" step="0.05" value="0" /></label>
       <label>Pilot looks at you <input type="checkbox" id="t-look" checked /></label>
-      <h2>5 · Weather</h2>
+      <h2>Weather</h2>
       <label>Rain <input type="range" id="t-rain" min="0" max="1" step="0.05" value="0" /></label>
-    </form>
-    <script type="module" src="/src/hangar.ts"></script>
+    
+    </template>
+    <template id="cars">
+      <h2>Paint</h2>
+      <div id="paints"></div>
+      <h2>On the road</h2>
+      <label>Speed, km/h <input type="range" id="t-speed" min="0" max="60" step="1" value="0" /></label>
+      <label>Steering <input type="range" id="t-steer" min="-1" max="1" step="0.05" value="0" /></label>
+      <label>Dust and mud <input type="range" id="t-dirt" min="0" max="1" step="0.05" value="0.15" /></label>
+      <label>Wear and tear <input type="range" id="t-wear" min="0" max="1" step="0.05" value="0.1" /></label>
+      <label>Rain <input type="range" id="t-rain" min="0" max="1" step="0.05" value="0" /></label>
+      <h2>Light</h2>
+      <label>Night <input type="checkbox" id="t-night" /></label>
+      <label>Lamps <input type="checkbox" id="t-lamps" /></label>
+      <label>Turn by itself <input type="checkbox" id="t-turn" checked /></label>
+    
+    </template>
+    <template id="trains">
+      <h2>Look at</h2>
+      <div id="looks"></div>
+      <h2>Paint</h2>
+      <div id="paints"></div>
+      <h2>On the line</h2>
+      <label>Speed, km/h <input type="range" id="t-speed" min="0" max="90" step="1" value="25" /></label>
+      <label>Smoke <input type="checkbox" id="t-smoke" checked /></label>
+      <label>Soot and dust <input type="range" id="t-dirt" min="0" max="1" step="0.05" value="0.45" /></label>
+      <label>Wear and tear <input type="range" id="t-wear" min="0" max="1" step="0.05" value="0.3" /></label>
+      <label>Rain <input type="range" id="t-rain" min="0" max="1" step="0.05" value="0" /></label>
+      <h2>Light</h2>
+      <label>Night <input type="checkbox" id="t-night" /></label>
+      <label>Turn by itself <input type="checkbox" id="t-turn" checked /></label>
+    
+    </template>
+    <script type="module" src="/src/hall.ts"></script>
   </body>
 </html>

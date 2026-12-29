@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { lite } from '../device';
 import { ATMOSPHERE_GLSL, uAtm } from '../sky';
 import { CARS } from './models';
-import { STUFFS } from './stuffs';
+import { STUFFS, type Colours } from './stuffs';
 
 /** Up to which distance each version is used (m). */
 const UP_TO = lite ? [0, 160, Infinity] : [75, 420, Infinity];
@@ -13,14 +13,21 @@ const LOOKS: Partial<Record<(typeof STUFFS)[number], [string, number, number]>> 
   chrome: ['#b9bcbf', 0.2, 1], black: ['#101113', 0.45, 0], dark: ['#1b1a19', 0.8, 0.1], steel: ['#6c6f72', 0.5, 0.7], rubber: ['#171717', 0.95, 0],
   glass: ['#1a2226', 0.08, 0], lens: ['#d9d6c4', 0.15, 0], reflector: ['#cfcfcb', 0.2, 1], red: ['#7a0f0c', 0.3, 0], leather: ['#4a2c1c', 0.7, 0],
   canvas: ['#8f8668', 0.95, 0], wood: ['#7d5c37', 0.85, 0], brass: ['#a98744', 0.35, 1], grille: ['#4b4e50', 0.5, 0.6],
+  dial: ['#1a2226', 0.1, 0], // windows of coaches, lit by night
 };
-/** First row of each model in the texture; one row per paint. */
-const rows: number[] = [];
-let count = 0;
-for (const { paints } of CARS) {
-  rows.push(count);
-  count += paints.length;
+/** What a pool draws. */
+export interface Kinds {
+  models: readonly { id: string; long: number; paints: Colours[] }[];
+  /** In public/. */
+  file: string;
+  /** Up to which distance each version is used (m). */
+  upTo: readonly number[];
+  /** Of their shadow, m. */
+  wide: number;
+  /** Shadows and beams at once. */
+  most: [number, number];
 }
+const CAR_KINDS: Kinds = { models: CARS, file: 'cars/cars.bin', upTo: UP_TO, wide: 2.5, most: lite ? [200, 250] : [900, 1200] };
 
 let sky: THREE.Texture | null = null;
 const painted = new Set<THREE.MeshStandardMaterial>();
@@ -30,7 +37,7 @@ export function setCarReflections(t: THREE.Texture): void {
   for (const m of painted) m.envMap = t;
 }
 
-/* @saved */ interface Listed { id: string; levels: Level[] }
+/* @saved */ interface Listed { id: string; ahead: number[][]; behind: number[][]; levels: Level[] }
 /* @saved */ interface Level { vertices: number; indices: number; position: number; normal: number; stuff: number; index: number }
 type Batch = THREE.InstancedMesh & { paint: THREE.InstancedBufferAttribute };
 
@@ -76,8 +83,10 @@ class Ground extends THREE.InstancedMesh {
 export class CarPool extends THREE.Group {
   /** By model and version. */
   private batches: Batch[][] = [];
-  private shadows = new Ground(lite ? 200 : 900, false);
-  private beams = new Ground(lite ? 250 : 1200, true);
+  private shadows: Ground;
+  private beams: Ground;
+  /** First row of each model in the texture; one row per paint. */
+  private rows: number[] = [];
   private eye = new THREE.Vector3();
   private night = false;
   private frustum = new THREE.Frustum();
@@ -86,17 +95,28 @@ export class CarPool extends THREE.Group {
   private zoom = 1;
   private materials: THREE.MeshStandardMaterial[];
   private started = false;
+  /** Four lamps for each model: where they are in its frame (m), and how many there are at that end, negative behind; 0 for none. */
+  readonly spots: THREE.Vector4[];
   /** Triangles in the last picture. */
   triangles = 0;
 
-  constructor() {
+  constructor(private kinds = CAR_KINDS) {
     super();
     this.matrixAutoUpdate = false;
+    const { models, most } = kinds, { rows } = this;
+    let count = 0;
+    for (const { paints } of models) {
+      rows.push(count);
+      count += paints.length;
+    }
+    this.shadows = new Ground(most[0], false);
+    this.beams = new Ground(most[1], true);
+    this.spots = models.flatMap(() => [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)));
     const data = new Uint8Array(STUFFS.length * count * 4), c = new THREE.Color(), extra = new Uint8Array(STUFFS.length * 4);
     STUFFS.forEach((s, i) => {
       const look = LOOKS[s];
-      extra.set([255 * (look?.[1] ?? 0.32), 255 * (look?.[2] ?? 0), s === 'lens' ? 255 : 0, s === 'red' ? 255 : 0], i * 4);
-      CARS.forEach((car, k) => car.paints.forEach((p, j) => {
+      extra.set([255 * (look?.[1] ?? 0.32), 255 * (look?.[2] ?? 0), s === 'lens' ? 255 : s === 'dial' ? 70 : 0, s === 'red' ? 255 : 0], i * 4);
+      models.forEach((car, k) => car.paints.forEach((p, j) => {
         c.set(look?.[0] ?? (s === 'second' ? p.second ?? p.paint : s === 'guard' ? p.guard ?? p.paint : p.paint)).convertLinearToSRGB();
         data.set([c.r * 255, c.g * 255, c.b * 255, 255], ((rows[k] + j) * STUFFS.length + i) * 4);
       }));
@@ -119,7 +139,7 @@ export class CarPool extends THREE.Group {
             vPaint *= vPaint * (0.3 * vPaint + 0.7); // from sRGB
             vLook = texelFetch(uLooks, ivec2(int(stuff + 0.5), 0), 0);
             vDust = paint.y * (0.35 + 0.65 * smoothstep(1.3, 0.2, position.z));
-            if (vLook.w > 0.5 || vLook.z > 0.5) vLook.zw *= paint.z; // lamps on`);
+            if (vLook.w > 0.5 || vLook.z > 0.1) vLook.zw *= paint.z; // lamps on`);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying mediump vec3 vPaint; varying mediump vec4 vLook; varying mediump float vDust;')
           .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, vec3(0.2, 0.17, 0.125), vDust);')
@@ -146,11 +166,16 @@ export class CarPool extends THREE.Group {
     });
   }
   private async load(): Promise<void> {
-    const res = await fetch(`${import.meta.env.BASE_URL}cars/cars.bin`);
-    if (!res.ok) throw new Error(`cars: ${res.status}`);
+    const res = await fetch(`${import.meta.env.BASE_URL}${this.kinds.file}`);
+    if (!res.ok) throw new Error(`${this.kinds.file}: ${res.status}`);
     const file = await res.arrayBuffer(), head = new DataView(file).getUint32(0, true), from = 4 + head;
     const index = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Listed[];
-    this.batches = CARS.map(({ id }) => index.find((c) => c.id === id)!.levels.map((l, i) => {
+    this.kinds.models.forEach(({ id }, k) => {
+      const { ahead, behind } = index.find((c) => c.id === id)!;
+      ahead.forEach(([x, y, z], i) => this.spots[k * 4 + i].set(x, y, z, ahead.length));
+      behind.forEach(([x, y, z], i) => this.spots[k * 4 + 2 + i].set(x, y, z, -behind.length));
+    });
+    this.batches = this.kinds.models.map(({ id }) => index.find((c) => c.id === id)!.levels.map((l, i) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(file, from + l.position, l.vertices * 3), (v) => v / 1000), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(new Int8Array(file, from + l.normal, l.vertices * 3), (v) => v / 127), 3));
@@ -187,15 +212,19 @@ export class CarPool extends THREE.Group {
     for (const levels of this.batches) for (const m of levels) m.count = 0;
     this.shadows.count = this.beams.count = 0;
   }
-  /** A car with its middle on the road at x, y, z, facing fx, fy and climbing `up` per metre. */
-  put(model: number, paint: number, dust: number, x: number, y: number, z: number, fx: number, fy: number, up: number, size: number, far: number): void {
+  /** Whether they are there to be drawn. */
+  get ready(): boolean {
+    return this.batches.length > 0;
+  }
+  /** A car with its middle on the road at x, y, z, facing fx, fy and climbing `up` per metre. `lit`: its lamps, by night; `beam`: they light the way. */
+  put(model: number, paint: number, dust: number, x: number, y: number, z: number, fx: number, fy: number, up: number, size: number, far: number, lit = true, beam = true): void {
     const levels = this.batches[model];
     if (!levels || size <= 0) return;
-    const { eye } = this, long = CARS[model].long;
+    const { eye } = this, { upTo, wide } = this.kinds, long = this.kinds.models[model].long;
     this.ball.center.set(x, y, z);
     this.ball.radius = this.night ? 22 : long;
     if (!this.frustum.intersectsSphere(this.ball)) return;
-    const seen = far * this.zoom, mesh = levels[seen < UP_TO[0] ? 0 : seen < UP_TO[1] ? 1 : 2], i = mesh.count;
+    const seen = far * this.zoom, mesh = levels[seen < upTo[0] ? 0 : seen < upTo[1] ? 1 : 2], i = mesh.count;
     if (i === mesh.instanceMatrix.count) this.room(mesh, i * 2);
     // Relative to the camera: 32 bits are not enough far from the origin. The z axis stands on the slope.
     const l = Math.hypot(1, up), ax = fx / l, ay = fy / l, az = up / l, dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
@@ -206,10 +235,10 @@ export class CarPool extends THREE.Group {
       to[at + 12] = dx + ax * ahead; to[at + 13] = dy + ay * ahead; to[at + 14] = dz + az * ahead + lift; to[at + 15] = 1;
     };
     set(mesh.instanceMatrix.array as Float32Array, i * 16, size, size, size, 0, 0);
-    (mesh.paint.array as Float32Array).set([rows[model] + paint, dust, this.night ? 1 : 0], i * 3);
+    (mesh.paint.array as Float32Array).set([this.rows[model] + paint, dust, this.night && lit ? 1 : 0], i * 3);
     mesh.count = i + 1;
     const flat = this.night ? this.beams : this.shadows;
-    if (seen < (this.night ? 1500 : 900) && flat.count < flat.instanceMatrix.count) set(flat.instanceMatrix.array as Float32Array, flat.count++ * 16, this.night ? 17 : long * 1.25, this.night ? 7 : 2.5, 1, this.night ? long / 2 + 8 : 0, 0.12);
+    if ((beam || !this.night) && seen < (this.night ? 1500 : 900) && flat.count < flat.instanceMatrix.count) set(flat.instanceMatrix.array as Float32Array, flat.count++ * 16, this.night ? 17 : long * 1.25, this.night ? 7 : wide, 1, this.night ? long / 2 + 8 : 0, 0.12);
   }
   end(): void {
     this.matrixWorld.copy(this.matrix.makeTranslation(this.eye.x, this.eye.y, this.eye.z));

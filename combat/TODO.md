@@ -40,6 +40,7 @@ Written, not finished checking: bullet holes on iOS (`Render/Torn.swift`, `Rende
 - [ ] The parked modern cars in ICGC's 3D cities are still there. Not tried on a real phone, nor on iOS.
 
 ## To check
+- [ ] Trains (2026-12-29): how many, their smoke and speed in a real battle; on a real phone; not on iOS. Wheels don't turn in the game. The network is today's: in Barcelona much of it is under the ground. One square of the French Pyrenees is missing (its server refused).
 - [ ] Worn planes, flames, glow and rain (2026-12-28) on a real phone; not on airships nor iOS.
 - [ ] Tarragona and Girona (2026-12-28) played by a person: how hard the convoys, the cruiser and the airfield are, and whether torpedoes feel right. Only a robot has flown them.
 - [ ] How hide and hunt feels for a person: how soon enemies lose you and find you again.

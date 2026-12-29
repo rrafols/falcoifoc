@@ -1,8 +1,8 @@
-// The garage: every car on show, one at a time (cars.html?car=taxi). Drag to turn, scroll to zoom. The panel sets paint, speed, dust, rain
+// The garage: every car on show, one at a time (hangar.html?car=taxi). Drag to turn, scroll to zoom. The panel sets paint, speed, dust, rain
 // and night; from the address too: &paint=1&speed=30&steer=0.5&dirt=1&wear=0.7&rain=1&night=1&lamps=1&turn=0&view=side&zoom=2&wire=1.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { farther, orbit } from '../orbit';
 import { SceneOutput } from '../output';
 import { buildCar } from './car';
 import { CARS } from './models';
@@ -10,7 +10,7 @@ import { lightUp, roadUniforms, setCarSky } from './stuffs';
 
 const params = new URLSearchParams(location.search), model = CARS.find((c) => c.id === params.get('car')) ?? CARS[0];
 const at = (id: string) => document.getElementById(`t-${id}`) as HTMLInputElement;
-document.getElementById('list')!.innerHTML = CARS.map((c) => `<a href="?car=${c.id}" class="${c === model ? 'on' : ''}">${c.name.replace(/ (T56|11)$/, ' $1')}<small>${c.year}</small></a>`).join('') + '<a href="hangar.html">Aircraft hangar</a><a href="./">← Back to the battles</a>';
+document.getElementById('list')!.innerHTML = CARS.map((c) => `<a href="?car=${c.id}" class="${c === model ? 'on' : ''}">${c.name.replace(/ (T56|11)$/, ' $1')}<small>${c.year}</small></a>`).join('');
 const about = document.getElementById('about')!;
 about.children[0].textContent = `${model.name}, ${model.year}`;
 about.children[1].textContent = model.about;
@@ -126,14 +126,12 @@ const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80), output = new SceneO
 camera.up.set(0, 0, 1);
 const views: Record<string, [number, number, number]> = { front: [1.25, 1.15, 0.52], side: [0, 1.95, 0.22], rear: [-1.3, 1.1, 0.55], top: [0.5, 0.5, 1.7], nose: [1.75, 0.25, 0.25], inside: [0.2, 1.05, 0.62], below: [0.9, 0.9, -0.5] };
 const view = params.get('view') ?? 'front', size = (Math.max(model.long, 3) * 0.8) / Number(params.get('zoom') ?? 1), middle = new THREE.Vector3(0, 0, model.high * 0.42);
-camera.position.set(...(views[view] ?? views.front)).multiplyScalar(size).add(middle);
+camera.position.set(...(views[view] ?? views.front)).multiplyScalar(size * farther()).add(middle);
 if (view === 'below') floor.visible = false;
-const controls = new OrbitControls(camera, renderer.domElement);
+const controls = orbit(camera, renderer.domElement, view === 'below' ? {} : { floor: () => 0.2, x: [-3, 3], y: 1.5, z: [0.2, 1.8] });
 controls.target.copy(middle);
-controls.enableDamping = true;
 controls.minDistance = 0.8;
 controls.maxDistance = 16;
-if (view !== 'below') controls.maxPolarAngle = Math.PI / 2 - 0.02;
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight);
   output.resize();
@@ -197,7 +195,7 @@ renderer.setAnimationLoop((now) => {
   }
   output.glow.dusk = night ? 1 : 0;
   output.glowing = lamps;
-  controls.update();
+  controls.keep();
   output.render(scene, camera);
 });
 Object.assign(window, { garage: { car, model, place, scene, camera, controls, renderer, holder, THREE } });

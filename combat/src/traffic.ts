@@ -2,6 +2,7 @@
 // of Barcelona, and the beams of its two lighthouses.
 import * as THREE from 'three';
 import { VEIL_GLSL, veilUniforms } from './clouds';
+import { CarLamps, LAMP_GLSL } from './cars/lamps';
 import { CarPool, LONG, MODELS } from './cars/pool';
 import { AVENUE, free, type Height, LANE, level, MOTORWAY, readRoads, type Road, STREET } from './cars/roads';
 import { lite } from './device';
@@ -75,7 +76,7 @@ class Lamps extends THREE.Points {
   readonly at: THREE.BufferAttribute;
   readonly heading: THREE.BufferAttribute;
   readonly paint: THREE.BufferAttribute;
-  constructor(count: number, size: number, floor: number, car = false) {
+  constructor(count: number, size: number, floor: number) {
     const geometry = new THREE.BufferGeometry();
     super(geometry, new THREE.ShaderMaterial({
       uniforms: { ...veilUniforms, uAtm, uScale: { value: 1 }, uReach: { value: 1e6 } },
@@ -93,25 +94,15 @@ class Lamps extends THREE.Points {
           float far = length(to), ahead = dot(heading, to.xy) / far;
           // Without a direction, the same from everywhere.
           vec3 c = dot(heading, heading) < 0.1 ? paint : paint * (0.15 + 2.2 * smoothstep(0.0, 0.7, ahead)) + vec3(2.4, 0.12, 0.06) * smoothstep(0.05, -0.4, ahead);
-          vec3 at = position;
-          ${car ? 'at.xy += heading * 2.0 * sign(ahead); far = length(cameraPosition - at);' : ''}
           // A little nearer than they are, or the uneven streets of the 3D city would cover them.
-          vec4 mvPosition = viewMatrix * vec4(at + to * min(0.5, ${car ? 'min(6.0, 0.6 + 0.02 * far)' : '6.0'} / far), 1.0);
+          vec4 mvPosition = viewMatrix * vec4(position + to * min(0.5, 6.0 / far), 1.0);
           gl_Position = projectionMatrix * mvPosition;
-          float px = ${car ? `mix(1.1, ${size.toFixed(1)}, smoothstep(40.0, 500.0, far))` : size.toFixed(1)} * uScale / max(-mvPosition.z, 0.1);
+          float px = ${size.toFixed(1)} * uScale / max(-mvPosition.z, 0.1);
           gl_PointSize = clamp(px, 2.0, 30.0);
           vColor = c * air * smoothstep(0.7, 0.4, DAYLIGHT) * max(${floor.toFixed(2)}, pow(min(1.0, px / 2.0), 0.8)) * smoothstep(uReach, uReach * 0.75, far) * cloudVeil(gl_Position, far);
           #include <logdepthbuf_vertex>
         }`,
-      fragmentShader: /* glsl */ `
-        #include <logdepthbuf_pars_fragment>
-        varying mediump vec3 vColor;
-        void main() {
-          #include <logdepthbuf_fragment>
-          mediump vec2 q = gl_PointCoord * 2.0 - 1.0;
-          mediump float r = max(0.0, 1.0 - dot(q, q));
-          gl_FragColor = vec4(vColor * r * (0.4 + 0.6 * r), 1.0);
-        }`,
+      fragmentShader: LAMP_GLSL,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     const add = (name: string, n: number) => {
@@ -284,7 +275,7 @@ export class Traffic extends THREE.Group {
   /** How much of it, 0..1: less on slow devices (output.ts). */
   share = 1;
   readonly pool = new CarPool();
-  private lamps = new Lamps(MOST, 4, 0.5, true);
+  private lamps = new CarLamps(MOST, this.pool.spots);
   private cars: Car[] = [];
   private cells = new Map<string, { road: Road; from: number; long: number; cars: number }[]>();
   /** Roads by the point where they start or end. */
@@ -474,9 +465,7 @@ export class Traffic extends THREE.Group {
     camera.getWorldDirection(this.ahead);
     this.night = uAtm.value[16] < 0.7;
     this.reach = this.night ? REACH.night : REACH.day;
-    const uniforms = (lamps.material as THREE.ShaderMaterial).uniforms;
-    uniforms.uScale.value = scale;
-    uniforms.uReach.value = this.reach;
+    lamps.begin(camera, this.pixelHeight(), this.reach);
     this.coast?.update(dt, camera, scale);
     lamps.visible = this.night;
     if (!this.cells.size) return;
@@ -502,9 +491,8 @@ export class Traffic extends THREE.Group {
       cars.splice(i, 1);
     }
 
-    const at = lamps.at.array as Float32Array, heading = lamps.heading.array as Float32Array, paint = lamps.paint.array as Float32Array;
     const began = performance.now();
-    let n = 0, i = 0, busy = false;
+    let i = 0, busy = false;
     this.frame++;
     this.pool.begin(camera, this.night);
     for (const c of cars) {
@@ -514,25 +502,10 @@ export class Traffic extends THREE.Group {
       if (!c.road || Number.isNaN(c.z)) continue;
       const far = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z);
       this.pool.put(c.model, c.paint, c.dust, c.x, c.y, c.z, c.fx, c.fy, c.up, Math.min(1, Math.max(0, (this.reach - far) / (this.reach * 0.12))), far);
-      if (!this.night || n >= MOST) continue;
-      at[n * 3] = c.x;
-      at[n * 3 + 1] = c.y;
-      at[n * 3 + 2] = c.z + 0.8;
-      heading[n * 2] = c.fx;
-      heading[n * 2 + 1] = c.fy;
-      paint[n * 3] = 1;
-      paint[n * 3 + 1] = 0.88;
-      paint[n * 3 + 2] = 0.62;
-      n++;
+      if (this.night) lamps.put(c.x - eye.x, c.y - eye.y, c.z - eye.z, c.fx, c.fy, c.up, c.model);
     }
     this.pool.end();
-    if (!this.night) return;
-    lamps.geometry.setDrawRange(0, n);
-    for (const a of [lamps.at, lamps.heading, lamps.paint]) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, n * a.itemSize);
-      a.needsUpdate = true;
-    }
+    if (this.night) lamps.end();
   }
 
   /** Moves a car, and finds out how high it is. */

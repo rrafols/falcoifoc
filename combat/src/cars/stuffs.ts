@@ -7,6 +7,8 @@ import type { Stuff } from './kit';
 export const STUFFS: Stuff[] = ['paint', 'second', 'guard', 'chrome', 'black', 'dark', 'steel', 'rubber', 'glass', 'lens', 'reflector', 'red', 'leather', 'lining', 'canvas', 'wood', 'brass', 'carpet', 'dial', 'grille'];
 /** 0 = just washed, 1 = after a month of unpaved roads. */
 export const roadUniforms = { ...airUniforms, uDirt: { value: 0.25 }, /** 0 = out of the factory, 1 = a wreck that still runs. */ uWear: { value: 0 }, /** How many times each wheel is drawn, along what it turns in a frame. */ uCopies: { value: 1 } };
+/** 1 for trains, which get dirty in another way: soot from above, dust of the brakes from below, and rain that runs down between them. */
+export const railUniforms = { uRail: { value: 0 } };
 /** What wear does to it. */
 type Ages = 'paint' | 'metal' | 'glass' | 'soft' | 'sign';
 const AGES: Ages[] = ['paint', 'metal', 'glass', 'soft', 'sign'];
@@ -37,13 +39,46 @@ Worn wornAt(vec3 p, vec3 n) {
   w.dent = -vec3(coatNoise((p + e.xyy) * 5.0) - d, coatNoise((p + e.yxy) * 5.0) - d, coatNoise((p + e.yyx) * 5.0) - d) * 2.2 * w1 * w1 * smoothstep(0.35, 0.7, big);
   return w;
 }`;
-function dirty(m: THREE.MeshStandardMaterial, takes: number, ages: Ages = 'soft'): THREE.MeshStandardMaterial {
+const RAIL = /* glsl */ `
+        if (uRail > 0.5) {
+          vec3 q = vCar;
+          float big = coatNoise(q * 0.8 + 4.0), mid = coatNoise(q * 2.9 + 9.0), fine = coatNoise(q * 12.0), up = vCarN.z, wall = 1.0 - abs(up);
+          float run = coatNoise(vec3(q.x * 8.0, q.y * 8.0, q.z * 0.45)), thin = coatNoise(vec3(q.x * 27.0, q.y * 27.0, q.z * 0.8 + 3.0));
+          float light = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), low = smoothstep(1.75, 0.35, q.z + 0.5 * (mid - 0.5));
+          bool clear = uAges == 2;
+          // The sun takes the shine first, then the colour.
+          worn.faded = clear ? 0.0 : clamp(uWear * (0.3 + 0.35 * max(up, 0.0) + 0.7 * (big - 0.35)), 0.0, 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(light) * 0.6 + diffuseColor.rgb * 0.45 + 0.022, worn.faded * 0.75);
+          if (!clear && uWood < 0.5 && uAges != 4) {
+            // Rust in soft patches where water stays, and weeping from them.
+            float eaten = big * 0.4 + mid * 0.38 + fine * 0.22 + 0.1 * low, from = mix(0.86, 0.56, uWear);
+            worn.rust = clamp(smoothstep(from, from + 0.2, eaten) * 0.75 + 0.35 * uWear * wall * smoothstep(0.55, 0.85, thin) * smoothstep(from - 0.12, from + 0.1, eaten), 0.0, 0.85) * smoothstep(0.0, 0.25, uWear);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.055, 0.026, 0.015), vec3(0.15, 0.065, 0.028), fine * 0.6 + mid * 0.4), worn.rust);
+          } else if (uWood > 0.5) {
+            // Painted boards go pale and dry in upright bands.
+            float dry = uWear * smoothstep(0.42, 0.85, run * 0.55 + thin * 0.25 + big * 0.3) * wall;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(light) * 0.7 + diffuseColor.rgb * 0.4 + 0.012, dry * 0.6);
+          }
+          float soot = smoothstep(-0.05, 0.75, up) * smoothstep(1.3, 3.0, q.z) * (0.5 + 0.7 * mid);
+          float wash = wall * (0.2 + 0.8 * smoothstep(0.35, 0.8, run * 0.65 + thin * 0.35)) * (0.35 + 0.5 * big);
+          float brakes = low * (0.55 + 0.5 * mid + 0.25 * (fine - 0.5));
+          float a = clamp(soot * 0.85 * uDirt, 0.0, 0.85), b = clamp(wash * 0.75 * uDirt, 0.0, 0.7), c = clamp(brakes * 1.05 * uDirt, 0.0, 0.88);
+          if (clear) { a *= 0.4; b *= 0.45; c *= 0.4; }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.034, 0.031, 0.028) * (0.8 + 0.4 * fine), a);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.043, 0.035), b);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.052, 0.034), vec3(0.125, 0.09, 0.06), 0.6 * mid + 0.4 * fine), c);
+          road = clamp(a + b + c, 0.0, 0.92) * (1.0 - 0.45 * uRainOn);
+          diffuseColor.a = max(diffuseColor.a, road * 0.6);
+          diffuseColor.rgb *= 1.0 - 0.16 * uRainOn;
+        } else {`;
+/** `wood`: painted boards, that don't rust. */
+function dirty(m: THREE.MeshStandardMaterial, takes: number, ages: Ages = 'soft', wood = false): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, roadUniforms, { uTakes: { value: takes }, uAges: { value: AGES.indexOf(ages) } });
+    Object.assign(s.uniforms, roadUniforms, railUniforms, { uWood: { value: wood ? 1 : 0 }, uTakes: { value: takes }, uAges: { value: AGES.indexOf(ages) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCar; varying vec3 vCarN; varying mat3 vCarTurn;\n#ifdef USE_INSTANCING\nflat varying int vCopy;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCar = position; vCarN = normal; vCarTurn = mat3(modelMatrix);\n#ifdef USE_INSTANCING\nvCopy = gl_InstanceID;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vCar; varying vec3 vCarN; varying mat3 vCarTurn;\nuniform float uDirt, uTakes, uRainOn, uAirTime, uWear;\nuniform int uAges, uCopies;\n#ifdef USE_INSTANCING\nflat varying int vCopy;\n#endif\n${COAT_NOISE}
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCar; varying vec3 vCarN; varying mat3 vCarTurn;\nuniform float uRail, uWood, uDirt, uTakes, uRainOn, uAirTime, uWear;\nuniform int uAges, uCopies;\n#ifdef USE_INSTANCING\nflat varying int vCopy;\n#endif\n${COAT_NOISE}
 ${WEAR}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         #ifdef USE_INSTANCING
@@ -55,6 +90,7 @@ ${WEAR}`)
         #endif
         float road = 0.0;
         Worn worn = Worn(0.0, 0.0, 0.0, vec3(0.0));
+${RAIL}
         if (uWear > 0.0) {
           worn = wornAt(vCar, vCarN);
           float light = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -84,6 +120,7 @@ ${WEAR}`)
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.36, 0.29, 0.2), vec3(0.15, 0.11, 0.07), clamp(mud + 0.4 * uRainOn, 0.0, 1.0)) * (0.8 + 0.4 * fine), road);
           diffuseColor.a = max(diffuseColor.a, road * 0.75);
           diffuseColor.rgb *= 1.0 - 0.16 * uRainOn;
+        }
         }`)
       .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
         if (uAges < 2 || uAges == 4) roughnessFactor = mix(mix(roughnessFactor, uAges == 1 ? 0.42 : 0.75, worn.faded), 0.92, max(worn.rust, worn.bare * 0.5));
@@ -232,10 +269,11 @@ export const numberPlate = (number: string): Sign => ({
 });
 
 /** The materials of one car. */
-export function materials(colours: Colours, signs: Record<string, Sign>): { of(stuff: string): THREE.Material; paint(c: Colours): void; dispose(): void } {
+export function materials(colours: Colours, signs: Record<string, Sign>, wood = false): { of(stuff: string): THREE.Material; paint(c: Colours): void; dispose(): void } {
   lacquer ??= peel();
-  const coat = (rough: number) => dirty(new THREE.MeshPhysicalMaterial({ roughness: rough, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.09, envMap: sky, bumpMap: lacquer, bumpScale: 0.12, side: THREE.DoubleSide }), 1, 'paint');
-  const own: Record<string, THREE.MeshStandardMaterial> = { paint: coat(0.42), second: coat(0.42), guard: coat(0.35) }, pictures: THREE.MeshStandardMaterial[] = [];
+  const coat = (rough: number) => dirty(new THREE.MeshPhysicalMaterial({ roughness: rough, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.09, envMap: sky, bumpMap: lacquer, bumpScale: 0.12, side: THREE.DoubleSide }), 1, 'paint', wood);
+  const metal = () => dirty(new THREE.MeshPhysicalMaterial({ roughness: 0.35, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.09, envMap: sky, bumpMap: lacquer, bumpScale: 0.12, side: THREE.DoubleSide }), 1, 'paint');
+  const own: Record<string, THREE.MeshStandardMaterial> = { paint: coat(0.42), second: coat(0.42), guard: metal() }, pictures: THREE.MeshStandardMaterial[] = [];
   const paint = (c: Colours) => {
     own.paint.color.set(c.paint);
     own.second.color.set(c.second ?? c.paint);

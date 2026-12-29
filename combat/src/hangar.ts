@@ -2,11 +2,11 @@
 // &wire=1 for the wireframe, drag to turn, scroll to zoom. The panel tries out what a battle does to them:
 // &wear=7&hits=8&night=1&boost=1&load=8&shake=1&rain=1&fire=1 set it from the address.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bulletHole, type Damage } from './damage';
 import { Casings } from './casings';
 import { Effects } from './effects';
 import { meetSkin } from './planes/skin';
+import { farther, orbit } from './orbit';
 import { SceneOutput } from './output';
 import type { Plane } from './plane';
 import { airUniforms, setWear } from './planes/coat';
@@ -22,8 +22,8 @@ const params = new URLSearchParams(location.search);
 const ids = Object.keys(SPECS) as PlaneId[];
 const only = params.get('plane') as PlaneId | null;
 const shown = only && ids.includes(only) ? [only] : ids;
-document.getElementById('label')!.innerHTML =
-  ['<a href="?">All</a>', ...ids.map((id) => `<a href="?plane=${id}">${SPECS[id].name}</a>`)].join('') + '<a href="./">← Back to the battles</a>';
+document.getElementById('list')!.innerHTML =
+  [`<a href="?"${shown.length > 1 ? ' class="on"' : ''}>All of them</a>`, ...ids.map((id) => `<a href="?plane=${id}"${shown.length === 1 && id === shown[0] ? ' class="on"' : ''}>${SPECS[id].name}</a>`)].join('');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 if (!params.has('plain')) useCompression(renderer);
@@ -54,8 +54,8 @@ const models = await Promise.all(shown.map(async (id) => {
   return m;
 }));
 const size = shown.length > 1 ? 42 : (Math.max(SPECS[shown[0]].span, SPECS[shown[0]].length) * 1.02) / Number(params.get('zoom') ?? 1);
-camera.position.set(...(from[view] ?? from.front)).multiplyScalar(size);
-const controls = new OrbitControls(camera, renderer.domElement);
+camera.position.set(...(from[view] ?? from.front)).multiplyScalar(size * farther());
+const controls = orbit(camera, renderer.domElement);
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight);
   output.resize();
@@ -67,6 +67,14 @@ resize();
 const at = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(`t-${id}`) as T;
 for (const id of ['wear', 'hits', 'load', 'shake', 'rain']) if (params.has(id)) at(id).value = params.get(id)!;
 for (const id of ['boost', 'night', 'glow', 'look']) if (params.has(id)) at(id).checked = params.get(id) !== '0';
+// The same aircraft in the colours of the other side.
+for (const side of ['blue', 'red'] as const) {
+  at(side).classList.toggle('on', paint === side);
+  at(side).onclick = () => {
+    params.set('paint', side);
+    location.search = String(params);
+  };
+}
 let wasNight = false, last = performance.now(), engine = true, firing = params.has('fire'), wait = 0;
 const day = scene.background as THREE.Color, dark = new THREE.Color('#0a111b'), WIND = new THREE.Vector3(-26, 0, 0);
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -148,7 +156,7 @@ renderer.setAnimationLoop((now) => {
   sun.intensity = Math.PI * (night ? 0.06 : 0.9);
   document.body.classList.toggle('night', night);
   output.glowing = at('glow').checked;
-  controls.update();
+  controls.keep();
   output.render(scene, camera);
 });
 

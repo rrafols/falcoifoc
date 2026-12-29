@@ -24,6 +24,7 @@ import { drawFrontPage, type Story } from './newspaper';
 import { keep, savePicture, Studio } from './studio';
 import { setCarReflections } from './cars/pool';
 import { Traffic } from './traffic';
+import { Trains } from './trains/run';
 import { padMenu } from './padmenu';
 import { leadPoint, steer } from './pilot';
 import type { Plane } from './plane';
@@ -243,6 +244,7 @@ function openGround(): void {
     void lamps.load().catch((err) => console.warn('street lamps unavailable', err));
   }
   traffic.open(lit ?? null, origin);
+  trains.open(battle.zone === 31 ? origin : null);
   const town = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
   if (town) {
     scene.add(town, town.ruins);
@@ -296,6 +298,8 @@ effects.sea = sea;
 scene.add(clouds, sea);
 const traffic = new Traffic(() => output.height, sea);
 scene.add(traffic);
+const trains = new Trains(() => output.height, effects);
+scene.add(trains);
 const birds = new Birds();
 scene.add(birds);
 const batch = new PlaneBatch();
@@ -307,7 +311,7 @@ const auto = new AutoQuality(({ scale, detail, extras, smooth, glow }) => {
   output.glowing = glow;
   output.smooth = smooth;
   share = detail;
-  effects.limit = traffic.share = extras;
+  effects.limit = traffic.share = trains.share = extras;
   clouds.quality = extras < 0.3 ? 0 : extras; // the slowest phones go without
   setDetail();
 });
@@ -1733,7 +1737,7 @@ function workMenu(pad: MenuPad): void {
 }
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible || traffic.visible ? ['© OpenStreetMap'] : [])].join(' · ');
+const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(lamps?.visible || traffic.visible || trains.visible ? ['© OpenStreetMap'] : [])].join(' · ');
 
 // ---------- The front page ----------
 /** What was on the screen just after the player's last victory. */
@@ -1872,6 +1876,7 @@ function tick(now: number): void {
   terrain.update(camera);
   lamps?.update((x, y) => terrain.heightAt(x, y));
   traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
+  trains.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
   if (nesting !== null) {
     birds.open(!nesting ? [] : placeOf(battle) === 'delta' || (battle === daily.battle && daily.place === 'delta') ? ['flamingo', 'flamingo', 'gull'] : ['gull'], nesting);
     nesting = null;
@@ -1932,7 +1937,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, birds, openPaper, clouds, sea, recorder, studio, openStudio, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, trains, birds, openPaper, clouds, sea, recorder, studio, openStudio, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

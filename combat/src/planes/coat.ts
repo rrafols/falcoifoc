@@ -61,13 +61,15 @@ float coatNoise(vec3 p) {
 /** Drops on the surface: which way they bend the light, and how much of one there is. The wind drives them back. */
 vec4 coatDrops(vec3 p, vec3 n, float size) {
   vec3 a = abs(n);
-  vec2 q = (a.z > a.y ? p.xy : p.xz) / size;
+  // What faces the front or the back has no length to lay them along: there they run down.
+  bool ends = a.x > a.y && a.x > a.z;
+  vec2 q = (ends ? p.zy : a.z > a.y ? p.xy : p.xz) / size;
   float lane = floor(q.y), run = coatHash(vec3(lane, 3.0, 7.0));
   q.x += uAirTime * (run > 0.6 ? 9.0 * run : 0.25);
   vec2 c = vec2(floor(q.x), lane), o = vec2(coatHash(vec3(c, 1.0)), coatHash(vec3(c, 2.0))) * 0.5 + 0.25, d = fract(q) - o;
-  if (run > 0.6) d.x *= d.x > 0.0 ? 1.0 : 0.35; // a tail behind those that run
+  if (run > 0.6) d.x *= d.x < 0.0 ? 1.0 : 0.35; // a tail behind those that run
   float r = 0.1 + 0.2 * coatHash(vec3(c, 5.0)), l = length(d), k = coatHash(vec3(c, 9.0)) < 0.75 * uRainOn ? smoothstep(r, r * 0.55, l) : 0.0;
-  vec3 out3 = a.z > a.y ? vec3(d, 0.0) : vec3(d.x, 0.0, d.y);
+  vec3 out3 = ends ? vec3(0.0, d.y, d.x) : a.z > a.y ? vec3(d, 0.0) : vec3(d.x, 0.0, d.y);
   return vec4(out3 / max(r, 0.01), k);
 }`;
 const HEAD = /* glsl */ `

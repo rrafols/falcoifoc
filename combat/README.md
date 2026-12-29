@@ -227,7 +227,9 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/chart.ts` | Where each hole falls on the small drawing of the aircraft in the corner |
 | `src/planes/coat.ts` | Worn paint that grows in battle: dirt, oil, soot, chips, and raindrops. Every effect can be tried in the panel of `hangar.html` |
 | `src/planes/flames.ts`, `src/casings.ts`, `src/glow.ts` | Exhaust flames, falling cartridge cases, halos round what shines |
-| `src/cars/` | Nine vehicles of 1929–37 modelled in code (`models.ts`), on show in `cars.html?car=taxi`. `pool.ts` draws the lighter versions of the game, `roads.ts` reads the roads, their crossings and heights |
+| `src/cars/` | Nine vehicles of 1929–37 modelled in code (`models.ts`), on show in `hangar.html?car=taxi`. `pool.ts` draws the lighter versions of the game, `roads.ts` reads the roads, their crossings and heights |
+| `src/trains/` | Trains of the 1930s modelled in code (`models.ts`), on show in `hangar.html?train=coast`. `run.ts` runs them on the railways of Catalonia (`public/rails/`, made by `scripts/build-rails.mjs` from OpenStreetMap). After changing a model: `node scripts/build-trains.mjs` |
+| `src/hall.ts`, `src/orbit.ts` | The hangar page: aircraft, cars and trains, each with its panel; its camera, which stays above the floor |
 | `src/planes/torn.ts` | Real holes in the skin: the cut in the shader, torn edges, ribs and spars under it (`hangar.html?plane=i15&holes=1`) |
 | `src/planes/stuffs.ts` | What each aircraft is covered with: metal, fabric or wood |
 | `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |

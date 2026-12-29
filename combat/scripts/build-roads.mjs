@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { simpler, utm } from './osm.mjs';
 
 const STEP = 0.4, folder = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'roads-')), only = process.argv.slice(3);
 const TYPES = 'motorway|trunk|primary|secondary|tertiary|residential|living_street|unclassified|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
@@ -21,19 +22,6 @@ const PLACES = {
   girona: { at: [41.985, 2.82], half: 10000, reach: 8500, parts: { girona: '41.895,2.699,42.075,2.941' } },
   delta: { at: [40.72, 0.85], half: 10000, reach: 10000, rural: true, parts: { delta: '40.630,0.731,40.810,0.969' } },
 };
-/** UTM zone 31N, enough terms for a few centimetres. */
-function utm(lat, lon) {
-  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), n = f / (2 - f), rad = Math.PI / 180;
-  const A = (a / (1 + n)) * (1 + n ** 2 / 4 + n ** 4 / 64), al = [n / 2 - (2 / 3) * n ** 2 + (5 / 16) * n ** 3, (13 / 48) * n ** 2 - (3 / 5) * n ** 3, (61 / 240) * n ** 3];
-  const s = Math.sin(lat * rad), e = Math.sqrt(e2), t = Math.sinh(Math.atanh(s) - e * Math.atanh(e * s)), l = (lon - 3) * rad;
-  const xi = Math.atan2(t, Math.cos(l)), eta = Math.atanh(Math.sin(l) / Math.sqrt(1 + t * t));
-  let E = eta, N = xi;
-  al.forEach((k, i) => {
-    E += k * Math.cos(2 * (i + 1) * xi) * Math.sinh(2 * (i + 1) * eta);
-    N += k * Math.sin(2 * (i + 1) * xi) * Math.cosh(2 * (i + 1) * eta);
-  });
-  return [500000 + 0.9996 * A * E, 0.9996 * A * N];
-}
 async function load(name, box) {
   const file = join(folder, `${name}-streets.json`);
   for (let i = 0; !existsSync(file); i++) {
@@ -44,17 +32,6 @@ async function load(name, box) {
     else await new Promise((r) => setTimeout(r, 8000));
   }
   return JSON.parse(readFileSync(file, 'utf8')).elements;
-}
-/** Douglas-Peucker: the same line with fewer points, never farther than `off` metres. */
-function simpler(line, off) {
-  if (line.length < 3) return line;
-  const [ax, ay] = line[0], [bx, by] = line[line.length - 1], long = Math.hypot(bx - ax, by - ay);
-  let far = 0, at = 0;
-  for (let i = 1; i < line.length - 1; i++) {
-    const [x, y] = line[i], d = long < 0.1 ? Math.hypot(x - ax, y - ay) : Math.abs((bx - ax) * (ay - y) - (ax - x) * (by - ay)) / long;
-    if (d > far) [far, at] = [d, i];
-  }
-  return far <= off ? [line[0], line[line.length - 1]] : [...simpler(line.slice(0, at + 1), off).slice(0, -1), ...simpler(line.slice(at), off)];
 }
 const within = ([x, y], line) => line.reduce((c, [ax, ay], i) => {
   const [bx, by] = line[(i + 1) % line.length];

@@ -21,5 +21,5 @@ export default defineConfig({
   plugins: [smallShaders(), obfuscated(), version({ root: import.meta.dirname, name: 'Air combat' })],
   worker: { format: 'es', plugins: () => [smallShaders(), obfuscated()] },
   server: { port: 5177 },
-  build: { rolldownOptions: { input: ['index.html', 'hangar.html', 'cars.html'] } },
+  build: { rolldownOptions: { input: ['index.html', 'hangar.html', 'cars.html', 'trains.html'] } },
 });
