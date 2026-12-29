@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hangar · aircraft, cars and trains</title>
+    <title>Hangar · aircraft, cars, trains, ships, buildings and objects</title>
     <link rel="icon" href="data:," />
     <style>body{color:#f1ece2;background:#2a2622;margin:0;font:14px system-ui;overflow:hidden}button{font:inherit;color:inherit;cursor:pointer}canvas{touch-action:none;max-width:100vw;display:block}body.plain nav,body.plain section,body.plain form{display:none}nav a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible,input:focus-visible{outline-offset:2px;outline:2px solid #f0c04a}#side{pointer-events:none;flex-direction:column;gap:8px;width:224px;display:flex;position:fixed;top:16px;bottom:16px;left:16px}#side>*{pointer-events:auto}#kinds{background:#181411db;border-radius:10px;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;display:grid}#kinds a{text-align:center;border-radius:7px;padding:8px 0}#kinds a:hover{background:#5a4c3cb3}#kinds a.on{color:#1a1408;background:#e0a312;font-weight:600}#list{scrollbar-width:thin;border-radius:8px;gap:4px;min-height:0;display:grid;overflow-y:auto}#list a,#back{background:#181411c7;border-radius:6px;padding:7px 12px}#list a:hover,#back:hover{background:#3c3228eb}#list a.on{color:#1a1408;background:#f1ece2;font-weight:600}#list small{float:right;opacity:.7}#about{text-align:center;background:#181411c7;border-radius:10px;width:min(520px,100% - 640px);padding:12px 18px;position:fixed;bottom:20px;left:50%;transform:translate(-50%)}#about:not(:has(h1:not(:empty))){display:none}#about h1{margin:0 0 4px;font-size:20px}#about p{margin:0;line-height:1.4}#about small{opacity:.65}#tries{background:#181411d6;border-radius:10px;width:250px;max-height:calc(100% - 60px);padding:14px 16px;position:fixed;bottom:16px;right:16px;overflow:auto}#tries h2{color:#f0c04a;margin:12px 0 6px;font-size:13px}#tries h2:first-child{margin-top:0}#tries label{cursor:pointer;justify-content:space-between;align-items:center;gap:10px;min-height:28px;display:flex}#tries input[type=range]{accent-color:#e0a312;width:120px}#tries input[type=checkbox]{accent-color:#e0a312;width:18px;height:18px}#tries button{background:0 0;border:1px solid #6b6055;border-radius:6px;padding:5px 10px}#tries button:hover{background:#5a4c3c99}#tries button.on{color:#1a1408;background:#f1ece2;border-color:#f1ece2}.choice,#looks,#paints{flex-wrap:wrap;gap:6px;display:flex}#tries #paints button{border:2px solid #6b6055;border-radius:50%;width:38px;height:38px;padding:0}#tries #paints button.on{border-color:#fff;outline:2px solid #e0a312}@media (width<=900px){#side{width:auto;inset:8px 8px auto}#list{display:flex;overflow-x:auto}#list a{white-space:nowrap}#list small,#back,#about{display:none}#tries{width:auto;max-height:32vh;bottom:8px;left:8px;right:8px}}</style>
-    <script type="module" crossorigin src="./assets/hangar-DF0G1CmD.js"></script>
+    <script type="module" crossorigin src="./assets/hangar-Z3mX2dSY.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-BonPLR5H.js">
     <link rel="modulepreload" crossorigin href="./assets/_virtual_texts-ClpK7c8X.js">
     <link rel="modulepreload" crossorigin href="./assets/preload-helper-R788qrqa.js">
@@ -65,6 +65,33 @@
       <label>Night <input type="checkbox" id="t-night" /></label>
       <label>Turn by itself <input type="checkbox" id="t-turn" checked /></label>
     
+    </template>
+    <template id="ships">
+      <h2>Paint</h2>
+      <div id="paints"></div>
+      <h2>Place</h2>
+      <label>In dry dock <input type="checkbox" id="t-dock" /></label>
+      <label>Smoke <input type="checkbox" id="t-smoke" checked /></label>
+      <label>Rust and dirt <input type="range" id="t-wear" min="0" max="1" step="0.05" value="0.45" /></label>
+      <label>Rain <input type="range" id="t-rain" min="0" max="1" step="0.05" value="0" /></label>
+      <div id="guns">
+        <h2>Guns</h2>
+        <label>Turn <input type="range" id="t-aim" min="-2.3" max="2.3" step="0.02" value="0" /></label>
+        <label>Raise <input type="range" id="t-raise" min="0" max="1.35" step="0.01" value="0.05" /></label>
+      </div>
+      <h2>Light</h2>
+      <label>Night <input type="checkbox" id="t-night" /></label>
+      <label>Turn by itself <input type="checkbox" id="t-turn" checked /></label>
+
+    </template>
+    <template id="things">
+      <h2>Weather and light</h2>
+      <label>Night <input type="checkbox" id="t-night" /></label>
+      <label>Rain <input type="checkbox" id="t-rain" /></label>
+      <label>In ruins <input type="checkbox" id="t-ruins" /></label>
+      <label>Aims at you <input type="checkbox" id="t-aim" /></label>
+      <label>Turn by itself <input type="checkbox" id="t-turn" checked /></label>
+
     </template>
   </body>
 </html>
