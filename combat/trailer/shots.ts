@@ -1,4 +1,6 @@
 // The shots, one by one: where, in which light, who flies and what the camera does. Lengths and texts are in timeline.json.
+import { Ship } from '../src/ships/ship';
+import { torpedo } from '../src/torpedoes';
 import * as THREE from 'three';
 import { ARCADE_PLANES, HISTORIC, QUICK } from '../src/arcade';
 import { sign, stand, titleSign } from '../src/logo';
@@ -143,6 +145,11 @@ function follow(s: Stage, a: Actor, t: number, back: number, side: number, up: n
 }
 /** Points of a turn or a corkscrew. */
 const curve = (from: number, till: number, f: (t: number) => [number, number, number], step = 0.12): Point[] => Array.from({ length: Math.round((till - from) / step) + 1 }, (_, i): Point => [from + i * step, ...f(from + i * step)]);
+/** The electric train of Núria, on its way up, with its front `at` m from the top of the line. */
+async function rackTrain(s: Stage, at: number, coaches: number): Promise<void> {
+  await s.roads();
+  s.train(s.trains.tracks.find((t) => t.kind === 2)!, at, -1, 6, [['electric', 0], ...Array.from({ length: coaches }, (): [string, number] => ['small', 0])]);
+}
 /** Goes to pieces in the air. */
 function burst(s: Stage, a: Actor, size: number): void {
   const wing = a.model.sections?.wingR, w = a.spec.span / 11;
@@ -170,8 +177,13 @@ function old(s: Stage): void {
   s.heaps = 0.4;
   s.look = { ...LOOK, exposure: 1.12, contrast: 1.24, bloom: 0.34, mono: 1 };
 }
+/** The chase along the Paral·lel: when the guns fire, and when it is seen from the front. score.py has the same times. */
+const AVENUE_GUNS = [[0.15, 0.8], [1.15, 1.8], [2.3, 2.8], [3.3, 4.1], [4.6, 5.4]], AVENUE_TURN = 3;
+/** The Paral·lel, a street due west: its middle, between the two directions of its traffic. */
+const middle = (x: number): number => key([[1700, -121], [1900, -105], [2050, -95], [2400, -90], [2700, -84], [3100, -80]], -x);
 let struck = 0;
 let cast: Actor[] = [], thing: THREE.Object3D | null = null, spot = new V();
+let eel: THREE.Object3D;
 
 /** The sign of the shot, if it has one. */
 export const inScene = (): THREE.Object3D | null => thing;
@@ -319,17 +331,19 @@ export const SHOTS: Record<string, Shot> = {
       clearDay(s, 150, 30);
       s.look.high = [1, 1, 1.03];
       s.heaps = 0.3;
-      const words = (thing = monument([['VALL DE NÚRIA', 1]], 3300, '#ffffff', 1.5));
-      stand(words, new V(-700, 4300, 3420), -Math.PI / 2 + 0.2);
+      const words = (thing = monument([['VALL DE NÚRIA', 1]], 1800, '#ffffff', 1.5));
+      stand(words, new V(-2500, 3900, 3610), -Math.PI / 2 + 0.2);
       s.scene.add(words);
     },
     async cast(s) {
-      const lead: Point[] = [[-1.5, 480, -1330, 2230], [0, 400, -1150, 2215], [0.8, 320, -1050, 2225], [1.6, 210, -970, 2260], [3, -20, -860, 2330]];
+      await rackTrain(s, 790, 5);
+      // Up the valley, over the train that climbs it.
+      const lead: Point[] = [[-1.5, 448, -1204, 1926], [0, 361, -1048, 1926], [0.8, 308, -953, 1932], [1.6, 240, -845, 1943], [3, 142, -668, 1985]];
       cast = [await s.actor('p51', 'rep', new Path(lead, [[0, 0]], 0.4)), await s.actor('yak3', 'rep', new Path(beside(lead, 14, -34, 6, 0.06), [[0, 0]], 0.4))];
     },
     play(s, t, _dt, k) {
       const a = cast[0], b = cast[1];
-      aim(s, at.copy(b.pos).add(to.set(13 - 6 * k, -27, 9)), to.copy(a.pos).add(new V(-60, 160, 12)), 50, t, 0.05, 0.05 * k);
+      aim(s, at.copy(b.pos).add(to.set(13 - 6 * k, -27, 9)), to.copy(a.pos).add(new V(-150, 130, -10)), 48, t, 0.05, 0.05 * k);
     },
   },
   // ---------- Low over the mountains ----------
@@ -369,6 +383,7 @@ export const SHOTS: Record<string, Shot> = {
     async cast(s) {
       const floor = bottom(s, [-900, -1050, -1200, -1350, -1500, -1650, -1800, -1950, -2100, -2250], 150, 1000), way = timed(floor.map(([x, y], i) => [x + (i % 2 ? 9 : -9), y] as [number, number]), 135, -2.2), lead = hug(s, way, 11, 9);
       const mate = hug(s, way.map(([t, x, y]) => [t + 0.42, x + 11, y] as [number, number, number]), 17, 9);
+      await rackTrain(s, 1665, 3);
       cast = [await s.actor('p51', 'rep', new Path(lead, [[0, 0]], 0.9, 0.7)), await s.actor('yak3', 'rep', new Path(mate, [[0, 0]], 0.9, 0.7))];
     },
     play(s, t) {
@@ -466,33 +481,6 @@ export const SHOTS: Record<string, Shot> = {
       // Behind them and a little lower: they against the sky, the town underneath.
       const p = cast[0].path.where(t);
       aim(s, at.set(p.x + 0.5 * 104 + 30 - 18 * k, p.y - 0.866 * 104 + 12, p.z - 9 - 3 * k), to.set(p.x - 0.5 * 150, p.y + 0.866 * 150, p.z - 26), 50, t, 0.05);
-    },
-  },
-  works: {
-    before: 1.2,
-    set(s) { old(s); aim(s, at.set(-330, -250, 90), to.set(0, 40, 30), 60, 0); },
-    async cast(s) {
-      s.works();
-      cast = [];
-      const v = 62;
-      for (const [x, y, z] of [[0, 0, 0], [-30, 27, 4], [-32, -27, 3]]) cast.push(await s.actor('he59', 'nat', new Path([-2, 5].map((t): Point => { const f = v * t + x - 130; return [t, -0.5 * f + 0.866 * y + 60, 0.866 * f + 0.5 * y + 130, 235 + z]; }))));
-      spot.set(-255, -190, (s.surfaceAt(-255, -190) ?? 20) + 34);
-      struck = 0;
-    },
-    play(s, t, dt) {
-      // A stick of bombs across the works: each takes a part of them with it.
-      const falls: [when: number, x: number, y: number, size: number, part: number][] = [[0.35, -128, -6, 13, -1], [0.62, -100, 34, 18, 0], [0.95, -58, 8, 15, -1], [1.3, 40, 118, 20, 1], [1.62, 78, 142, 14, -1], [1.95, 84, -34, 19, 2], [2.3, 118, -6, 13, -1]];
-      if (dt > 0 && t >= 0) while (struck < falls.length && t >= falls[struck][0]) {
-        const [, x, y, size, part] = falls[struck++], p = new V(x, y, (s.terrain.heightAt(x, y) ?? 15) + 5);
-        s.effects.explosion(p, size, true);
-        s.effects.rubble(p.clone().setZ(p.z + 6), new V(0, 0, 1), size);
-        if (part >= 0) s.assets[part].object.userData.stand(false);
-      }
-      if (dt > 0) for (const [when, x, y, size, part] of falls) if (part >= 0 && t > when) s.effects.blaze(new V(x, y, (s.terrain.heightAt(x, y) ?? 15) + 6), size * 0.45, 1, dt);
-      if (dt > 0 && Math.random() < dt * 5) s.effects.flak(new V(-120 + Math.random() * 360, 40 + Math.random() * 340, 200 + Math.random() * 90));
-      let shake = 0.05;
-      for (const [when, , , size] of falls) if (t > when + 0.12) shake += (size / 15) * Math.exp(-(t - when - 0.12) * 5);
-      aim(s, at.copy(spot).add(to.set(5 * t, 3 * t, 1.5 * t)), to.set(10, 62, 72), 52, t, shake);
     },
   },
   roofs: {
@@ -728,19 +716,26 @@ export const SHOTS: Record<string, Shot> = {
     },
     async cast(s) {
       await s.roads();
-      // The Paral·lel, a street due west: its middle, between the two directions of its traffic.
-      const middle = (x: number): number => key([[1700, -121], [1900, -105], [2050, -95], [2400, -90], [2700, -84], [3100, -80]], -x);
-      const v = 118, street = (late: number, side: number, up: number) => curve(-2, 4, (t) => { const x = -1980 - v * t, y = middle(x), w = 4.5 * Math.sin((t + late) * 2.3); return [x, y + side + w, (s.terrain.heightAt(x, y) ?? 10) + up + 2 * Math.sin((t + late) * 1.7)]; }, 0.4);
+      const v = 118, street = (late: number, side: number, up: number) => curve(-2, 7.6, (t) => { const x = -1980 - v * t, y = middle(x), w = 4.5 * Math.sin((t + late) * 2.3); return [x, y + side + w, (s.terrain.heightAt(x, y) ?? 10) + up + key([[3.4, 0], [6, 6]], t + late) + 2 * Math.sin((t + late) * 1.7)]; }, 0.4);
       cast = [await s.actor('hurricane', 'rep', new Path(street(0.4, 1, 14), [[0, 0]], 0.6, 0.8)), await s.actor('bf109g', 'nat', new Path(street(0, 0, 12).map(([t, x, a, z]): Point => [t - 0.42, x, a, z]), [[0, 0]], 0.6, 0.8))];
     },
     play(s, t, dt) {
       const [me, foe] = cast;
-      if (dt > 0 && ((t > 0.15 && t < 0.8) || (t > 1.15 && t < 1.8))) {
+      if (dt > 0 && AVENUE_GUNS.some(([a, z]) => t > a && t < z)) {
         s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.6, -1.2, 1.2)), 0.012);
-        if (t > 1.2 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+        if (((t > 1.2 && t < 2) || t > 3.4) && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
       }
-      foe.smoke = key([[1.3, 0], [1.7, 0.7]], t);
-      follow(s, me, t, 19, 4 - 3 * t, 4.6, 60, 52 + 4 * t, 0.18, 0.04 * Math.sin(t * 2));
+      foe.smoke = key([[1.3, 0], [1.7, 0.5], [4.6, 0.6], [5, 1]], t);
+      foe.burning = t > 4.9;
+      const second = t - AVENUE_TURN;
+      if (second < 0) follow(s, me, t, 19, 4 - 1.6 * t, 4.6, 60, 52 + 3 * t, 0.18, 0.04 * Math.sin(t * 2));
+      else {
+        // Ahead of both and looking back: the hunted one fills the street, and the guns flash behind it.
+        const lead = foe.path.where(t + 0.17 - 0.012 * second);
+        at.set(lead.x, middle(lead.x) + 3 - second, lead.z - 2.5 + 0.8 * second);
+        at.z = Math.max(at.z, (s.surfaceAt(at.x, at.y) ?? -1e9) + 3);
+        aim(s, at, to.copy(foe.pos).lerp(me.pos, 0.3).add(new V(0, 0, 1)), 54 - 2 * second, t, 0.16, -0.05 * Math.sin(second * 1.7));
+      }
     },
   },
   seachase: {
@@ -774,38 +769,57 @@ export const SHOTS: Record<string, Shot> = {
       aim(s, at.copy(p).setZ(1.5 + 0.5 * t), to.copy(me.pos).lerp(foe.pos, key([[0, 0.35], [1.5, 0.3], [2.5, 0]], t)).add(new V(0, 0, 0.8)), 50, t, 0.18);
     },
   },
-  ditch: {
+  // A torpedo let go just over the water, and the destroyer that it was meant for. It runs faster than a real one: there are 3 seconds.
+  torpedo: {
     before: 0.9,
     set(s) {
       s.open('barcelona', 'day', 'sunny', 1500);
       gold(s, 250, 15);
       s.heaps = 0.5;
+      s.spray = 0.12;
       battle(s);
+      thing = new Ship('destroyer', 1);
+      thing.position.set(1575, -1262, 0);
+      thing.rotation.z = Math.PI / 2;
+      s.scene.add(thing, (eel = torpedo()));
     },
     async cast(s) {
-      const v = 118, go = (t: number, z: number, side = 0): Point => [t, 1400 - v * 0.7 * t + side * 0.7, -1300 + v * 0.71 * t + side * 0.7, z];
-      cast = [await s.actor('fw190', 'nat', new Path([go(-2, 60), go(-0.5, 34), go(0.4, 14), go(0.95, 0.4), go(2, -30)], [[-0.5, 0], [0.8, 52]], 0.35)), await s.actor('p51', 'rep', new Path([go(-1.4, 58, 5), go(0.3, 26, 4), go(1.1, 9, 3), go(1.75, 8, 2), go(2.4, 26, 0), go(4, 90, -20)], [[0.8, 0], [1.5, -28], [2, -70]], 0.4))];
-      spot.copy(cast[0].path.where(0.95)).setZ(0);
+      const x = (t: number) => 1396 + 95 * (t - 0.1), go = (t: number, z: number, y = -1256): Point => [t, x(t), y, z];
+      cast = [await s.actor('p51', 'rep', new Path([go(-2, 9), go(-0.5, 7.5), go(0.6, 7), go(1.1, 11), go(1.55, 23), go(2, 41, -1258), go(3.2, 88, -1275)], [[1.7, 0], [2.6, 50]], 0.3))];
+      spot.set(0, 0, 0);
     },
     play(s, t, dt) {
-      const [foe, me] = cast, u = foe.holder.userData;
-      foe.smoke = t < 0.95 ? 1 : 0;
-      foe.burning = t < 0.95;
-      if (dt > 0 && t < 0.35) s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.12), 0.012);
-      if (dt > 0 && t >= 0.95 && !u.lost) {
-        u.lost = true;
-        foe.holder.visible = false;
-        s.sea.splash(spot, 22);
-        s.sea.splash(spot.clone().add(new V(-9, 9, 0)), 13);
-        s.effects.explosion(spot.clone().setZ(3), 5, false);
-        // What is left goes on over the water.
-        for (let i = 0; i < 90; i++) {
-          const out = Math.random();
-          s.effects.puff(spot.clone().add(new V((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, 0.5)), new V(-82 * out * 0.7 + (Math.random() - 0.5) * 16, 82 * out * 0.7 + (Math.random() - 0.5) * 16, 8 + 20 * Math.random()), { size: 0.8 + Math.random() * 1.8, grow: 3.5, life: 0.9 + Math.random() * 1.1, color: [0.78, 0.83, 0.86], to: [0.6, 0.67, 0.7], alpha: 0.6, drag: 0.9, rise: -11 }, 1, 3);
+      const me = cast[0], ship = thing as Ship, drop = 0.1, wet = 1, hit = 2.1, from = me.path.where(drop), side = ship.position.x - 4.5;
+      ship.position.y = -1262 + 9 * t;
+      s.sea.wake(0, ship.position.x, ship.position.y, 0, 1, 98, 9);
+      ship.updateMatrixWorld();
+      // Under the belly, through the air, then just below the surface.
+      const splash = from.x + 95 * (wet - drop), k = (t - wet) / (hit - wet);
+      eel.visible = t < hit;
+      if (t < drop) eel.position.copy(me.spot(0.2, 0, -1.25));
+      else if (t < wet) eel.position.set(from.x + 95 * (t - drop), from.y, (from.z - 1.25) * (1 - ((t - drop) / (wet - drop)) ** 2));
+      else eel.position.set(splash + (side - splash) * k, from.y, -0.4);
+      eel.rotation.set(0, t > drop && t < wet ? 0.14 * (t - drop) : 0, 0);
+      if (dt > 0) {
+        ship.follow(ship.worldToLocal(at.copy(me.pos)), dt);
+        s.effects.puff(ship.localToWorld(to.set(4, 0, 15)).clone(), new V(3, -4, 3), { size: 2.2, grow: 5, life: 3.5, color: [0.07, 0.065, 0.06], to: [0.3, 0.28, 0.26], alpha: 0.4, drag: 0.5, rise: 1 }, 1, 1);
+        if (t < hit && Math.random() < dt * 14) s.effects.puff(ship.localToWorld(ship.muzzle(Math.floor(Math.random() * ship.mounts.length), new V())), new V(-14, 0, 6), { size: 2.6, grow: 14, life: 0.14, color: [3, 1.7, 0.6], to: [0.8, 0.3, 0.1], alpha: 1 }, 0.4, 2);
+        if (t < hit && Math.random() < dt * 7) s.effects.flak(me.pos.clone().add(new V(20 + Math.random() * 60, (Math.random() - 0.5) * 90, 10 + Math.random() * 30)));
+        if (t - dt < wet && t >= wet) s.sea.splash(eel.position.clone().setZ(0), 4);
+        if (t >= wet && t < hit) for (let i = 0; i < 4; i++) s.effects.puff(eel.position.clone().add(new V(-Math.random() * 80 * dt, 0, 0.7)), null, { size: 0.9, grow: 1, life: 4.5, color: [0.86, 0.93, 0.95], alpha: 0.4, drag: 2 }, 0.4, 0.2);
+        if (t - dt < hit && t >= hit) {
+          const p = new V(side - 1, from.y, 1);
+          s.effects.explosion(p.clone().setZ(4), 17, false);
+          s.sea.splash(p.clone().setZ(0), 34);
+          ship.char(0.5);
+          // A column of water, higher than the masts.
+          for (let i = 0; i < 150; i++) {
+            const up = Math.random();
+            s.effects.puff(p, new V((Math.random() - 0.5) * 12 - 3, (Math.random() - 0.5) * (22 - 12 * up), 8 + 44 * up), { size: 1.6 + Math.random() * 2.6, grow: 5, life: 1.4 + Math.random(), color: [0.8, 0.84, 0.86], to: [0.6, 0.66, 0.7], alpha: 0.6, drag: 0.7, rise: -12 }, 1.5, 3);
+          }
         }
       }
-      if (t >= 0.95) foe.holder.visible = false;
-      aim(s, at.set(spot.x - 62 + 6 * t, spot.y + 26 + 10 * t, 2.2 + 0.8 * t), to.copy(foe.pos).lerp(me.pos, key([[0.6, 0.15], [1.35, 1]], t)).setZ(Math.max(4, foe.pos.z * (1 - key([[0.6, 0.15], [1.35, 1]], t)) + me.pos.z * key([[0.6, 0.15], [1.35, 1]], t))), 42, t, 0.08 + 0.8 * Math.exp(-(((t - 1.02) / 0.16) ** 2)));
+      aim(s, at.set(1371 + 31 * t, -1264 + 1.5 * t, 2.7 + 0.5 * t), to.set(1575, -1257, key([[0, 9], [1.2, 13], [2.2, 24], [3, 27]], t)), key([[0, 46], [3, 40]], t), t, 0.08 + 0.9 * Math.exp(-(((t - hit - 0.08) / 0.18) ** 2)));
     },
   },
   // ---------- The bombers ----------

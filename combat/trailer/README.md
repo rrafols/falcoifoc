@@ -31,17 +31,17 @@ It needs a Mac with Xcode's Swift, Python 3 with numpy, Chrome and Node, and a c
 | 11 | Black | From the sky. | Nothing |
 | 12.5 | A Spitfire tears out of the cloud and rolls over the mountain | MONTSERRAT | The theme, whole orchestra |
 | 16 | Three towards Pedraforca, then between its two summits | PEDRAFORCA | |
-| 21.5 | Snow falling; then down the gorge | VALL DE NÚRIA | The harmony holds |
+| 21.5 | Snow falling, over the rack train; then down the gorge, past it | VALL DE NÚRIA | The harmony holds |
 | 27.5 | Over the sea; at dusk between the two towers | BARCELONA | The theme lifts |
 | 33.5 | Black | This sky remembers. | A piano on an old record |
-| 35.5 | **Black and white:** bombers over the town, bombs on the Pirelli works, a chase over the roofs | Vilanova i la Geltrú, February 1938 | Projector, sirens, bombs |
-| 43.5 | Colour comes back | Now it is in your hands. | The orchestra comes back |
-| 45.5 | Seven enemies over the mountain | “Contact! Twelve o’clock!” “Get ready!” | A clock, radio crackle |
-| 48.5 | Black | The sky has a price. | One drum |
-| 50 | Chase along the needles; a storm over Pedraforca; one loses a wing | | D minor; thunder, guns |
-| 57.5 | Down the Paral·lel in the rain, at dusk | | Horns |
+| 35.5 | **Black and white:** bombers over the town, a chase over the roofs | Vilanova i la Geltrú, February 1938 | Projector, sirens |
+| 40.5 | Colour comes back | Now it is in your hands. | The orchestra comes back |
+| 42.5 | Seven enemies over the mountain | “Contact! Twelve o’clock!” “Get ready!” | A clock, radio crackle |
+| 45.5 | Black | The sky has a price. | One drum |
+| 47 | Chase along the needles; a storm over Pedraforca; one loses a wing | | D minor; thunder, guns |
+| 54.5 | A dogfight down the Paral·lel in the rain, at dusk | | Horns |
 | 60.5 | By night along a steam train near Tarragona | | Its beat and its whistle |
-| 64 | Hunted over the sea; the hunter falls into it | “There’s one on my tail!” | Water |
+| 64 | Hunted over the sea; then a torpedo for a destroyer | “There’s one on my tail!” | Water |
 | 69 | Bombers; through the middle of them; everyone at once, at sunset | “Bombers! Heading for the city!” | The music breaks, then everything |
 | 78.5 | Two numbers, the second over Barcelona by night | 20 historic aircraft · 18 battlegrounds | Blows |
 | 82.5 | One comes straight at the camera | | Cut to nothing |

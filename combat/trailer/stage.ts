@@ -405,7 +405,7 @@ export class Stage {
       cities.update();
     }
     terrain.update(this.camera);
-    this.lamps?.update((x, y) => terrain.heightAt(x, y));
+    this.lamps?.update((x, y) => terrain.heightAt(x, y), this.camera, (x, y) => cities?.roofAtPoint(x, y) ?? this.houses?.roofAt(x, y) ?? null);
     for (let i = 0; i < 6; i++) runUploads(this.renderer);
     return terrain.stats.loading + (cities ? cities.stats.loading + (cities.progress < 0.999 ? 1 : 0) : 0) + (terrain.stats.rendered < 8 ? 1 : 0) + (this.housed ? 0 : 1);
   }

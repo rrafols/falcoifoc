@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { VEIL_GLSL, veilUniforms } from './clouds';
 import { FLOODLIT } from './floodlit';
+import { LampPosts } from './lampposts';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 import { TRAIN_LIGHT_GLSL, trainLightUniforms } from './trains/light';
 
@@ -35,19 +36,21 @@ export class CityLights extends THREE.Points {
   private total = 0;
   private kinds = new Uint8Array();
   private closed = false;
+  /** What they stand on. */
+  private posts: LampPosts | null = null;
 
   constructor(private place: string, private origin: [number, number], private pixelHeight: () => number) {
     super(
       new THREE.BufferGeometry(),
       new THREE.ShaderMaterial({
-        uniforms: { ...veilUniforms, uAtm, uScale: { value: 1 } },
+        uniforms: { ...veilUniforms, uAtm, uScale: { value: 1 }, uPosts: { value: 0 } },
         vertexShader: /* glsl */ `
           #include <common>
           #include <logdepthbuf_pars_vertex>
           ${ATMOSPHERE_GLSL}
           ${VEIL_GLSL}
-          attribute float kind; attribute float size; uniform float uScale;
-          varying mediump vec3 vColor; varying mediump float vSoft;
+          attribute float kind; attribute float size; uniform float uScale, uPosts;
+          varying mediump vec3 vColor; varying mediump float vSoft, vNear;
           void main() {
             vec3 air, glow;
             atmAir(cameraPosition, position, air, glow);
@@ -57,7 +60,9 @@ export class CityLights extends THREE.Points {
             vec4 mvPosition = viewMatrix * vec4(position, 1.0);
             gl_Position = projectionMatrix * mvPosition;
             float px = size * uScale / max(-mvPosition.z, 0.1);
-            gl_PointSize = clamp(px, 2.0, vSoft > 0.0 ? 420.0 : 40.0);
+            // Where the lamp itself can be seen, no more than a haze around it.
+            vNear = kind < 3.5 ? uPosts * smoothstep(170.0, 60.0, -mvPosition.z) : 0.0;
+            gl_PointSize = clamp(px * (1.0 + 0.5 * vNear), 2.0, vSoft > 0.0 ? 420.0 : mix(40.0, 260.0, vNear));
             // Too small to fill its pixels: dimmer, though less than it should be, as the eye sees them.
             vColor = c * air * smoothstep(0.7, 0.4, DAYLIGHT) * pow(min(1.0, px / 2.0), kind > 3.5 ? 0.35 : 0.9);
             if (vSoft > 0.0) vColor *= 0.2 * smoothstep(900.0, 300.0, px); // not from inside it
@@ -66,12 +71,12 @@ export class CityLights extends THREE.Points {
           }`,
         fragmentShader: /* glsl */ `
           #include <logdepthbuf_pars_fragment>
-          varying mediump vec3 vColor; varying mediump float vSoft;
+          varying mediump vec3 vColor; varying mediump float vSoft, vNear;
           void main() {
             #include <logdepthbuf_fragment>
             mediump vec2 q = gl_PointCoord * 2.0 - 1.0;
             mediump float r = max(0.0, 1.0 - dot(q, q));
-            gl_FragColor = vec4(vColor * r * (vSoft > 0.0 ? r * r : 0.4 + 0.6 * r), 1.0);
+            gl_FragColor = vec4(vColor * r * (vSoft > 0.0 ? r * r : mix(0.4 + 0.6 * r, 0.34 * r * r * r * r, vNear)), 1.0);
           }`,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       }),
@@ -95,8 +100,9 @@ export class CityLights extends THREE.Points {
     const res = await fetch(`${import.meta.env.BASE_URL}lamps/${this.place}.bin`);
     if (!res.ok) throw new Error(`lamps: ${res.status}`);
     const file = await res.arrayBuffer(), [e, n, count] = new Int32Array(file, 0, 3);
-    const x = new Uint16Array(file, 12, count), y = new Uint16Array(file, 12 + 2 * count, count), kind = new Uint8Array(file, 12 + 4 * count, count);
+    const x = new Uint16Array(file, 12, count), y = new Uint16Array(file, 12 + 2 * count, count), both = new Uint8Array(file, 12 + 4 * count, count);
     if (this.closed) return;
+    const kind = both.map((k) => k & 15);
     const at = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) at.set([e - this.origin[0] + x[i] * STEP, n - this.origin[1] + y[i] * STEP, -1e3], i * 3);
     this.geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
@@ -104,13 +110,22 @@ export class CityLights extends THREE.Points {
     this.geometry.setAttribute('size', new THREE.BufferAttribute(Float32Array.from(kind, (k) => KINDS[k][1]), 1));
     this.kinds = kind;
     this.total = count;
+    this.posts = new LampPosts({ at, model: kind.map((k) => (k > 3 ? 255 : k)), turn: both.map((k) => k >> 4) });
+    this.add(this.posts);
   }
 
   /** Puts the lamps on the ground, some in every frame, again and again as finer ground arrives. */
-  update(heightAt: (x: number, y: number) => number | null): void {
-    this.visible = uAtm.value[16] < 0.7 && this.total > 0;
-    if (!this.visible) return;
-    (this.material as THREE.ShaderMaterial).uniforms.uScale.value = this.pixelHeight() / (2 * Math.tan((30 * Math.PI) / 180));
+  update(heightAt: (x: number, y: number) => number | null, camera: THREE.PerspectiveCamera, roof: (x: number, y: number) => number | null, share = 1): void {
+    if (!this.total) return;
+    const { uniforms } = this.material as THREE.ShaderMaterial, night = THREE.MathUtils.smoothstep(0.7 - uAtm.value[16], 0, 0.3), posts = this.posts!;
+    // By day only the posts are left: nothing of this is drawn.
+    this.geometry.setDrawRange(0, night > 0 ? this.total : 0);
+    posts.visible = share >= 0.3;
+    posts.share = Math.min(1, share);
+    uniforms.uPosts.value = posts.visible ? 1 : 0;
+    // Haze (1/m), snow and rain.
+    if (posts.visible) posts.update(camera, this.pixelHeight(), night, Math.min(1, uAtm.value[3] * 900 + Math.max(uAtm.value[13], uAtm.value[14]) * 0.6), roof);
+    uniforms.uScale.value = this.pixelHeight() / (2 * Math.tan((30 * Math.PI) / 180));
     const at = this.geometry.getAttribute('position') as THREE.BufferAttribute, a = at.array as Float32Array;
     for (const end = Math.min(this.total, this.next + (this.ready ? 400 : 3000)); this.next < end; this.next++) {
       const i = this.next * 3, x = a[i], y = a[i + 1], g = heightAt(x, y);
@@ -128,6 +143,7 @@ export class CityLights extends THREE.Points {
 
   dispose(): void {
     this.closed = true;
+    this.posts?.dispose();
     near.fill(0);
     floodUniforms.uFloodCount.value = 0;
     reached.fill(0);

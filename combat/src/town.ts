@@ -363,6 +363,10 @@ export class Town extends THREE.Group {
       this.cells.get(key)!.push(one);
     }
   }
+  /** Where each building stands, and the height of its ground. */
+  feet(): [x: number, y: number, ground: number][] {
+    return [...new Set([...this.cells.values()].flat())].map(({ corners, ground }) => [corners[0][0], corners[0][1], ground]);
+  }
   /** Height of the roof over a place, if there is any. */
   roofAt(x: number, y: number): number | null {
     let best: number | null = null;

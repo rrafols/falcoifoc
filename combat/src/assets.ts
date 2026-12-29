@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BRICK, Builder, RUINED, shadeOf, WORKS as WORKS_WALL, type Corner } from './town';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ArcadeRules } from './battles';
+import { Gear } from './gear/gear';
 import { Ship } from './ships/ship';
 import { bridge } from './targets';
 
@@ -21,75 +22,9 @@ export interface Asset {
 }
 
 const mat = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
-const red = mat(0x7e2a22), white = mat(0xe4e1d6, 0.5), black = mat(0x1a1b1c), buff = mat(0xc89b4a), canvas = mat(0x7d7a58, 0.95), steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), stone = mat(0xb5a888, 0.95), concrete = mat(0x8f8c84, 0.95);
+const steel = mat(0x9aa3a8, 0.45), wood = mat(0x7a5c39), stone = mat(0xb5a888, 0.95);
 const box = (l: number, w: number, h: number, x: number, y: number, z: number) => new THREE.BoxGeometry(l, w, h).translate(x, y, z + h / 2);
-const tube = (r: number, h: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, h, 20).rotateX(Math.PI / 2).translate(x, y, z + h / 2);
 const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
-
-/** Tents, fuel tanks, crates and a radio mast. */
-function camp(): THREE.Group {
-  const g = new THREE.Group();
-  const tent = (x: number, y: number) => {
-    const s = new THREE.Shape([new THREE.Vector2(-3.4, 0), new THREE.Vector2(3.4, 0), new THREE.Vector2(2.9, 1.6), new THREE.Vector2(0, 3.7), new THREE.Vector2(-2.9, 1.6)]);
-    return new THREE.ExtrudeGeometry(s, { depth: 11, bevelEnabled: false }).rotateX(Math.PI / 2).translate(x, y + 5.5, 0);
-  };
-  add(g, canvas, ...[-26, -15, -4].flatMap((x) => [tent(x, 10), tent(x, -8)]));
-  add(g, steel, ...[14, 24].flatMap((x) => [tube(3.8, 6.5, x, 9, 0), tube(3.8, 6.5, x, -2, 0)]));
-  add(g, red, ...[14, 24].flatMap((x) => [tube(3.86, 0.8, x, 9, 4.4), tube(3.86, 0.8, x, -2, 4.4)]));
-  add(g, wood, ...Array.from({ length: 16 }, (_, i) => box(2, 2, 1.7, 9 + (i % 6) * 2.6, -13 - Math.floor(i / 6) * 2.5, i % 5 === 0 ? 1.7 : 0)));
-  add(g, steel, tube(0.16, 22, 4, 0, 0));
-  return g;
-}
-
-/** One of the hangars of an airfield, its control tower, or its fuel and crates. They stand on deep footings: no field is quite level. */
-function airfield(i: number): THREE.Group {
-  const g = new THREE.Group();
-  if (i === 0) {
-    // Two arched hangars, their doors to the front.
-    for (const y of [-15, 15]) {
-      const arch = new THREE.Shape();
-      arch.absarc(0, 0, 11, 0, Math.PI);
-      add(g, steel, new THREE.ExtrudeGeometry(arch, { depth: 34, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(-17, y, 1));
-      add(g, concrete, box(36, 24, 8, 0, y, -7));
-      add(g, black, box(0.3, 14, 7, 17.1, y, 1));
-      add(g, white, box(0.35, 0.5, 7, 17.1, y, 1), box(0.35, 14.8, 0.5, 17.1, y, 8));
-    }
-  } else if (i === 1) {
-    add(g, concrete, box(30, 18, 8, 0, 0, -7));
-    add(g, white, box(20, 11, 7, -3, 0, 1), box(7, 7, 13, 6, 0, 1));
-    add(g, black, box(20.2, 11.2, 1.1, -3, 0, 3.6), box(8.6, 8.6, 2.6, 6, 0, 14.2));
-    add(g, red, box(9.2, 9.2, 0.6, 6, 0, 16.8), box(20.6, 11.6, 0.5, -3, 0, 8));
-    add(g, steel, tube(0.12, 9, 6, 0, 17.4), ...[-12, -9, -6].map((x) => tube(0.7, 1.8, x, 8.2, 1)));
-  } else {
-    add(g, concrete, box(40, 26, 8, 0, 0, -7));
-    add(g, steel, ...[-12, -2].flatMap((x) => [tube(4, 7, x, 6, 1), tube(4, 7, x, -6, 1)]));
-    add(g, red, ...[-12, -2].flatMap((x) => [tube(4.06, 0.8, x, 6, 5.8), tube(4.06, 0.8, x, -6, 5.8)]));
-    add(g, wood, ...Array.from({ length: 14 }, (_, k) => box(2.2, 2.2, 1.9, 7 + (k % 5) * 2.7, 6 - Math.floor(k / 5) * 4.4, 1 + (k % 4 === 0 ? 1.9 : 0))));
-  }
-  return g;
-}
-
-/** A radar: a lattice tower with its aerial, and a hut. */
-function station(): THREE.Group {
-  const g = new THREE.Group(), H = 26, bar = (a: [number, number, number], b: [number, number, number], r: number) => {
-    const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), dir = to.clone().sub(from);
-    return new THREE.CylinderGeometry(r, r, dir.length(), 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize())).translate(...from.add(to).multiplyScalar(0.5).toArray());
-  };
-  add(g, concrete, box(30, 20, 9, 0, 0, -8));
-  add(g, white, box(11, 8, 4.2, -8, 0, 1));
-  add(g, red, box(11.8, 8.8, 0.5, -8, 0, 5.2));
-  add(g, black, box(0.1, 1.6, 2.6, -2.45, 0, 1), box(5, 0.1, 1.2, -9, 4.02, 2.8));
-  const legs = [[1, 1], [1, -1], [-1, -1], [-1, 1]], wide = (z: number) => 3.4 - (2.2 * z) / H, at = (k: number, z: number): [number, number, number] => [7 + legs[k % 4][0] * wide(z), legs[k % 4][1] * wide(z), 1 + z], lattice: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 4; k++) {
-    lattice.push(bar(at(k, 0), at(k, H), 0.2));
-    for (let z = 0; z < H - 1; z += H / 6) lattice.push(bar(at(k, z), at(k + 1, z + H / 6), 0.1), bar(at(k + 1, z), at(k, z + H / 6), 0.1), bar(at(k, z + H / 6), at(k + 1, z + H / 6), 0.1));
-  }
-  add(g, steel, ...lattice);
-  // The aerial: a wide curved grid.
-  add(g, buff, ...Array.from({ length: 9 }, (_, i) => bar([7 + Math.abs(i - 4) ** 2 * 0.12, (i - 4) * 1.9, H + 1], [7 + Math.abs(i - 4) ** 2 * 0.12, (i - 4) * 1.9, H + 7], 0.11)),
-    ...Array.from({ length: 5 }, (_, j) => Array.from({ length: 8 }, (_, i) => bar([7 + Math.abs(i - 4) ** 2 * 0.12, (i - 4) * 1.9, H + 1 + j * 1.5], [7 + Math.abs(i - 3) ** 2 * 0.12, (i - 3) * 1.9, H + 1 + j * 1.5], 0.11))).flat());
-  return g;
-}
 
 /** The bridge of Amposta: two stone arches, and between them the deck, hung from cables. The deck, in pieces that can fall, comes first; the arches always stand. */
 function suspension(): THREE.Group {
@@ -248,7 +183,7 @@ export function makeAssets({ assets: kind, at, sites, fleet }: ArcadeRules): Ass
   return NAMES[kind].map((usual, i) => {
     const [ship, which, name, half] = fleet?.[i] ?? ['freighter' as const, i, usual, HALF[kind]];
     const k = i - 1, site = kind === 'factory' ? WORKS_AT[i] : sites?.[i], heading = site?.[2] ?? (afloat ? 0.75 + k * 0.12 : k * 0.5);
-    const object = afloat ? new Ship(ship, 0, which) : kind === 'camp' ? camp() : kind === 'station' ? station() : kind === 'bridges' ? bridge(200) : kind === 'suspension' ? suspension() : kind === 'yards' ? new THREE.Group() : kind === 'factory' ? factory(i) : airfield(i);
+    const object = afloat ? new Ship(ship, 0, which) : kind === 'camp' ? new Gear('camp') : kind === 'station' ? new Gear('radar') : kind === 'bridges' ? bridge(200) : kind === 'suspension' ? suspension() : kind === 'yards' ? new THREE.Group() : kind === 'factory' ? factory(i) : new Gear((['hangars', 'tower', 'depot'] as const)[i]);
     const pos = site ? new THREE.Vector3(site[0], site[1], 0) : new THREE.Vector3(at[0] + k * 330, at[1] + k * (afloat ? 300 : 60) + (k ? 0 : -70), 0);
     object.rotation.z = heading;
     object.traverse((o) => (o.castShadow = false));

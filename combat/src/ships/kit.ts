@@ -9,7 +9,7 @@ export type Stuff = (typeof STUFFS)[number];
 const { lerp, clamp } = THREE.MathUtils;
 
 /** Something that turns on the deck: where, which way it looks at rest (radians), and its trunnions, ahead of the axis and above it. */
-export interface Mount { at: P3; rest: number; pin: P2; /** How far it can train to each side, radians, and how high the barrels go. */ arc: number; high: number }
+export interface Mount { at: P3; rest: number; pin: P2; /** How far it can train to each side, radians, and how high the barrels go. */ arc: number; high: number; /** How long the barrels are, and how high they are kept with nobody near. */ long?: number; idle?: number }
 export const MOUNTS = 12;
 
 export class Yard {

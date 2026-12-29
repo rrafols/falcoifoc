@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { makeAssets, type Asset } from './assets';
 import { shipUniforms } from './ships/coat';
+import { Armed } from './armed';
+import { Gear } from './gear/gear';
 import { Ship } from './ships/ship';
 import type { ArcadeRules, Battle, Group, Wave } from './battles';
 import { dice } from './daily';
@@ -1565,6 +1567,7 @@ export class ArcadeWorld extends World {
       const q = makeForce(kind, side, new THREE.Vector3(x, y, this.terrainAt(x, y) ?? 0), heading, parked);
       q.fixed = true;
       q.object.position.copy(q.pos);
+      this.settle(q);
       this.targets.push(q);
       this.add(q.object);
     }
@@ -1694,6 +1697,7 @@ export class ArcadeWorld extends World {
       if (q.afloat) continue; // afloat()
       q.object.position.copy(q.pos);
       q.object.rotation.z = want;
+      this.settle(q);
     }
   }
   get lorries(): number {
@@ -1762,6 +1766,7 @@ export class ArcadeWorld extends World {
         pos.z = this.terrainAt(pos.x, pos.y) ?? low;
         const q = makeForce(kind, RED, pos, heading);
         q.object.position.copy(pos);
+        this.settle(q);
         this.targets.push(q);
         this.add(q.object);
       });
@@ -1787,12 +1792,12 @@ export class ArcadeWorld extends World {
       if (q.afloat) this.sail(q, dt);
       // The nearest ship is number 0 only by chance; there are few, and all of them have a wake while there is room.
       if (q.afloat && q.hp > 0 && this.marine) this.effects.sea?.wake(wake++, q.pos.x, q.pos.y, Math.cos(q.heading), Math.sin(q.heading), q.half[0] * 2, q.vel!.length());
-      if (q.hp > 0 && q.object instanceof Ship) {
+      if (q.hp > 0 && q.object instanceof Armed && q.object.mounts.length) {
         // Its guns follow whoever is near, a little before they can reach.
-        const seen = this.nearest(q, 1.25 * Math.max(spec.range ?? 0, spec.stream ?? 0));
+        const seen = this.nearest(q, 1.25 * Math.max(spec.range ?? 0, spec.stream ?? 0, spec.rocket ?? 0));
         q.object.follow(seen && q.object.worldToLocal(aimed.copy(seen.p.pos)), dt);
-        this.steamUp(q.object, dt, q.vel!.length());
       }
+      if (q.hp > 0 && q.object instanceof Ship) this.steamUp(q.object, dt, q.vel!.length());
       if (q.hp > 0) this.fight(q, spec, dt);
     }
     for (const [a, at] of this.course) if (a.hp > 0) this.effects.sea?.wake(wake++, a.pos.x, a.pos.y, Math.cos(a.heading), Math.sin(a.heading), 100, at > 0 && this.moving(a) ? STEAM : 0);
@@ -1888,7 +1893,7 @@ export class ArcadeWorld extends World {
   private gunners = new WeakMap<GroundTarget, Plane>();
   private spit(q: GroundTarget, p: Plane): void {
     const SPEED = 620, from = q.pos.clone().setZ(q.pos.z + q.half[2] + (q.half[0] > 30 ? 5 : 1.4));
-    if (q.object instanceof Ship && q.object.mounts.length) q.object.localToWorld(q.object.muzzle(Math.floor(Math.random() * q.object.mounts.length), from));
+    if (q.object instanceof Armed && q.object.mounts.length) q.object.localToWorld(q.object.muzzle(Math.floor(Math.random() * q.object.mounts.length), from));
     else if (q.half[0] > 30) from.addScaledVector(tmp.set(Math.cos(q.heading), Math.sin(q.heading), 0), (Math.random() - 0.5) * q.half[0]);
     const d = from.distanceTo(p.pos);
     // They aim ahead, but don't follow a turn: whoever keeps on turning is hard to hit.
@@ -2858,7 +2863,10 @@ export class ArcadeWorld extends World {
         // As it stood or in ruins, with the shadow that goes with it.
         const u = a.object.userData, up = a.hp > 0;
         if (u.up !== up) u.stand((u.up = up));
-      } else a.object.scale.z = a.hp <= 0 ? 0.35 : 1;
+      } else {
+        a.object.scale.z = a.hp <= 0 ? 0.35 : 1;
+        if (a.object instanceof Gear) a.object.char(a.hp <= 0 ? 1 : 0.5 * Math.max(0, 0.75 - a.hp / 100));
+      }
       if (a.hp < 75 && sunk < 30 && Math.random() < dt * 12) {
         const bad = 1 - a.hp / 100;
         const at = tmp.copy(a.pos).add(normal.set((Math.random() - 0.5) * a.half[0], (Math.random() - 0.5) * a.half[1], 8));
@@ -2866,6 +2874,12 @@ export class ArcadeWorld extends World {
         if (bad > 0.4) this.effects.puff(at, null, { size: 5, grow: -4, life: 0.7, color: [1, 0.5, 0.1], to: [0.8, 0.12, 0.01], alpha: 0.8, rise: 8 }, 3, 2);
       }
     }
+  }
+  /** What has wheels or tracks leans with the slope it stands on. */
+  private settle(q: GroundTarget): void {
+    if (q.kind !== 'truck' && q.kind !== 'tank' && q.kind !== 'flak') return;
+    const c = Math.cos(q.object.rotation.z), s = Math.sin(q.object.rotation.z), at = (a: number, l: number) => this.terrainAt(q.pos.x + c * a - s * l, q.pos.y + s * a + c * l) ?? q.pos.z;
+    q.object.rotation.set(Math.atan2(at(0, 1.5) - at(0, -1.5), 3), -Math.atan2(at(2.5, 0) - at(-2.5, 0), 5), q.object.rotation.z, 'ZYX');
   }
   private terrainAt(x: number, y: number): number | null {
     return super.ground(x, y);

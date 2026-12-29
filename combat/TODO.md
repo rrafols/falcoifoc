@@ -26,17 +26,25 @@ Written, not finished checking: bullet holes on iOS (`Render/Torn.swift`, `Rende
 - [ ] A line about the holes in `ios/README.md`.
 
 ## Mallorca: real roofs from laser (2026-12-29)
-Optional: the houses are there already, with outlines from the cadastre and heights guessed from the number of floors.
+The centre of Porto Cristo (tile 528500 4377500) is done. For more, optional:
 
-- [ ] **By hand (captcha):** download the LAZ files from https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura. Filtrar > Ámbito > Coordenadas > UTM, Huso 31, then x and y; **Descargar** on the row; NPC03 if there is one, else NPC02. Not known yet whether this survey has Mallorca; if not, try the second one. Put them in `portocristo/` at the root of the repository.
-  - First, to see if it is worth it: 528500 4377500 (town centre).
+- [ ] **By hand (captcha):** the LAZ files from https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura. Filtrar > Ámbito > Coordenadas > UTM, Huso 31, then x and y; **Descargar** on the row; NPC03 if there is one, else NPC02.
   - Rest of Porto Cristo: 528500 4376500, 529500 4377500.
   - Resorts, only for today's version: 531500 with 4378500, 4379500, 4380500, 4381500; 532500 with 4379500, 4380500, 4381500, 4382500.
-  - The whole island isn't worth it: some 3,600 to 4,000 files, and the battles use about 1 %.
-- [ ] Then: `top.tif` with PDAL (highest point of class 6, 0.5 m, UTM 31N) in the heights folder of `scripts/build-towns.py`, and make `mallorca` and `mallorca-today` again. That path of the script hasn't been tried yet. The cadastre files have to be downloaded again if they are gone (250 m squares).
-- [ ] Look at the roofs, and check the balance and the speed again.
+- [ ] Then `top.tif` with PDAL (highest point of class 6, 0.5 m, UTM 31N) in the heights folder of `scripts/build-towns.py`; only the buildings in its area are made again.
+
+## Street lamps (2026-12-29)
+- [ ] `node scripts/build-lamps.mjs <folder> girona delta mallorca`: OpenStreetMap's server refused; until then all their posts point east.
+- [ ] iOS: the file change is in `TownLights.swift` (it compiles); no posts there.
+
+## Vehicles, guns and places on land (2026-12-29)
+
+- Not judged by a person yet. See them in `hangar.html?object=tank` (and the other objects), or in Girona, Montserrat and the Ebro.
+- The trenches of the first historical battles are still the old simple ones.
 
 ## iOS: to bring over from the web (2026-12-28)
+
+- The new vehicles, guns, camp, airfield, radar and pontoon bridge (`src/gear/`).
 - [ ] The moon (`src/moon.ts`, `src/sky.ts`, `src/weather.ts`).
 - [ ] Hide and hunt (`src/stalk.ts` and its uses in `src/arcade.ts`, `src/pilot.ts`).
 - [ ] Pilots' skills and the campaign's logbook (`src/campaign.ts`).

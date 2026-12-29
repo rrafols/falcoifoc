@@ -1890,7 +1890,7 @@ function tick(now: number): void {
   }
   $('city').hidden = !cities;
   terrain.update(camera);
-  lamps?.update((x, y) => terrain.heightAt(x, y));
+  lamps?.update((x, y) => terrain.heightAt(x, y), camera, (x, y) => cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null, traffic.share);
   traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
   trains.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
   if (nesting !== null) {

@@ -96,6 +96,8 @@ export interface ArcadeRules {
   lights?: [east: number, north: number][];
   /** Attack: the three targets are the enemy's, and this many SB-2s come with each wave to bomb them, or those that the wave says. */
   strike?: number;
+  /** Attacks: how many enemies wait for the bombers, against the usual (src/factions.ts). */
+  ambush?: number;
   /** Bombs of the player's aircraft instead of missiles. */
   bombs?: number;
   /** The same, torpedoes. */

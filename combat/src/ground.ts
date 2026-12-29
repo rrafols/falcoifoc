@@ -2,10 +2,11 @@
 // whoever comes near, each in its own way: shells that burst, streams of tracers, or rockets that follow you.
 // Some are only worth points; others are what a mission is about (convoys, and the airfield of Girona).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Gear } from './gear/gear';
+import type { GearId } from './gear/models';
 import type { Side } from './planes/specs';
 import { Ship } from './ships/ship';
-import { lorry, type GroundTarget } from './targets';
+import type { GroundTarget } from './targets';
 
 export type Force = 'truck' | 'gun' | 'boat' | 'tank' | 'flak' | 'rockets' | 'fuel' | 'hangar' | 'plane' | 'freighter' | 'destroyer' | 'cruiser';
 export interface ForceSpec {
@@ -41,89 +42,6 @@ export const FORCES: Record<Force, ForceSpec> = {
   cruiser: { name: 'Cruiser', points: 2500, hp: 1100, half: [88, 8.3, 7], armour: 0.1, range: 1500, bursts: 4, stream: 950, rounds: 26, rocket: 2200, afloat: true },
 };
 
-const mat = (color: number, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
-const hull = mat(0x5b1f1b), grey = mat(0x6d747a), dark = mat(0x1d1f21), sand = mat(0x9c8a62, 0.95), olive = mat(0x565a3e, 0.85), white = mat(0xd9d6ca, 0.6);
-const box = (l: number, w: number, h: number, x: number, y: number, z: number) => new THREE.BoxGeometry(l, w, h).translate(x, y, z + h / 2);
-const barrel = (r: number, l: number, tilt: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, l, 10).rotateZ(-Math.PI / 2).translate(l / 2, 0, 0).rotateY(-tilt).translate(x, y, z);
-const add = (g: THREE.Group, m: THREE.Material, ...parts: THREE.BufferGeometry[]) => g.add(new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!, m));
-
-/** A gun behind sandbags. */
-function gun(): THREE.Group {
-  const g = new THREE.Group();
-  add(g, sand, ...Array.from({ length: 22 }, (_, i) => {
-    const a = (i / 11) * Math.PI * 2 + (i > 10 ? 0.28 : 0);
-    return new THREE.SphereGeometry(1, 10, 7).scale(0.36, 0.72, 0.26).rotateZ(a).translate(Math.cos(a) * 2.45, Math.sin(a) * 2.45, i > 10 ? 0.62 : 0.2);
-  }));
-  add(g, grey, new THREE.CylinderGeometry(0.5, 0.95, 0.9, 14).rotateX(Math.PI / 2).translate(0, 0, 0.45), box(1.1, 0.9, 0.7, -0.1, 0, 0.85));
-  add(g, dark, barrel(0.09, 3.6, 0.95, 0.1, 0, 1.3), barrel(0.16, 0.9, 0.95, 0.1, 0, 1.3));
-  return g;
-}
-
-/** Wheels or rollers along both sides. */
-const wheels = (xs: number[], y: number, r: number, w = 0.32) => xs.flatMap((x) => [y, -y].map((side) => new THREE.CylinderGeometry(r, r, w, 14).translate(x, side, r)));
-
-function tank(): THREE.Group {
-  const g = new THREE.Group();
-  const hullSide = new THREE.Shape([[-3.2, 0.9], [-2.9, 1.55], [1.7, 1.55], [3.1, 1.05], [2.8, 0.6], [-2.8, 0.6]].map(([x, z]) => new THREE.Vector2(x, z)));
-  add(g, olive, new THREE.ExtrudeGeometry(hullSide, { depth: 2, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 1, 0), new THREE.CylinderGeometry(0.95, 1.2, 0.75, 14).rotateX(Math.PI / 2).translate(-0.2, 0, 1.95), new THREE.CylinderGeometry(0.4, 0.4, 0.25, 12).rotateX(Math.PI / 2).translate(-0.6, 0.3, 2.42), box(5.9, 0.55, 0.12, 0, 1.3, 1.25), box(5.9, 0.55, 0.12, 0, -1.3, 1.25));
-  add(g, dark, ...[1.3, -1.3].flatMap((y) => [box(5, 0.5, 0.12, 0, y, 0), box(5.4, 0.5, 0.12, 0, y, 1.05)]), ...wheels([-2.5, -1.5, -0.5, 0.5, 1.5, 2.5], 1.3, 0.48, 0.46), barrel(0.09, 3.1, 0.12, 0.7, 0, 2));
-  return g;
-}
-
-/** A lorry with a quadruple gun on its back. */
-function flakLorry(): THREE.Group {
-  const g = new THREE.Group();
-  add(g, olive, box(1.7, 1.8, 0.9, 2.4, 0, 0.75), box(1.3, 2, 1.6, 1.1, 0, 0.75), box(4, 2.3, 0.25, -1.6, 0, 0.95), box(4, 0.08, 0.5, -1.6, 1.15, 1.2), box(4, 0.08, 0.5, -1.6, -1.15, 1.2));
-  add(g, dark, ...wheels([2.3, -0.8, -2.4], 0.95, 0.48), ...[0.42, 0.2, -0.2, -0.42].map((y, i) => barrel(0.06, 2.5, 0.75, -1.4, y, i % 3 ? 2.35 : 2.05)));
-  add(g, grey, new THREE.CylinderGeometry(0.45, 0.7, 0.9, 12).rotateX(Math.PI / 2).translate(-1.7, 0, 1.6), box(0.1, 1.7, 1.1, -0.95, 0, 1.55));
-  return g;
-}
-
-/** Six rockets on a ramp behind sandbags. */
-function rockets(): THREE.Group {
-  const g = new THREE.Group();
-  add(g, sand, ...[-1, 1].flatMap((s) => Array.from({ length: 7 }, (_, i) => new THREE.SphereGeometry(1, 10, 7).scale(0.72, 0.36, 0.3).translate(-3 + i * 1, s * 2.3, 0.2 + (i % 2) * 0.3))));
-  add(g, grey, box(4.2, 1.8, 0.25, -0.4, 0, 0.25), box(0.25, 1.6, 2, 1, 0, 0.3), box(4.4, 1.9, 0.14, 0, 0, -0.07).rotateY(-0.6).translate(-0.2, 0, 1.5));
-  for (const y of [-0.62, 0, 0.62]) for (const up of [0.28, 0.74]) {
-    const at = (x: number, r: number, l: number, tip = r) => new THREE.CylinderGeometry(tip, r, l, 10).rotateZ(-Math.PI / 2).translate(x, y, up).rotateY(-0.6).translate(-0.2, 0, 1.5);
-    add(g, white, at(0, 0.17, 3.4));
-    add(g, hull, at(2, 0.17, 0.6, 0.01), at(-1.5, 0.24, 0.3));
-  }
-  return g;
-}
-
-function fuelTank(): THREE.Group {
-  const g = new THREE.Group(), drum = (r: number, h: number, z: number) => new THREE.CylinderGeometry(r, r, h, 28).rotateX(Math.PI / 2).translate(0, 0, z + h / 2);
-  add(g, sand, drum(5.6, 5, -4.6));
-  add(g, white, drum(5, 6.2, 0.4), new THREE.ConeGeometry(5.1, 0.9, 28).rotateX(Math.PI / 2).translate(0, 0, 7.05));
-  add(g, hull, drum(5.06, 0.9, 4.6));
-  add(g, dark, box(0.5, 0.12, 6.8, 5.05, 0.3, 0.4), box(0.5, 0.12, 6.8, 5.05, -0.3, 0.4));
-  return g;
-}
-
-/** An arched hangar with its doors open, on deep footings; it looks along +x. */
-function hangar(): THREE.Group {
-  const g = new THREE.Group(), L = 34, R = 11.5, arch = (r: number, hole: number) => {
-    const s = new THREE.Shape();
-    s.absarc(0, 0, r, 0, Math.PI);
-    s.lineTo(-hole, 0);
-    s.absarc(0, 0, hole, Math.PI, 0, true);
-    s.lineTo(r, 0);
-    return s;
-  };
-  const along = (s: THREE.Shape, depth: number, x: number) => new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 22 }).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(x, 0, 0.4);
-  add(g, sand, box(L + 14, R * 2 + 3, 6, 5, 0, -5.6));
-  add(g, olive, along(arch(R, R - 0.4), L, -L / 2));
-  add(g, grey, ...Array.from({ length: 7 }, (_, i) => along(arch(R + 0.25, R - 0.1), 0.5, -L / 2 + (i * (L - 0.5)) / 6)));
-  const back = new THREE.Shape();
-  back.absarc(0, 0, R - 0.2, 0, Math.PI);
-  add(g, dark, along(back, 0.3, -L / 2 + 0.6), box(L - 1, R * 2 - 1, 0.1, 0, 0, 0.42));
-  // The nose of what is inside.
-  add(g, hull, new THREE.SphereGeometry(1, 14, 10).scale(3, 0.75, 0.8).translate(9, 0, 2.3), box(1.6, 11, 0.18, 8.4, 0, 1.9));
-  add(g, dark, box(0.12, 0.16, 3, 12, 0, 0.9));
-  return g;
-}
-
 /** A strip of beaten earth with its marks; arcade.ts lays it over the ground, point by point. */
 export function runway(long: number, wide: number): THREE.Mesh {
   const c = document.createElement('canvas'), g = c.getContext('2d')!;
@@ -149,8 +67,9 @@ export function runway(long: number, wide: number): THREE.Mesh {
 let launched = 0;
 /** `parked`: the aircraft, for kind 'plane'. */
 export function makeForce(kind: Force, side: Side, pos: THREE.Vector3, heading: number, parked?: THREE.Object3D): GroundTarget {
-  const { hp, half, armour, name, afloat } = FORCES[kind], object = {
-    truck: lorry, gun, tank, flak: flakLorry, rockets, fuel: fuelTank, hangar, plane: () => parked ?? new THREE.Group(),
+  const { hp, half, armour, name, afloat } = FORCES[kind], foc = side === 'nat', land = (what: GearId) => () => new Gear(what, foc), object = {
+    truck: land('truck'), gun: land('gun'), tank: land(foc ? 'panzer' : 't34'), flak: land('flak'), rockets: land('rockets'), fuel: land('fuel'), hangar: land('hangar'),
+    plane: () => parked ?? new THREE.Group(),
     // The ships of each side have their own paint; those of a convoy, their own names.
     boat: () => new Ship('launch', side === 'nat' ? 0 : 1), freighter: () => new Ship('freighter', side === 'nat' ? 2 : 1, launched++),
     destroyer: () => new Ship('destroyer', side === 'nat' ? 1 : 0, launched++), cruiser: () => new Ship('cruiser', side === 'nat' ? 1 : 0),

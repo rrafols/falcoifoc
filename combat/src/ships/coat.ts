@@ -18,11 +18,33 @@ const USUAL: Record<Stuff, [string, number, number]> = {
 /** For all ships: rust and dirt, 0..1; how many windows are lit by night; and rain. */
 export const shipUniforms = { uAge: { value: 0.45 }, uLamps: { value: 0 }, uWet: airUniforms.uRainOn };
 
+/** `trained(position, true)`: where a corner is with its gun pointed. Needs `attribute vec2 kind`. */
+export const TRAINED_GLSL = /* glsl */ `
+uniform vec4 uMountAt[${MOUNTS}]; uniform vec2 uPin[${MOUNTS}], uAim[${MOUNTS}];
+vec3 trained(vec3 p, bool point) {
+  if (kind.y < 1.5) return p;
+  int part = int(kind.y + 0.5), i = part / 2 - 1;
+  vec4 m = uMountAt[i]; vec2 a = uAim[i];
+  if (point) p -= m.xyz;
+  if (part % 2 == 1) {
+    vec2 o = point ? uPin[i] : vec2(0.0); float c = cos(a.y), s = sin(a.y);
+    p.xz -= o; p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c) + o;
+  }
+  float t = m.w + a.x, c = cos(t), s = sin(t);
+  p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+  return point ? p + m.xyz : p;
+}`;
+/** The uniforms of that, and where each gun points. */
+export function trainedUniforms(mounts: Mount[]): { aim: THREE.Vector2[]; uniforms: Record<string, THREE.IUniform> } {
+  const aim = Array.from({ length: MOUNTS }, (_, i) => new THREE.Vector2(0, mounts[i]?.idle ?? 0));
+  const at = Array.from({ length: MOUNTS }, (_, i) => (mounts[i] ? new THREE.Vector4(...mounts[i].at, mounts[i].rest) : new THREE.Vector4())), pin = Array.from({ length: MOUNTS }, (_, i) => new THREE.Vector2(...(mounts[i]?.pin ?? [0, 0])));
+  return { aim, uniforms: { uMountAt: { value: at }, uPin: { value: pin }, uAim: { value: aim } } };
+}
+
 export type ShipMaterial = THREE.MeshStandardMaterial & { aim: THREE.Vector2[]; char: { value: number }; paint(p: Paint): void };
 /** Every ship has its own, because of where its guns look; the program is the same for all. */
 export function shipMaterial(paint: Paint, mounts: Mount[], draught: number): ShipMaterial {
-  const tints = STUFFS.map(() => new THREE.Vector3()), rough = STUFFS.map((s) => new THREE.Vector2(USUAL[s][1], USUAL[s][2])), aim = Array.from({ length: MOUNTS }, () => new THREE.Vector2());
-  const at = Array.from({ length: MOUNTS }, (_, i) => (mounts[i] ? new THREE.Vector4(...mounts[i].at, mounts[i].rest) : new THREE.Vector4())), pin = Array.from({ length: MOUNTS }, (_, i) => new THREE.Vector2(...(mounts[i]?.pin ?? [0, 0])));
+  const tints = STUFFS.map(() => new THREE.Vector3()), rough = STUFFS.map((s) => new THREE.Vector2(USUAL[s][1], USUAL[s][2])), { aim, uniforms } = trainedUniforms(mounts);
   const boot = new THREE.Vector4(), bootColour = new THREE.Vector3(), c = new THREE.Color();
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide }) as unknown as ShipMaterial;
   m.aim = aim;
@@ -36,25 +58,12 @@ export function shipMaterial(paint: Paint, mounts: Mount[], draught: number): Sh
   };
   m.paint(paint);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shipUniforms, { uTint: { value: tints }, uSkin: { value: rough }, uMountAt: { value: at }, uPin: { value: pin }, uAim: { value: aim }, uBoot: { value: boot }, uBootColour: { value: bootColour }, uChar: m.char });
+    Object.assign(s.uniforms, shipUniforms, { uTint: { value: tints }, uSkin: { value: rough },...uniforms, uBoot: { value: boot }, uBootColour: { value: bootColour }, uChar: m.char });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec2 kind;
-uniform vec4 uMountAt[${MOUNTS}]; uniform vec2 uPin[${MOUNTS}], uAim[${MOUNTS}];
-varying vec3 vShip, vShipN; flat varying int vKind;
-vec3 trained(vec3 p, bool point) {
-  if (kind.y < 1.5) return p;
-  int part = int(kind.y + 0.5), i = part / 2 - 1;
-  vec4 m = uMountAt[i]; vec2 a = uAim[i];
-  if (point) p -= m.xyz;
-  if (part % 2 == 1) {
-    vec2 o = point ? uPin[i] : vec2(0.0); float c = cos(a.y), s = sin(a.y);
-    p.xz -= o; p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c) + o;
-  }
-  float t = m.w + a.x, c = cos(t), s = sin(t);
-  p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
-  return point ? p + m.xyz : p;
-}`)
+${TRAINED_GLSL}
+varying vec3 vShip, vShipN; flat varying int vKind;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = trained(normal, false);\n')
       .replace('#include <begin_vertex>', 'vec3 transformed = trained(position, true);\nvShip = position; vShipN = normal; vKind = int(kind.x + 0.5);');
     s.fragmentShader = s.fragmentShader

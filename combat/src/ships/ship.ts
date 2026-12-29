@@ -1,5 +1,6 @@
 // Puts a ship together: its two versions (near and far), its paint, its name, and guns that can be pointed.
 import * as THREE from 'three';
+import { Armed } from '../armed';
 import { sheet, type P3 } from '../cars/kit';
 import { shipMaterial, type ShipMaterial } from './coat';
 import { Hull, Yard, type Mount } from './kit';
@@ -18,7 +19,7 @@ export function shapesOf(model: ShipModel): Kept {
   return k;
 }
 const FAR = 520; // m
-export class Ship extends THREE.Group {
+export class Ship extends Armed {
   readonly model: ShipModel;
   readonly material: ShipMaterial;
   readonly mounts: Mount[];
@@ -39,37 +40,6 @@ export class Ship extends THREE.Group {
   }
   paint(i: number): void {
     this.material.paint(this.model.paints[i]);
-  }
-  /** How burnt it is, 0..1. */
-  char(k: number): void {
-    this.material.char.value = k;
-  }
-  /** Where a gun fires from, in the ship's frame. */
-  muzzle(i: number, to: THREE.Vector3): THREE.Vector3 {
-    const m = this.mounts[i], a = this.material.aim[i], w = m.rest + a.x, long = 2.2 * Math.cos(a.y) + m.pin[0];
-    return to.set(m.at[0] + Math.cos(w) * long, m.at[1] + Math.sin(w) * long, m.at[2] + m.pin[1] + 2.2 * Math.sin(a.y));
-  }
-  /** Points gun `i`: to the left of where it rests, and up (radians), as far as it goes. */
-  point(i: number, left: number, up: number): void {
-    const m = this.mounts[i];
-    if (m) this.material.aim[i].set(THREE.MathUtils.clamp(left, -m.arc, m.arc), THREE.MathUtils.clamp(up, -0.05, m.high));
-  }
-  /** Follows something with all its guns, as fast as they turn; `at` in the ship's frame, or null to go back to rest. */
-  follow(at: THREE.Vector3 | null, dt: number): void {
-    this.mounts.forEach((m, i) => {
-      const a = this.material.aim[i];
-      let left = 0, up = 0;
-      if (at) {
-        const dx = at.x - m.at[0], dy = at.y - m.at[1];
-        left = THREE.MathUtils.euclideanModulo(Math.atan2(dy, dx) - m.rest + Math.PI, Math.PI * 2) - Math.PI;
-        up = Math.atan2(at.z - m.at[2] - m.pin[1], Math.hypot(dx, dy));
-        // Behind its own bridge a gun can't fire: it waits looking out.
-        if (Math.abs(left) > m.arc) { left = 0; up = 0; }
-      }
-      const step = dt * (m.high > 1 ? 1.6 : 0.6);
-      a.x += THREE.MathUtils.clamp(left - a.x, -step, step);
-      a.y += THREE.MathUtils.clamp(THREE.MathUtils.clamp(up, 0, m.high) - a.y, -step, step);
-    });
   }
   dispose(): void {
     this.material.dispose();

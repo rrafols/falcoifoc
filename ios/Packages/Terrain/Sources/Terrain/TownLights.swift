@@ -42,7 +42,7 @@ public struct TownLight: Sendable {
         guard count >= 0, a.count >= 12 + count * 5 else { return nil }
         var high: [Float] = []
         for i in 0..<count {
-            let k = Int(a[a.startIndex + 12 + 4 * count + i])
+            let k = Int(a[a.startIndex + 12 + 4 * count + i] & 15) // the rest is where it points
             guard k < Self.kinds.count else { continue }
             let kind = Self.kinds[k]
             lamps.append(TownLight(position: Vec3(corner.x + Float(short(a, 12 + 2 * i)) * Self.step, corner.y + Float(short(a, 12 + 2 * count + 2 * i)) * Self.step, -1000), color: kind.color, size: kind.size))

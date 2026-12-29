@@ -230,10 +230,14 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/cars/` | Nine vehicles of 1929–37 modelled in code (`models.ts`), on show in `hangar.html?car=taxi`. `pool.ts` draws the lighter versions of the game, `roads.ts` reads the roads, their crossings and heights |
 | `src/ships/` | Ships modelled in code (`models.ts`), on show in `hangar.html?ship=destroyer`, and used in every battle at sea. |
 | `src/trains/` | Trains of the 1930s modelled in code (`models.ts`), on show in `hangar.html?train=coast`. `run.ts` runs them on the railways of Catalonia (`public/rails/`, made by `scripts/build-rails.mjs` from OpenStreetMap). After changing a model: `node scripts/build-trains.mjs` |
-| `src/hall.ts`, `src/orbit.ts` | The hangar page: aircraft, cars and trains, each with its panel; its camera, which stays above the floor |
+| `src/hall.ts`, `src/orbit.ts` | The hangar page: aircraft, cars, trains, ships, buildings and objects, each with its panel; its camera, which stays above the floor |
+| `src/things.ts` | The buildings and objects of the hangar, the very models of the battles: `hangar.html?building=nuria`, `hangar.html?object=tank` |
+| `src/gear/` | Vehicles, guns, stores and places on land modelled in code (`models.ts`, `places.ts`), from shared parts (`kit.ts`) and with one paint shader (`coat.ts`: camouflage, chips, mud, rust, burnt). Foc has the Panzer IV and grey or sand paint, Falcó the T-34 and green. `gear.ts` builds the near and far versions |
+| `src/armed.ts` | What ships and land objects share: guns that turn to follow a target, muzzles, burning |
 | `src/planes/torn.ts` | Real holes in the skin: the cut in the shader, torn edges, ribs and spars under it (`hangar.html?plane=i15&holes=1`) |
 | `src/planes/stuffs.ts` | What each aircraft is covered with: metal, fabric or wood |
 | `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |
+| `src/lampposts.ts` | The posts under those lights, seen from nearby: four models in three versions each, down to a pole that fades away at 700 m (200 m on phones). Which way each points is in `public/lamps/` |
 | `src/campaign.ts` | The campaign: stages, aircraft, pilots and what has been done |
 | `src/post.ts`, `src/ruins.ts`, `src/marks.ts` | The battery on the ground; buildings that fall; burns and craters |
 | `src/torpedoes.ts` | Torpedoes: how they fall and run, and where to aim them |

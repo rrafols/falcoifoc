@@ -39,6 +39,6 @@ for (const f of readdirSync(out)) if (f.includes('.mp4.sb-')) rmSync(join(out, f
 const stamp = (s) => new Date(Math.round(s * 1000)).toISOString().slice(11, 23).replace('.', ',');
 writeFileSync(join(out, `falco-i-foc-90s-${lang}.srt`), timeline.words.map((w, i) => `${i + 1}\n${stamp(w.from)} --> ${stamp(w.to)}\n${w[lang].replace('|', '\n')}\n`).join('\n'));
 /** Stills: name and second. */
-const STILLS = { '1-pedraforca': 20.3, '2-gorja': 26.4, '3-mar': 29.5, '4-nuria': 23.3, '5-barcelona': 31.6, '6-persecucio': 65.7, '7-bombarders': 73.4, '8-combat': 75.8, '9-titol': 87.5, '10-tren': 62.3, '11-avinguda': 58.4, '12-vilanova': 40.7 };
+const STILLS = { '1-pedraforca': 20.3, '2-gorja': 26.4, '3-mar': 29.5, '4-nuria': 23.3, '5-barcelona': 31.6, '6-persecucio': 65.7, '7-bombarders': 73.4, '8-combat': 75.8, '9-titol': 87.5, '10-tren': 62.3, '11-avinguda': 58.4, '12-vilanova': 38, '13-torpede': 68.35 };
 if (process.argv.includes('--stills')) for (const [name, at] of Object.entries(STILLS)) copyFileSync(join(frames, `f${String(Math.round(at * timeline.fps)).padStart(5, '0')}.jpg`), join(out, `imatge-${name}.jpg`));
 console.log(`Ready in ${out}`);

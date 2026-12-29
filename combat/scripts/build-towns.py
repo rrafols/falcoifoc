@@ -7,7 +7,9 @@
   python3 scripts/build-towns.py mallorca-today <cadastre dir> <heights dir>    all of today's
 
 Mallorca has no LiDAR here: the ground is the one that the game shows (Mapterhorn, downloaded into <heights dir>), and the roofs go by
-the number of floors. If <heights dir> has a top.tif, the highest point of the buildings (UTM 31N, 0.5 m), they are fitted to it.
+the number of floors. If <heights dir> has a top.tif, the highest point of the buildings (UTM 31N, 0.5 m, from the LAZ of the IGN,
+class 6), they are fitted to it, and only what lies in it is made again: the cadastre of that part is enough, and the rest of the
+houses stay as they are in the file.
 
 Outlines: the Spanish cadastre (INSPIRE buildings, BU.BUILDING and BU.BUILDINGPART as GML; the older ones for a battle of 1938),
 or the rectangles below. Roofs: planes fitted to heights from the ICGC's LiDAR (territorial v3r1), as made by PDAL and gdal_translate:
@@ -17,7 +19,7 @@ All numbers are int16: for each building [corners, planes, style, seed, ground d
 the first corner)], where the roof is the lowest of them, and its corners [x, y (dm from the middle of the battle), 1 if a
 window can be in the wall that begins there].
 """
-import glob, math, os, re, subprocess, sys, urllib.request
+import glob, json, math, os, re, subprocess, sys, urllib.request
 import numpy as np
 
 place, cadastre, heights = sys.argv[1:4]
@@ -186,6 +188,17 @@ elif place.startswith('mallorca'):
             subprocess.run(['gdal_translate', '-q', '-a_srs', 'EPSG:3857', '-a_ullr', *map(str, (x0 * side - R, R - y0 * side, (x1 + 1) * side - R, R - (y1 + 1) * side)), f'{heights}/merc.raw', tif], check=True)
         return raster('gnd', tif, 1)
     gnd = ground(); top = raster('top', f'{heights}/top.tif', 0.5) if os.path.exists(f'{heights}/top.tif') else None
+    part, kept = None, []
+    if top:
+        at = json.loads(subprocess.run(['gdalinfo', '-json', f'{heights}/top.tif'], check=True, capture_output=True, text=True).stdout)['cornerCoordinates']
+        (x0, y1), (x1, y0) = at['upperLeft'], at['lowerRight']; part = lambda x, y: x0 <= x < x1 and y0 <= y < y1
+        old, i = np.fromfile(f'{ROOT}/public/towns/{place}.bin', np.int16), 0
+        while i < len(old):
+            n = 6 + 3 * int(old[i + 1]) + 3 * int(old[i]); one = old[i:i + n]; i += n
+            c = one[6 + 3 * int(one[1]):].reshape(-1, 3)
+            if not part(X0 + c[:, 0].mean() / 10, Y0 + c[:, 1].mean() / 10): kept.append(one)
+        for one in kept: out.extend(one.tolist())
+        print(len(kept), 'stay as they were')
     year, parts = {}, {}
     for f in glob.glob(f'{cadastre}/BUILDING_*.xml'):
         for m in re.finditer(r'<bu-ext2d:Building gml:id="ES\.SDGC\.BU\.(\w+)">(.*?)</bu-ext2d:Building>', open(f, encoding='latin1').read(), re.S):
@@ -200,6 +213,7 @@ elif place.startswith('mallorca'):
     for key, (p, floors) in sorted(parts.items()):
         built, use = year.get(key[0], (9999, '')); old = 1000 < built <= 1956; size = abs(area(p))
         if (not today and not old) or len(p) > 90 or size < 7: continue
+        if part and not part(*(np.round((p - [X0, Y0]) * 10).mean(0) / 10 + [X0, Y0])): continue
         # In 1956 nothing here had more than three floors: the rest was added on top.
         if not today: floors = min(floors, 3)
         g = np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*p.mean(0)))

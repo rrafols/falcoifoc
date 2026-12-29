@@ -35,6 +35,10 @@ export function meeting(p: { pos: THREE.Vector3; vel: THREE.Vector3 }, q: Ground
   return { x: q.pos.x + (q.vel?.x ?? 0) * time, y: q.pos.y + (q.vel?.y ?? 0) * time, time };
 }
 
+export function torpedo(): THREE.Group {
+  return new THREE.Group().add(new THREE.Mesh(body, steel), new THREE.Mesh(nose, red), new THREE.Mesh(tail, steel));
+}
+
 export class Torpedoes extends THREE.Group {
   private list: Torpedo[] = [];
   constructor(
@@ -49,9 +53,7 @@ export class Torpedoes extends THREE.Group {
 
   /** `at`: a point at sea that it will head for; otherwise straight ahead. */
   drop(by: Plane, at: { x: number; y: number } | null): void {
-    const mesh = new THREE.Group();
-    mesh.add(new THREE.Mesh(body, steel), new THREE.Mesh(nose, red), new THREE.Mesh(tail, steel));
-    const pos = by.pos.clone().addScaledVector(by.up, -1.4), vel = by.vel.clone();
+    const mesh = torpedo(), pos = by.pos.clone().addScaledVector(by.up, -1.4), vel = by.vel.clone();
     if (at) {
       const flat = Math.hypot(vel.x, vel.y), a = Math.atan2(at.y - pos.y, at.x - pos.x);
       vel.set(Math.cos(a) * flat, Math.sin(a) * flat, vel.z);

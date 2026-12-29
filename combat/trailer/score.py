@@ -287,7 +287,7 @@ def music():
         m.add(at, brass(low * tone, 0.5, 0.012, 0.1, 1800), 0.36, room=0.3)
 
     # Three times the theme in the minor, high above: as they attack, a tone up when they are hunted, and with everything at the end.
-    for start, tone, heavy, till in ((f, 1.0, 1.0, 7), (f + 7, UP, 1.05, 7), (f + 14, UP * 2 ** (1 / 12), 1.1, START["bombers"] - f - 14), (START["attack"], 1.0, 1.15, START["aircraft"] - START["attack"])):
+    for start, tone, heavy, till in ((f, 1.0, 1.0, 7), (f + 7, UP, 1.05, 7), (f + 14, UP * 2 ** (1 / 12), 1.1, min(7, START["bombers"] - f - 14)), (START["attack"], 1.0, 1.15, START["aircraft"] - START["attack"])):
         for i, (low, up) in enumerate(minor[: int(till)]):
             bar(start + i, hz(low), [hz(x) for x in up], tone, heavy)
         for at, note, long in tune:
@@ -529,11 +529,7 @@ def effects():
     past = Track()
     past.add(h - 0.6, siren(5.5), 0.4, pan=-0.3, room=0.8)
     for f0, side in ((58, -1), (61, 1), (63.5, -1), (59.5, 1)):
-        past.add(*pass_by(h, 18, 0, 0.34, f0, side, start=(h - 0.3, END["works"])), room=0.3)
-    c = START["works"]
-    for k, size in ((0.35, 0.8), (0.62, 1.1), (0.95, 0.9), (1.3, 1.1), (1.62, 0.8), (1.95, 1.1), (2.3, 0.8)):
-        past.add(c + k - 1.0, bomb(1.0), 0.16, pan=rng.uniform(-0.4, 0.4), room=0.4)
-        past.add(c + k + 0.1, blast(2.2), size, pan=rng.uniform(-0.5, 0.5), room=0.5)
+        past.add(*pass_by(h, 18, 0, 0.34, f0, side, start=(h - 0.3, END["raid"])), room=0.3)
     c, e = START["roofs"], END["roofs"]
     past.add(c + 0.3, guns(0.7, 15), 0.5, room=0.3)
     for track, gain in ((past, 1.0),):
@@ -580,9 +576,10 @@ def effects():
     c, e = START["avenue"], END["avenue"]
     s.add(*pass_by(c, 15, 0, 0.42, 104, start=(c, e)), room=0.6)
     s.add(*pass_by(c + 0.3, 24, 0, 0.24, 97, -1, start=(c, e)), room=0.6)
-    s.add(c + 0.15, guns(0.65, 22), 0.42, room=0.5)
-    s.add(c + 1.15, guns(0.65, 22), 0.42, room=0.5)
-    for k, f0, side in ((0.35, 392, -0.6), (0.98, 330, 0.7)):
+    for a, z in ((0.15, 0.8), (1.15, 1.8), (2.3, 2.8), (3.3, 4.1), (4.6, 5.4)):
+        s.add(c + a, guns(z - a, 22), 0.42, room=0.5)
+    s.add(c + 4.9, blast(1.2), 0.45, room=0.6)
+    for k, f0, side in ((0.35, 392, -0.6), (0.98, 330, 0.7), (3.05, 370, 0.5), (4.3, 311, -0.7)):
         s.add(c + k, horn(f0), 0.12, pan=side, room=0.5)
     s.add(c, rain(e - c), 0.45, room=0.2)
     # By night along the train: its beat, the rails, and its whistle as they go by.
@@ -598,17 +595,18 @@ def effects():
     s.add(*pass_by(c, 24, 0, 0.22, 97, -1, start=(c, e)), room=0.05)
     s.add(c, water(e - c), 0.4, room=0.1)
     s.add(c + 0.3, radio(1.6), 0.2, pan=-0.3, room=0.05)
-    for k, long in ((0.15, 0.4), (1.1, 0.45), (1.75, 0.6)):
+    for k, long in ((0.15, 0.4), (1.1, 0.75)):
         s.add(c + k, guns(long, 20, 0.5), 0.34, pan=0.25, room=0.2)
         s.add(c + k + 0.12, water(long + 0.4), 0.5, pan=-0.2, room=0.2)
-    # It falls whining into the sea, and the other flies through the water.
-    c, e = START["ditch"], END["ditch"]
-    n = int(1.0 * R)
-    k = np.arange(n) / R
-    s.add(c, np.sin(2 * np.pi * np.cumsum(520 - 210 * k) / R) * env(n, 0.3, 0.04) * 0.5 + filtered(rng.standard_normal(n), 300, 1600) * k * 0.5, 0.2, pan=0.2, room=0.5)
-    s.add(c + 1.0, blast(1.6), 0.7, room=0.4)
-    s.add(c + 1.03, water(1.6), 1.1, room=0.4)
-    s.add(*pass_by(c + 1.6, 12, 110, 0.6, 106, 1, start=(c, e)), room=0.2)
+    # Low towards the ship and over it; the torpedo goes in, runs, and strikes.
+    c, e = START["torpedo"], END["torpedo"]
+    s.add(*pass_by(c + 0.5, 24, 95, 0.55, 106, 1, start=(c, e)), room=0.2)
+    s.add(c + 0.08, tick(700), 0.5, room=0.1)
+    s.add(c + 1.0, water(0.9), 0.6, room=0.2)
+    for k in (0.05, 0.3, 0.52, 0.85, 1.12, 1.4, 1.66, 1.9):
+        s.add(c + k, blast(0.7), 0.16, pan=0.3 * (-1) ** int(k * 10), room=0.5)
+    s.add(c + 2.1, blast(1.9), 0.95, room=0.5)
+    s.add(c + 2.15, water(1.8), 1.0, room=0.4)
     # Many heavy engines, not quite together.
     c, e = START["bombers"], END["bombers"]
     for f0, side in ((61, -1), (63.5, 1), (58.7, -1), (66, 1), (60.2, 1)):

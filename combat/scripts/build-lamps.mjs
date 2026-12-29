@@ -6,7 +6,8 @@
 // Stadiums and the sanctuaries of Núria and Montserrat are floodlit: their outlines go to src/floodlit.ts.
 //   node scripts/build-lamps.mjs [folder [places…]]    keeps what it downloads in the folder, and uses it if it is there
 // File: E and N of the corner (UTM 31N, m), how many (3 × int32); then all the x and all the y (uint16, STEP m) and
-// all the kinds (uint8, KINDS in src/citylights.ts). In random order: any first part is a sample.
+// all the kinds (uint8: the lower 4 bits, KINDS in src/citylights.ts; the upper 4, where the lamp points, over the street, in
+// sixteenths of a turn from east to the left). In random order: any first part is a sample.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,9 +50,7 @@ async function load(name, box, rural) {
       : rural
       ? `[out:json][timeout:60];way[highway~"^(primary|secondary|tertiary|residential|living_street|pedestrian|unclassified|service)$"][tunnel!=yes](${box});out tags geom qt;way[building](${box});out tags center qt;`
       : `[out:json][timeout:80];way[highway~"^(${TYPES})$"][tunnel!=yes](${box});out tags geom qt;`;
-    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'street-lamp-bake/1.0' }, body: new URLSearchParams({ data }) });
-    if (!res.ok) throw new Error(`OpenStreetMap: ${res.status}; try again in a minute`);
-    writeFileSync(file, await res.text());
+    return ask(name, data);
   }
   return JSON.parse(readFileSync(file, 'utf8')).elements;
 }
@@ -62,10 +61,10 @@ const DARK = /^(ruins|barn|shed|greenhouse|farm_auxiliary|roof|hut|garage|garage
 async function ask(name, data) {
   const file = join(folder, `${name}.json`);
   for (let i = 0; !existsSync(file); i++) {
-    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'street-lamp-bake/1.0' }, body: new URLSearchParams({ data }) });
+    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'street-lamp-bake/1.0' }, body: new URLSearchParams({ data }) }).catch((err) => ({ ok: false, status: err.message }));
     if (res.ok) writeFileSync(file, await res.text());
-    else if (i === 3) throw new Error(`OpenStreetMap: ${res.status}; try again in a minute`);
-    else await new Promise((r) => setTimeout(r, 8000));
+    else if (i === 8) throw new Error(`OpenStreetMap: ${res.status}; try again in a minute`);
+    else await new Promise((r) => setTimeout(r, 30000));
   }
   return JSON.parse(readFileSync(file, 'utf8')).elements;
 }
@@ -121,13 +120,14 @@ for (const [place, { at, half, rural, parts, bright }] of Object.entries(PLACES)
   const ways = new Map();
   for (const [name, box] of Object.entries(parts)) for (const w of await load(name, box, rural)) ways.set(w.id, w);
   const [cx, cy] = utm(...at), E0 = Math.round(cx - half), N0 = Math.round(cy - half), taken = new Set(), lamps = [];
-  const add = (x, y, kind) => {
+  const sixteenth = (dx, dy) => (Math.round((Math.atan2(dy, dx) / Math.PI) * 8) + 16) % 16;
+  const add = (x, y, kind, dx = 1, dy = 0) => {
     if (x < 0 || y < 0 || x > 2 * half || y > 2 * half) return;
     // Both carriageways of an avenue are separate lines, and crossings have several.
     const cell = `${Math.round(x / 11)} ${Math.round(y / 11)}`;
     if (taken.has(cell)) return;
     taken.add(cell);
-    lamps.push([Math.round(x / STEP), Math.round(y / STEP), kind]);
+    lamps.push([Math.round(x / STEP), Math.round(y / STEP), kind + 16 * sixteenth(dx, dy)]);
   };
   const force = (x, y, kind) => lamps.push([Math.round((x - E0) / STEP), Math.round((y - N0) / STEP), kind]);
   const floods = (floodlit[place] = []), glows = [];
@@ -153,7 +153,7 @@ for (const [place, { at, half, rural, parts, bright }] of Object.entries(PLACES)
       for (; left < long; left += every * (Math.hypot(ax - cx, ay - cy) > 7000 ? 1.9 : 1)) {
         side = -side;
         const x = ax + (dx * left - dy * aside * side) / long - E0, y = ay + (dy * left + dx * aside * side) / long - N0;
-        if (!rural || tags.lit === 'yes' || lived(x, y)) add(x, y, kind);
+        if (!rural || tags.lit === 'yes' || lived(x, y)) add(x, y, kind, dy * side, -dx * side);
       }
       left -= long;
     }
@@ -186,7 +186,7 @@ for (const [place, { at, half, rural, parts, bright }] of Object.entries(PLACES)
     const turn = Math.sign(line.slice(1).reduce((sum, [x, y], i) => sum + (line[i][0] - E0) * (y - N0) - (x - E0) * (line[i][1] - N0), 0)) || 1;
     let left = 8;
     for (const [[ax, ay], [dx, dy], long] of sides) {
-      for (; left < long; left += 18) add(ax + (dx * left + dy * 4 * turn) / long - E0, ay + (dy * left - dx * 4 * turn) / long - N0, 3);
+      for (; left < long; left += 18) add(ax + (dx * left + dy * 4 * turn) / long - E0, ay + (dy * left - dx * 4 * turn) / long - N0, 3, dy * turn, -dx * turn);
       left -= long;
     }
   }
