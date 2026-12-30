@@ -16,11 +16,11 @@ Catalonia. Each web app is a separate npm project with its own README.
 
 ## Live demo
 
-The flight sim and the air combat are published with GitHub Pages from the `docs/` folder (once Pages is
-enabled; see below):
+The flight sim and the air combat are published with GitHub Pages from the `docs/` folder, at
+**https://falcoifoc.cat** (`docs/CNAME`; a copy of the site elsewhere needs its own address there, or none):
 
-- **https://rrafols.github.io/cat_flight_sim/flightsim/**
-- **https://rrafols.github.io/cat_flight_sim/combat/**
+- **https://falcoifoc.cat/flightsim/**
+- **https://falcoifoc.cat/combat/**
 
 The web build of the flight sim has the 3D cities and the Pedraforca LiDAR elevation model, but no LiDAR point clouds
 (too large for GitHub Pages).
