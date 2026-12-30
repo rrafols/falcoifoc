@@ -40,6 +40,9 @@
       .sim img { width: 100%; border-radius: 6px; }
       h2 { margin: 0 0 8px; font-size: clamp(24px, 3vw, 32px); line-height: 1.2; } .sim p { margin: 0 0 22px; color: #cfc4bd; }
       .explore { display: inline-block; padding: 11px 26px; border: 1px solid #8ecbff; border-radius: 6px; color: #8ecbff; font-weight: 600; text-decoration: none; } .explore:hover { background: #8ecbff; color: #10181f; }
+      .open { display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: center; justify-content: space-between; margin-top: clamp(64px, 10vw, 120px); padding: clamp(24px, 4vw, 40px); border: 1px solid #ffffff24; border-radius: 10px; background: #1e1925; }
+      .open div { flex: 1 1 380px; } .open p { margin: 0; color: #cfc4bd; }
+      .github { display: inline-flex; align-items: center; gap: 10px; padding: 12px 24px; border-radius: 6px; background: #f1e9e2; color: #15111a; font-weight: 650; text-decoration: none; } .github:hover { background: #fff; } .github svg { width: 22px; height: 22px; fill: currentColor; }
       footer.wrap { margin-top: clamp(64px, 10vw, 120px); padding: 24px 0 40px; border-top: 1px solid #ffffff1f; color: #a99d97; font-size: 13px; } footer p { margin: 0 0 8px; } .links { font-size: 15px; } .links a { margin-right: 18px; color: #dccfc6; }
       @media (max-width: 900px) { .shots { grid-template-columns: 1fr 1fr; } .sim { grid-template-columns: 1fr; } }
       @media (max-width: 700px) { .hero { background-image: url(home/hero-small.webp); } .play { display: block; text-align: center; } }
@@ -57,7 +60,7 @@
         <h1><img src="home/logo.webp" width="1400" height="223" alt="Falcó &amp; Foc" /></h1>
         <p class="lead" data-t="lead">Air combat over the real Catalonia: Pedraforca, Montserrat, the Costa Brava and the rooftops of Barcelona in 3D.</p>
         <a class="play" href="combat/" data-t="play">Play</a>
-        <p class="note" data-t="note">Free, in your browser. Nothing to install, no ads.</p>
+        <p class="note" data-t="note">Free and open source, in your browser. Nothing to install, no ads.</p>
       </div>
     </header>
     <main>
@@ -75,25 +78,34 @@
           <a class="explore" href="flightsim/" data-t="explore">Open the flight sim</a>
         </div>
       </section>
+      <section class="wrap open">
+        <div>
+          <h2 data-t="open">Open source</h2>
+          <p data-t="open2">Both games are free software, under the Apache 2.0 licence. Read the code, change it, report a problem or help to improve them.</p>
+        </div>
+        <a class="github" href="https://github.com/rrafols/cat_flight_sim"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg><span data-t="code">See the code on GitHub</span></a>
+      </section>
     </main>
     <footer class="wrap">
-      <p class="links"><a href="privacy.html" data-t="privacy">Privacy</a><a href="https://github.com/rrafols/cat_flight_sim">GitHub</a></p>
+      <p class="links"><a href="privacy.html" data-t="privacy">Privacy</a></p>
       <p data-t="credits">Pictures made with the games’ own engines. Ground photos: PNOA, CC BY 4.0 scne.es (IGN Spain), and © ICGC. 3D cities: © ICGC. Elevation: © ICGC, © Mapterhorn. Streets and railways: © OpenStreetMap contributors.</p>
     </footer>
     <script>
       const TEXTS = {
         ca: {
-          lead: 'Combat aeri sobre la Catalunya real: el Pedraforca, Montserrat, la Costa Brava i les teulades de Barcelona en 3D.', play: 'Juga', note: 'Gratis, al navegador. Sense instal·lar res i sense anuncis.',
+          lead: 'Combat aeri sobre la Catalunya real: el Pedraforca, Montserrat, la Costa Brava i les teulades de Barcelona en 3D.', play: 'Juga', note: 'Gratis i de codi obert, al navegador. Sense instal·lar res i sense anuncis.',
           a: 'Atura els bombarders', a2: 'Missions, una campanya, onades sense fi i combats de fins a 150 avions.', b: 'Vint avions', b2: 'Dels biplans de 1936 als primers reactors. Vol arcade o realista.',
           c: 'Falcó o Foc', c2: 'Tria bàndol: ataca els combois i els aeròdroms, o defensa’ls.', d: 'Qualsevol cel', d2: 'Sol, pluja, tempestes i neu, de l’alba a una nit de carrers il·luminats.',
-          sim: 'Prefereixes només volar?', sim2: 'El simulador de vol no té enemics ni accidents: tota Catalunya per explorar al teu ritme, amb pobles en 3D, muntanyes mesurades amb làser i una ruta guiada.', explore: 'Obre el simulador de vol', privacy: 'Privacitat',
+          sim: 'Prefereixes només volar?', sim2: 'El simulador de vol no té enemics ni accidents: tota Catalunya per explorar al teu ritme, amb pobles en 3D, muntanyes mesurades amb làser i una ruta guiada.', explore: 'Obre el simulador de vol',
+          open: 'Codi obert', open2: 'Tots dos jocs són programari lliure, amb la llicència Apache 2.0. Mira el codi, canvia’l, avisa d’un problema o ajuda a millorar-los.', code: 'Mira el codi a GitHub', privacy: 'Privacitat',
           credits: 'Imatges fetes amb els motors dels mateixos jocs. Fotos del terreny: PNOA, CC BY 4.0 scne.es (IGN), i © ICGC. Ciutats en 3D: © ICGC. Relleu: © ICGC, © Mapterhorn. Carrers i vies: © col·laboradors d’OpenStreetMap.', title: 'Falcó & Foc · Combat aeri sobre Catalunya',
         },
         es: {
-          lead: 'Combate aéreo sobre la Cataluña real: el Pedraforca, Montserrat, la Costa Brava y los tejados de Barcelona en 3D.', play: 'Jugar', note: 'Gratis, en el navegador. Sin instalar nada y sin anuncios.',
+          lead: 'Combate aéreo sobre la Cataluña real: el Pedraforca, Montserrat, la Costa Brava y los tejados de Barcelona en 3D.', play: 'Jugar', note: 'Gratis y de código abierto, en el navegador. Sin instalar nada y sin anuncios.',
           a: 'Detén a los bombarderos', a2: 'Misiones, una campaña, oleadas sin fin y combates de hasta 150 aviones.', b: 'Veinte aviones', b2: 'De los biplanos de 1936 a los primeros reactores. Vuelo arcade o realista.',
           c: 'Falcó o Foc', c2: 'Elige bando: ataca los convoyes y los aeródromos, o defiéndelos.', d: 'Cualquier cielo', d2: 'Sol, lluvia, tormentas y nieve, del alba a una noche de calles iluminadas.',
-          sim: '¿Prefieres solo volar?', sim2: 'El simulador de vuelo no tiene enemigos ni accidentes: toda Cataluña para explorar a tu ritmo, con pueblos en 3D, montañas medidas con láser y una ruta guiada.', explore: 'Abrir el simulador de vuelo', privacy: 'Privacidad',
+          sim: '¿Prefieres solo volar?', sim2: 'El simulador de vuelo no tiene enemigos ni accidentes: toda Cataluña para explorar a tu ritmo, con pueblos en 3D, montañas medidas con láser y una ruta guiada.', explore: 'Abrir el simulador de vuelo',
+          open: 'Código abierto', open2: 'Los dos juegos son software libre, con la licencia Apache 2.0. Mira el código, cámbialo, avisa de un problema o ayuda a mejorarlos.', code: 'Ver el código en GitHub', privacy: 'Privacidad',
           credits: 'Imágenes hechas con los motores de los propios juegos. Fotos del terreno: PNOA, CC BY 4.0 scne.es (IGN), y © ICGC. Ciudades en 3D: © ICGC. Relieve: © ICGC, © Mapterhorn. Calles y vías: © colaboradores de OpenStreetMap.', title: 'Falcó & Foc · Combate aéreo sobre Cataluña',
         },
         en: { title: document.title },
