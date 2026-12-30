@@ -117,7 +117,7 @@ const WINDOWS_GLSL = /* glsl */ `
     return fract((q.x + q.y) * q.z);
   }
   vec3 cityWindows(vec3 p, vec3 n, vec3 paint, vec2 dx, vec2 dy, float dz) {
-    vec3 c = lampLight(p, paint) + floodLight(p, paint);
+    vec3 c = lampLight(p, paint) + floodLight(p, n, paint, false);
     float wall = smoothstep(0.4, 0.25, abs(n.z)) * smoothstep(1.12, 1.0, paint.g / max(max(paint.r, paint.b), 1e-3));
     if (wall <= 0.0) return c;
     // Along the wall, whichever way it faces, in steps of 15° so that a wall is all one.

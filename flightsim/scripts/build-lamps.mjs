@@ -6,7 +6,7 @@
 // corner, in random order: any first part is a sample. Those that are few and seen from afar come first.
 // lamps/far.bin: these and 1/SAMPLE of the others, of all squares, for what is far away. lamps/index.json: how many
 // there are in each square, and how many of them in far.bin. lamps/floodlit.json: [E, N, half length, half width,
-// direction of the long side, 1 = pitch of a stadium, 0 = building]. lamps/turbines.bin: E, N of each wind turbine (int32).
+// direction of the long side, 1 = pitch of a stadium, 0 = building, then outlines: of the building, or of the stands; x, y, x, y… in dm from E, N]. lamps/turbines.bin: E, N of each wind turbine (int32).
 import { execFile } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -82,6 +82,18 @@ function rectangle(line) {
   }
   return best;
 }
+const length = (line) => line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - line[i][0], y - line[i][1]), 0);
+const area = (line) => Math.abs(line.reduce((sum, [x, y], i) => sum + x * line[(i + 1) % line.length][1] - line[(i + 1) % line.length][0] * y, 0)) / 2;
+/** Without the corners that hardly stand out, m. */
+function simple(line, off = 0.6) {
+  const [ax, ay] = line[0], [bx, by] = line[line.length - 1], l = Math.hypot(bx - ax, by - ay);
+  let far = 0, at = 0;
+  for (let i = 1; i < line.length - 1; i++) {
+    const [x, y] = line[i], d = l > 0.01 ? Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / l : Math.hypot(x - ax, y - ay);
+    if (d > far) (far = d), (at = i);
+  }
+  return far > off ? [...simple(line.slice(0, at + 1), off).slice(0, -1), ...simple(line.slice(at), off)] : [line[0], line[line.length - 1]];
+}
 const within = ([x, y], line) => line.reduce((c, [ax, ay], i) => {
   const [bx, by] = line[(i + 1) % line.length];
   return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !c : c;
@@ -107,7 +119,7 @@ const DARK = /^(ruins|barn|shed|greenhouse|farm_auxiliary|roof|hut|garage|garage
 const GREAT = /Camp Nou|Lluís Companys|RCDE|Stage Front|Montilivi|Costa Daurada/;
 /** Seen from far away, all of them. */
 const FEW = [K.stadium, K.turbine, K.tower, K.tall, K.lighthouse];
-const homes = new Map(), stadiums = [], pitches = [], monuments = [];
+const homes = new Map(), stadiums = [], pitches = [], monuments = [], stands = [];
 async function* areas() {
   const seen = new Set();
   for (const name of ['buildings', 'grounds', 'historic']) yield* read(name, seen);
@@ -120,13 +132,14 @@ for await (const [p, { type, coordinates }] of areas()) {
     if (!homes.has(k)) homes.set(k, []);
     homes.get(k).push([x, y]);
   }
+  if (/^(stadium|grandstand|stands|bleachers)$/.test(p.building ?? '')) stands.push(line);
   if (p.leisure === 'stadium') stadiums.push([p, line]);
   else if (p.leisure === 'pitch' && /soccer|rugby/.test(p.sport ?? '')) {
     const r = rectangle(line);
     if (r.l > 42 && r.l < 75 && r.w > 22 && r.w < 50) pitches.push([p, r]);
   } else if (!/ruins/.test(`${p.ruins} ${p.building} ${p.historic}`) && p.ruins !== 'yes' && (/^(church|cathedral|basilica|monastery|castle)$/.test(p.building ?? '') || (p.building && (/^(castle|monastery|church)$/.test(p.historic ?? '') || (p.amenity === 'place_of_worship' && p.building !== 'chapel'))))) {
     const r = rectangle(line);
-    if (r.l > 11 && r.l < 130 && r.w > 4) monuments.push([line, r]);
+    if (r.l > 11 && r.l < 130 && r.w > 4) monuments.push([line, r, area(line) * (/^(cathedral|basilica|monastery|castle)$/.test(p.building) || /catedral|basílica|castell|monestir/i.test(p.name ?? '') ? 4 : 1)]);
   }
 }
 const near = (x, y, reach) => {
@@ -175,22 +188,39 @@ for (const [p, line] of stadiums) {
   p.great = GREAT.test(p.name ?? '') && r.l > 88;
   if (p.great && !pitches.some(([, q]) => within([q.x, q.y], line))) pitches.push([{}, { ...r, l: 52.5, w: 34 }]);
 }
-const flood = (r, stadium) => floodlit.push([r.x, r.y, r.l, r.w, r.a, stadium].map((v, i) => +v.toFixed(i === 4 ? 3 : 1)));
+const flood = (r, stadium, outlines) => floodlit.push([...[r.x, r.y, r.l, r.w, r.a, stadium].map((v, i) => +v.toFixed(i === 4 ? 3 : 1)), ...outlines.map((line) => simple(line).flatMap(([x, y]) => [Math.round((x - +r.x.toFixed(1)) * 10), Math.round((y - +r.y.toFixed(1)) * 10)]))]);
 const played = new Set();
 for (const [p, r] of pitches) {
   const ground = stadiums.find(([, line]) => Math.hypot(line[0][0] - r.x, line[0][1] - r.y) < 500 && within([r.x, r.y], line)), at = key(r.x, r.y, 40);
   if ((!ground && p.lit !== 'yes') || played.has(at)) continue;
   played.add(at);
-  flood(r, 1);
+  // Its stands: what is built round it or beside it; or else the ground itself, if it is no more than that.
+  const c0 = Math.cos(r.a), s0 = Math.sin(r.a), off = ([x, y]) => Math.hypot(Math.max(0, Math.abs((x - r.x) * c0 + (y - r.y) * s0) - r.l), Math.max(0, Math.abs((y - r.y) * c0 - (x - r.x) * s0) - r.w));
+  let round = stands.filter((line) => Math.hypot(line[0][0] - r.x, line[0][1] - r.y) < 320 && line.every((q) => off(q) < 130) && (within([r.x, r.y], line) || line.some((q) => off(q) < 25)));
+  if (!round.length && ground && area(ground[1]) < r.l * r.w * 4 * 4.5) round = [ground[1]];
+  flood(r, 1, round);
   const name = ground?.[0].name ?? '', great = !!ground?.[0].great, c = Math.cos(r.a), s = Math.sin(r.a), put = (u, v, kind) => force(r.x + u * c - v * s, r.y + u * s + v * c, kind);
   if (great) force(r.x, r.y, K.stadium);
-  if (great) for (let i = 0; i < 52; i++) put(Math.cos((i / 26) * Math.PI) * (r.l + 40), Math.sin((i / 26) * Math.PI) * (r.w + 42), /Camp Nou/.test(name) ? K.roof : K.mast);
+  const bowl = round.filter((line) => within([r.x, r.y], line)).sort((p, q) => area(q) - area(p))[0];
+  if (great && bowl) {
+    // On the edge of the roof, all along.
+    const all = length(bowl), every = all / 56;
+    let left = 0;
+    for (let i = 1; i < bowl.length; i++) {
+      const [ax, ay] = bowl[i - 1], dx = bowl[i][0] - ax, dy = bowl[i][1] - ay, l = Math.hypot(dx, dy);
+      for (; left < l; left += every) force(r.x + (ax + (dx * left) / l - r.x) * 0.86, r.y + (ay + (dy * left) / l - r.y) * 0.86, /Camp Nou/.test(name) ? K.roof : K.mast);
+      left -= l;
+    }
+  } else if (great) for (let i = 0; i < 52; i++) put(Math.cos((i / 26) * Math.PI) * (r.l + 40), Math.sin((i / 26) * Math.PI) * (r.w + 42), /Camp Nou/.test(name) ? K.roof : K.mast);
   else for (const u of [-0.8, 0, 0.8]) for (const v of [-1, 1]) for (const d of [-2, 2]) put(u * r.l + d, v * (r.w + 7), K.mast);
-  if (great) console.log(`  great stadium: ${name}`);
+  if (great) console.log(`  great stadium: ${name}, ${round.length} outlines${bowl ? ', one all round' : ''}`);
 }
-for (const [line, r] of monuments) {
-  flood(r, 0);
-  if (r.l > 20) force(r.x, r.y, K.glow);
+// Where many stand together, only the most important ones.
+const chosen = [];
+for (const m of monuments.sort((p, q) => q[2] - p[2])) if (!chosen.some(([, r]) => Math.hypot(r.x - m[1].x, r.y - m[1].y) < 130)) chosen.push(m);
+for (const [line, r] of chosen) {
+  flood(r, 0, [line]);
+  if (r.l > 35) force(r.x, r.y, K.glow);
   let left = 0;
   for (let i = 1; i < line.length; i++) {
     const [ax, ay] = line[i - 1], dx = line[i][0] - ax, dy = line[i][1] - ay, long = Math.hypot(dx, dy);
@@ -199,7 +229,6 @@ for (const [line, r] of monuments) {
   }
 }
 // Airports: runways of 900 m or more, lights on both sides, and across the ends; the others are only used by day.
-const length = (line) => line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - line[i][0], y - line[i][1]), 0);
 const long = runways.filter(([p, line]) => p.aeroway === 'runway' && length(line) > 900 && !/grass|dirt|earth|ground|unpaved|gravel/.test(p.surface ?? '') && !/abandoned|disused/.test(Object.keys(p).join()));
 for (const [p, line] of runways) {
   const isRunway = p.aeroway === 'runway';
@@ -253,4 +282,4 @@ writeFileSync(join(out, 'turbines.bin'), Buffer.from(Int32Array.from(turbines).b
 writeFileSync(join(out, 'index.json'), JSON.stringify(index));
 writeFileSync(join(out, 'floodlit.json'), `[${floodlit.map((x) => JSON.stringify(x)).join(',\n')}]\n`);
 console.log(`${total} lights in ${squares.size} squares (the biggest ${biggest}), ${Math.round((total * 4) / 1e5) / 10} MB; ${Math.round(metres / 1000)} km of lit streets`);
-console.log(`floodlit: ${played.size} grounds, ${monuments.length} churches and castles; ${long.length} runways;`, seen);
+console.log(`floodlit: ${played.size} grounds, ${chosen.length} of ${monuments.length} churches and castles; ${long.length} runways;`, seen);

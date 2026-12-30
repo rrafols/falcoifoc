@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { DAY_SUN, HORIZON, SUN_DIR, uAtm, ZENITH } from './sky';
 
 /** Clear: hardly a cloud, as in the photos. */
-export type WeatherId = 'clear' | 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow';
-export const WEATHERS: WeatherId[] = ['clear', 'sunny', 'cloudy', 'rain', 'storm', 'snow'];
+export type WeatherId = 'clear' | 'sunny' | 'cloudy' | 'low' | 'fog' | 'showers' | 'rain' | 'storm' | 'snow';
+export const WEATHERS: WeatherId[] = ['clear', 'sunny', 'cloudy', 'low', 'fog', 'showers', 'rain', 'storm', 'snow'];
 
 /** Time of day. */
 export type TimeId = 'day' | 'dawn' | 'dusk' | 'night';
@@ -39,21 +39,29 @@ interface Look {
   fall: number;
   flakes: number;
   wind: number; // m/s
+  /** Fog lying on the ground, and the rainbow: 0..1. */
+  mist: number;
+  bow: number;
 }
 
-const CLEAR: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, heaps: 0, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, gust: 0, lightning: 0 };
+const CLEAR: Look = { horizon: `#${HORIZON.getHexString()}`, zenith: `#${ZENITH.getHexString()}`, cloud: '#c9ced4', glow: '#ffeed4', beam: '#fff4e0', day: 1, fog: 0, sun: 1, cover: 0, heaps: 0, light: 1, ambient: 1, snow: 0, wet: 0, waves: 1, fall: 0, flakes: 0, wind: 2, gust: 0, lightning: 0, mist: 0, bow: 0 };
 const LOOKS: Record<WeatherId, Look> = {
   clear: CLEAR,
   sunny: { ...CLEAR, heaps: 0.4 },
   cloudy: { ...CLEAR, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 3e-5, sun: 0.35, cover: 0.8, heaps: 0.66, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, gust: 0.15 },
+  low: { ...CLEAR, horizon: '#aeb7bf', zenith: '#8b97a3', cloud: '#939ca5', fog: 9e-5, sun: 0.1, cover: 1, heaps: 0.8, light: 0.25, ambient: 0.92, waves: 1.1, wind: 4, gust: 0.1 },
+  // Only what it is like inside: over it the sky is clear.
+  fog: { ...CLEAR, horizon: '#bcc4ca', zenith: '#a9b3bc', sun: 0.15, light: 0.25, ambient: 0.95, wet: 0.25, waves: 0.6, wind: 1.5, mist: 1 },
+  // Rain and sunshine at once.
+  showers: { ...CLEAR, horizon: '#a9b6c2', zenith: '#61809e', cloud: '#8a949e', fog: 5e-5, sun: 0.7, cover: 0.5, heaps: 0.6, light: 0.7, ambient: 0.85, wet: 0.6, waves: 1.2, fall: 0.45, wind: 7, gust: 0.3, bow: 1 },
   rain: { ...CLEAR, horizon: '#98a3ad', zenith: '#6b757f', cloud: '#79828b', fog: 1.2e-4, sun: 0.05, cover: 1, heaps: 0.84, light: 0.16, ambient: 0.78, wet: 0.8, waves: 1.35, fall: 0.7, wind: 9, gust: 0.4 },
   storm: { ...CLEAR, horizon: '#707b86', zenith: '#3b444d', cloud: '#454d56', fog: 1.6e-4, sun: 0, cover: 1, heaps: 0.92, light: 0.07, ambient: 0.56, wet: 1, waves: 1.7, fall: 1, wind: 16, gust: 1, lightning: 1 },
   snow: { ...CLEAR, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 2.2e-4, sun: 0.05, cover: 1, heaps: 0.78, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, gust: 0.35 },
 };
 /** Height of the clouds over the land around, m. */
-export const CLOUD_HEIGHT: Record<WeatherId, number> = { clear: 1400, sunny: 1400, cloudy: 1200, rain: 950, storm: 950, snow: 950 };
+export const CLOUD_HEIGHT: Record<WeatherId, number> = { clear: 1400, sunny: 1400, cloudy: 1200, low: 200, fog: 1400, showers: 1100, rain: 950, storm: 950, snow: 950 };
 /** What stays of a weather above its clouds: they and the ground are as they are, the rest is a clear sky. */
-const above = (l: Look): Look => ({ ...CLEAR, heaps: l.heaps, snow: l.snow, wet: l.wet, waves: l.waves, wind: l.wind, gust: l.gust, lightning: l.lightning, fog: l.fog * 0.1 });
+const above = (l: Look): Look => ({ ...CLEAR, heaps: l.heaps, snow: l.snow, wet: l.wet, waves: l.waves, wind: l.wind, gust: l.gust, lightning: l.lightning, fog: l.fog * 0.1, mist: l.mist });
 const COLOURS = ['horizon', 'zenith', 'cloud', 'glow', 'beam'] as const;
 type Mixed = Omit<Look, (typeof COLOURS)[number]> & Record<(typeof COLOURS)[number], THREE.Color>;
 const mixed = (l: Look): Mixed => ({ ...l, horizon: new THREE.Color(l.horizon), zenith: new THREE.Color(l.zenith), cloud: new THREE.Color(l.cloud), glow: new THREE.Color(l.glow), beam: new THREE.Color(l.beam) });
@@ -94,6 +102,8 @@ function atHour(l: Look, time: TimeId): Mixed {
 }
 
 const CHANGE = 5; // s to go from one weather to another
+const LINGER = 90; // s that the rainbow stays when the sun comes out after rain
+const MIST = 0.0045; // 1/m, the thickest fog: one sees some 700 m
 const copyOf = (m: Mixed): Mixed => ({ ...m, horizon: m.horizon.clone(), zenith: m.zenith.clone(), cloud: m.cloud.clone(), glow: m.glow.clone(), beam: m.beam.clone() });
 function blend(out: Mixed, from: Mixed, to: Mixed, k: number): void {
   for (const key of Object.keys(to) as (keyof Mixed)[]) {
@@ -116,6 +126,11 @@ export class Weather extends THREE.Group {
   /** Heights of the clouds' base and of the land around, m; main.ts keeps them. */
   base = 1500;
   land = 0;
+  /** Top of the fog on the ground, m; main.ts keeps it too. */
+  mistTop = 150;
+  private drift = 0;
+  /** s left of the rainbow after the rain. */
+  private after = 0;
   /** Under the clouds and over them: before the change and after it. */
   private from = [mixed(CLEAR), mixed(CLEAR)];
   private to = [mixed(CLEAR), mixed(CLEAR)];
@@ -137,6 +152,7 @@ export class Weather extends THREE.Group {
   /** The hour changes at once, and so does the weather with it unless `gradually`. */
   set(id: WeatherId, time: TimeId, gradually: boolean): void {
     if (id === this.kind && time === this.time) return;
+    this.after = gradually && LOOKS[this.kind].fall > 0.3 && !LOOKS[this.kind].flakes && !LOOKS[id].fall && LOOKS[id].sun > 0.5 ? LINGER : 0;
     this.kind = id;
     this.time = time;
     SUN_DIR.copy(time === 'day' ? DAY_SUN : HOURS[time].from);
@@ -158,7 +174,11 @@ export class Weather extends THREE.Group {
     const k = THREE.MathUtils.smoothstep(this.k, 0, 1), { now } = this, z = camera.position.z - this.base;
     blend(this.low, this.from[0], this.to[0], k);
     blend(this.high, this.from[1], this.to[1], k);
-    blend(now, this.low, this.high, THREE.MathUtils.smoothstep(z, 350, 1250));
+    // Out of the fog the sky is clear at once; out of the clouds, little by little.
+    blend(now, this.low, this.high, THREE.MathUtils.lerp(THREE.MathUtils.smoothstep(z, 350, 1250), THREE.MathUtils.smoothstep(camera.position.z - this.mistTop, -70, 50), Math.min(1, this.low.mist * 2)));
+    this.after = Math.max(0, this.after - dt);
+    now.bow = Math.max(now.bow, THREE.MathUtils.smoothstep(this.after, 0, LINGER * 0.6) * k * (1 - THREE.MathUtils.smoothstep(z, 100, 900)));
+    this.drift = (this.drift + now.wind * dt) % 1e5;
     if (now.lightning > 0.5 && (this.nextBolt -= dt) <= 0) {
       this.nextBolt = 3 + Math.random() * 8;
       this.strike(camera.position);
@@ -183,6 +203,10 @@ export class Weather extends THREE.Group {
     now.cloud.toArray(u, 8);
     u[11] = now.cover;
     u.set([light, now.snow, now.wet, now.waves, now.day, now.glow.r, now.glow.g, now.glow.b, SUN_DIR.x, SUN_DIR.y, SUN_DIR.z], 12);
+    // The fog has the colour of the light on it.
+    const lit = 0.42 * now.light, colour = now.horizon.clone().multiplyScalar(0.62).add(now.beam.clone().multiplyScalar(lit)), grey = colour.r * 0.3 + colour.g * 0.59 + colour.b * 0.11;
+    colour.lerp(new THREE.Color(grey, grey, grey), 0.55);
+    u.set([this.mistTop, now.mist * MIST, this.drift, 0, colour.r, colour.g, colour.b, now.bow * now.light ** 0.5 * THREE.MathUtils.smoothstep(now.day, 0.2, 0.5)], 24);
     this.sun.color.copy(now.beam);
     this.sun.intensity = this.full.sun * now.light;
     const sky = now.ambient + light * 1.6, sun = 0.55 * now.light * SUN_DIR.z, { beam } = now;

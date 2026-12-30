@@ -15,14 +15,15 @@ export const skyTime = { value: 0 };
  * three.js copies vectors when it makes a material's uniforms, but keeps a typed array as it is.
  * 0 horizon, fog (1/m) · 1 zenith, sun (0..1) · 2 underside of the clouds, how much they cover (0..1)
  * · 3 lightning, snow on the ground, wet ground, height of the waves · 4 daylight (0..1), colour of the
- * sun's or the moon's glow · 5 direction towards it
+ * sun's or the moon's glow · 5 direction towards it · 6 the fog on the ground: its top (m), how thick
+ * (1/m), how far the wind has taken it (m) · 7 its colour, strength of the rainbow (0..1)
  */
-export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1, 1, 1, 0.86, 0.66, ...DAY_SUN.toArray(), 0]) };
+export const uAtm = { value: new Float32Array([...HORIZON.toArray(), 0, ...ZENITH.toArray(), 1, 0.6, 0.63, 0.67, 0, 0, 0, 0, 1, 1, 1, 0.86, 0.66, ...DAY_SUN.toArray(), 0, 0, 0, 0, 0, 1, 1, 1, 0]) };
 
 export const ATMOSPHERE_GLSL = /* glsl */ `
 #ifndef ATMOSPHERE
 #define ATMOSPHERE
-uniform vec4 uAtm[6];
+uniform vec4 uAtm[8];
 #define SUN_DIR uAtm[5].xyz
 #define SUN_GLOW uAtm[4].yzw
 #define DAYLIGHT uAtm[4].x
@@ -32,6 +33,44 @@ vec3 atmSky(vec3 d) {
   vec3 c = mix(uAtm[0].rgb, uAtm[1].rgb, 1.0 - exp(-3.4 * h));
   float m = max(dot(d, SUN_DIR), 0.0), m2 = m * m, m8 = m2 * m2 * m2 * m2;
   return c + SUN_GLOW * uAtm[1].w * (0.10 * m2 * m2 + 0.16 * m8 * m8 * m8) + vec3(0.55, 0.6, 0.75) * uAtm[3].x;
+}
+/** Height of the waves on top of the fog, about -1..1. */
+float mistWaves(vec2 p) {
+  p = (p - uAtm[6].z) / 520.0;
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    p += 0.7 * sin(p.yx * 0.8 + float(i) * 1.7);
+    s += a * sin(p.x) * sin(p.y + 0.6);
+    p = mat2(1.5, 1.2, -1.2, 1.5) * p + 2.3;
+    a *= 0.55;
+  }
+  return s;
+}
+/** How much fog lies below a height, m: as thick as it gets under its top, fading out within some 60 m. */
+float mistBelow(float z, float top) {
+  float x = (z - top) / 14.0;
+  return x > 20.0 ? top : x < -20.0 ? z : z - 14.0 * log(1.0 + exp(x));
+}
+/** The fog on the ground: what it lets through, how far along the way it begins (0..1) and its colour. */
+void atmMist(vec3 cam, vec3 pos, out float through, out float begins, out vec3 color) {
+  through = 1.0; begins = 0.0; color = uAtm[7].rgb;
+  if (uAtm[6].y <= 0.0) return;
+  float top = uAtm[6].x, dz = pos.z - cam.z, dist = length(pos - cam);
+  if (cam.z > top && dz < 0.0) {
+    begins = min((top - cam.z) / dz, 1.0);
+    float waves = mistWaves(cam.xy + (pos.xy - cam.xy) * begins) * exp(-dist * begins / 12000.0) * smoothstep(0.0, 120.0, cam.z - top);
+    top += 24.0 * waves;
+    color *= 1.0 + 0.16 * waves;
+  }
+  float thick = abs(dz) < 0.5 ? 1.0 / (1.0 + exp(clamp((cam.z - top) / 14.0, -20.0, 20.0))) : (mistBelow(pos.z, top) - mistBelow(cam.z, top)) / dz;
+  through = exp(-uAtm[6].y * max(thick, 0.0) * dist);
+}
+/** Light of a rainbow towards a direction: 42 degrees from the point opposite the sun, and the weak second one at 51, the other way round. */
+vec3 atmBow(vec3 d) {
+  float a = degrees(acos(clamp(-dot(d, SUN_DIR), -1.0, 1.0)));
+  if (uAtm[7].w <= 0.0 || a > 56.0) return vec3(0.0);
+  vec3 one = (a - vec3(42.2, 41.4, 40.5)) / vec3(0.75, 0.7, 0.75), two = (a - vec3(50.7, 51.9, 53.2)) / 1.1;
+  return uAtm[7].w * mix(SUN_GLOW, vec3(0.9), 0.65) * (vec3(0.17, 0.15, 0.2) * exp(-one * one) + 0.035 * exp(-two * two) + 0.025 * smoothstep(42.0, 39.0, a));
 }
 /**
  * Aerial perspective: air density falls off exponentially with altitude, so valleys fill with haze
@@ -48,7 +87,17 @@ void atmAir(vec3 cam, vec3 pos, out vec3 T, out vec3 glow) {
   float od = exp(-max(cam.z, 0.0) / H) * avg * dist;
   T = exp(-vec3(1.3e-5, 1.8e-5, 2.9e-5) * od) * (1.0 - smoothstep(80000.0, 165000.0, dist)) * exp(-uAtm[0].w * dist);
   vec3 d = v / dist;
-  glow = atmSky(normalize(vec3(d.xy, max(d.z, 0.0)))) * (1.0 - T);
+  vec3 sky = atmSky(normalize(vec3(d.xy, max(d.z, 0.0))));
+  glow = sky * (1.0 - T);
+  if (uAtm[7].w > 0.0) glow += atmBow(d) * (1.0 - exp(-dist / 2500.0));
+  if (uAtm[6].y > 0.0) {
+    float through, begins;
+    vec3 color;
+    atmMist(cam, pos, through, begins, color);
+    vec3 before = pow(max(T, 1e-6), vec3(begins));
+    glow = glow * through + (color * before + sky * (1.0 - before)) * (1.0 - through);
+    T *= through;
+  }
 }
 vec3 atmHaze(vec3 color, vec3 cam, vec3 pos) {
   vec3 T, glow;
@@ -142,6 +191,11 @@ export function createSky(): THREE.Mesh {
           c += vec3(0.85, 0.92, 1.0) * dark * step(0.988, pick) * (0.15 + 0.85 * fract(pick * 977.0)) * smoothstep(0.16, 0.03, length(at));
         }
         c += uAtm[1].w * mix(SUN_GLOW, vec3(1.0, 0.95, 0.85), 0.6 * DAYLIGHT) * (smoothstep(0.99985, 0.99995, m) * 4.0 + 0.5 * pow(m, 1500.0));
+        c += atmBow(d);
+        float through, begins;
+        vec3 mist;
+        atmMist(cameraPosition, cameraPosition + d * 60000.0, through, begins, mist);
+        c = mix(mist, c, through);
         c += (hash(gl_FragCoord.xy) - 0.5) / 400.0; // dither: no banding in the gradient
         gl_FragColor = vec4(max(c, 0.0), 1.0);
         #include <colorspace_fragment>

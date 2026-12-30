@@ -159,6 +159,10 @@ void main() {
   float clearAir = exp(-uAtm[0].w * length(mvPosition.xyz));
   vec3 d = normalize(at - cameraPosition);
   vColor = c * clearAir + atmSky(normalize(vec3(d.xy, max(d.z, 0.0)))) * (1.0 - clearAir);
+  float through, begins;
+  vec3 mist;
+  atmMist(cameraPosition, at, through, begins, mist);
+  vColor = mix(mist, vColor, through);
 }
 `;
 

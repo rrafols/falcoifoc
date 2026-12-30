@@ -222,7 +222,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       '#include <opaque_fragment>',
       `if (water < 1.0) outgoingLight *= 1.0 - 0.58 * cloudShade(vWorldPos);
       float lampNight = lampsOn();
-      if (lampNight > 0.0 && water < 1.0) outgoingLight += lampNight * (lampLight(vWorldPos, diffuseColor.rgb) + floodLight(vWorldPos, diffuseColor.rgb));
+      if (lampNight > 0.0 && water < 1.0) outgoingLight += lampNight * (lampLight(vWorldPos, diffuseColor.rgb) + floodLight(vWorldPos, vec3(0.0, 0.0, 1.0), diffuseColor.rgb, true));
       if (water > 0.0) {
         vec3 toEye = cameraPosition - vWorldPos;
         float eyeDist = length(toEye);

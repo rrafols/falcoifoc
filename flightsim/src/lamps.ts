@@ -25,9 +25,15 @@ const KINDS: [tall: number, size: number][] = [
 const CELL = 20, CELLS = 400, HALF = (CELL * CELLS) / 2;
 const grid = new Float32Array(CELLS * CELLS * 4);
 const lamps = new THREE.DataTexture(grid, CELLS, CELLS, THREE.RGBAFormat, THREE.FloatType);
-/** Floodlit places near the camera: centre and half sizes, then direction and what it is. */
-const FLOODS = 20;
-const floods = Array.from({ length: FLOODS * 2 }, () => new THREE.Vector4());
+/** Floodlit places near the camera: centre, half of the square drawn round it (0 = none) and height of the ground; half sizes and
+ * direction; 1 = a pitch and its stands, and how bright. */
+const FLOODS = 28;
+const floods = Array.from({ length: FLOODS * 3 }, () => new THREE.Vector4());
+/** Of each, how far everything is from its outline, ±REACH m: tiles of SHAPE × SHAPE, 8 in a row. */
+const SHAPE = 64, REACH = 16;
+const shapes = new Uint8Array(SHAPE * 8 * SHAPE * 4);
+const outlines = new THREE.DataTexture(shapes, SHAPE * 8, SHAPE * 4, THREE.RedFormat, THREE.UnsignedByteType);
+outlines.minFilter = outlines.magFilter = THREE.LinearFilter;
 /** Squares of 200 m that some of that light reaches; the shaders look no further in the others, nearly all. */
 const PLOT = 200, PLOTS = 128;
 const reached = new Uint8Array(PLOTS * PLOTS);
@@ -36,12 +42,13 @@ for (const t of [lamps, reach]) {
   t.minFilter = t.magFilter = THREE.NearestFilter;
   t.needsUpdate = true;
 }
-export const lampUniforms = { uLamps: { value: lamps }, uFloods: { value: floods }, uFloodCount: { value: 0 }, uFloodReach: { value: reach } };
+export const lampUniforms = { uLamps: { value: lamps }, uFloods: { value: floods }, uFloodCount: { value: 0 }, uFloodReach: { value: reach }, uFloodShapes: { value: outlines } };
 
 /** Needs uAtm. `lampLight` and `floodLight`: light given off at p (world) by something of this colour. */
 export const LAMP_LIGHT_GLSL = /* glsl */ `
   uniform highp sampler2D uLamps;
-  uniform vec4 uFloods[${FLOODS * 2}];
+  uniform vec4 uFloods[${FLOODS * 3}];
+  uniform sampler2D uFloodShapes;
   uniform int uFloodCount;
   uniform sampler2D uFloodReach;
   float lampsOn() { return smoothstep(0.75, 0.5, uAtm[4].x); }
@@ -60,20 +67,35 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
     }
     return vec3(1.0, 0.66, 0.34) * sum * near * 0.3 * (0.35 + 1.6 * paint);
   }
-  /** A stadium's pitch and its stands, and the walls and surroundings of a building. */
-  vec3 floodLight(vec3 p, vec3 paint) {
+  /** Pitches and the stands that face them, and the walls of churches and castles, from below. n: the way the surface faces;
+      flatly: it is only a photo on the ground, without walls. */
+  vec3 floodLight(vec3 p, vec3 n, vec3 paint, bool flatly) {
     ivec2 plot = ivec2(floor(p.xy / ${PLOT.toFixed(1)}));
     if (uFloodCount == 0 || texelFetch(uFloodReach, ((plot % ${PLOTS}) + ${PLOTS}) % ${PLOTS}, 0).r < 0.5) return vec3(0.0);
     vec3 c = vec3(0.0);
+    if (dot(n, cameraPosition - p) < 0.0) n = -n;
+    float wall = flatly ? 0.0 : 1.0 - smoothstep(0.45, 0.8, abs(n.z));
     for (int i = 0; i < ${FLOODS}; i++) {
-      if (i >= uFloodCount) break;
-      vec4 f = uFloods[i * 2], g = uFloods[i * 2 + 1];
+      vec4 f = uFloods[i * 3], g = uFloods[i * 3 + 1], k = uFloods[i * 3 + 2];
       vec2 d = p.xy - f.xy;
-      if (abs(d.x) + abs(d.y) > 260.0) continue;
-      vec2 q = abs(vec2(dot(d, g.xy), dot(d, vec2(-g.y, g.x)))) - f.zw;
-      float off = length(max(q, 0.0));
-      if (g.z > 0.5) c += vec3(0.92, 1.0, 1.0) * ((min(paint, vec3(0.2)) * 3.4 + 0.02) * smoothstep(5.0, 0.0, off) + paint * 1.6 * smoothstep(75.0, 4.0, off));
-      else c += vec3(1.0, 0.76, 0.44) * (paint * 1.5 + 0.03) * smoothstep(22.0, 0.0, off);
+      if (max(abs(d.x), abs(d.y)) >= f.z) continue;
+      vec2 at = (d / f.z * 0.5 + 0.5) * ${((SHAPE - 1) / SHAPE).toFixed(6)} + ${(0.5 / SHAPE).toFixed(6)};
+      float off = (textureLod(uFloodShapes, (vec2(float(i % 8), float(i / 8)) + at) / vec2(8.0, 4.0), 0.0).r * 2.0 - 1.0) * ${REACH.toFixed(1)}, h = p.z - f.w;
+      if (k.x > 0.5) {
+        vec2 q = vec2(dot(d, g.zw), dot(d, vec2(-g.w, g.z))), o = max(abs(q) - g.xy, 0.0) * sign(q);
+        float away = length(o), built = smoothstep(2.0, -1.0, off), low = smoothstep(9.0, 4.0, h);
+        vec2 back = -(o.x * g.zw + o.y * vec2(-g.w, g.z)) / max(away, 0.01);
+        float level = smoothstep(0.93, 0.98, abs(n.z));
+        // Seats slope towards the pitch; roofs and the walls outside don't.
+        float seats = flatly ? 0.55 : smoothstep(0.12, 0.4, dot(n.xy, back));
+        vec3 pitch = min(paint, vec3(0.2)) * 3.4 + 0.02;
+        c = max(c, vec3(0.92, 1.0, 1.0) * k.y * max(pitch * smoothstep(4.0, 0.0, away) * low, paint * max(2.8 * seats * built * smoothstep(95.0, 10.0, away), 1.5 * level * low * smoothstep(mix(16.0, 45.0, built), 2.0, away))));
+      } else {
+        // Up the walls, weaker with height; hardly on the roofs, and a little on the pavement round it.
+        float lit = wall * smoothstep(4.5, 1.0, off) * mix(1.0, 0.35, smoothstep(3.0, 45.0, h))
+          + (1.0 - wall) * (flatly ? 0.3 * smoothstep(1.0, -1.0, off) : 0.06 * smoothstep(1.0, -1.0, off)) + (1.0 - wall) * 0.22 * smoothstep(9.0, 0.0, off) * smoothstep(0.0, 1.0, off) * smoothstep(7.0, 3.0, h);
+        c = max(c, vec3(1.0, 0.76, 0.44) * (paint * 2.5 + 0.05) * lit * k.y);
+      }
     }
     return min(c, vec3(1.1));
   }`;
@@ -90,13 +112,46 @@ interface Patch {
   y: number;
 }
 type HeightAt = (x: number, y: number) => number | null;
+interface Floodlit {
+  x: number;
+  y: number;
+  /** Half length and width, and direction. */
+  l: number;
+  w: number;
+  a: number;
+  stadium: number;
+  /** x, y, x, y… from the centre. */
+  lines: number[][];
+  half: number;
+}
+
+/** Draws how far each point round a place is from its outlines, inside them less than nothing. */
+function drawShape(slot: number, { lines, half }: Floodlit): void {
+  for (let j = 0; j < SHAPE; j++) for (let i = 0; i < SHAPE; i++) {
+    const x = ((i / (SHAPE - 1)) * 2 - 1) * half, y = ((j / (SHAPE - 1)) * 2 - 1) * half;
+    let near = REACH;
+    for (const q of lines) {
+      let inside = false, least = Infinity;
+      for (let k = 0, m = q.length - 2; k < q.length; m = k, k += 2) {
+        const ax = q[m], ay = q[m + 1], dx = q[k] - ax, dy = q[k + 1] - ay, t = THREE.MathUtils.clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+        least = Math.min(least, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+        if (ay > y !== q[k + 1] > y && x < (dx * (y - ay)) / dy + ax) inside = !inside;
+      }
+      near = Math.min(near, inside ? -least : least);
+    }
+    shapes[((slot >> 3) * SHAPE + j) * SHAPE * 8 + (slot & 7) * SHAPE + i] = Math.round((THREE.MathUtils.clamp(near / REACH, -1, 1) * 0.5 + 0.5) * 255);
+  }
+  outlines.needsUpdate = true;
+}
 
 export class Lamps extends THREE.Group {
   private index: Record<string, [count: number, far: number]> | null = null;
   private asked = false;
   private far: Patch[] = [];
   private near = new Map<string, Patch | null>();
-  private floodlit: number[][] = [];
+  private floodlit: Floodlit[] = [];
+  /** Which of them each tile of the shader has. */
+  private slots: (Floodlit | null)[] = Array.from({ length: FLOODS }, () => null);
   private filled = new THREE.Vector3(Infinity, 0, 0);
   private turn = 0;
   private size = { value: 1 };
@@ -141,7 +196,7 @@ export class Lamps extends THREE.Group {
           // below: each gives less, the more of them share its dot. As if there were one in every 25 m square.
           float crowd = pow(max(2.0, px) * d / uScale, 2.0) / max(abs(cameraPosition.z - p.z) / d, 0.01) / ${far ? (625 * 8).toFixed(1) : '625.0'};
           if (k < 12 && vSoft < 0.5) vColor *= pow(max(1.0, crowd), -0.6) * (1.0 + 0.6 * smoothstep(2.0, 7.0, px));
-          if (vSoft > 0.5) vColor *= 0.2 * smoothstep(900.0, 300.0, px); // not from inside it
+          if (vSoft > 0.5) vColor *= (k == 8 ? 0.07 : 0.2) * smoothstep(900.0, 300.0, px); // not from inside it
           vColor = min(vColor, vec3(1.5));
           if (max(vColor.r, max(vColor.g, vColor.b)) < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           #include <logdepthbuf_vertex>
@@ -167,7 +222,11 @@ export class Lamps extends THREE.Group {
   /** Only when it gets dark for the first time. */
   private async load(): Promise<void> {
     const [index, floodlit, all] = await Promise.all([this.fetch('index.json').then((r) => r.json()), this.fetch('floodlit.json').then((r) => r.json()), this.fetch('far.bin').then((r) => r.arrayBuffer())]);
-    this.floodlit = (floodlit as number[][]).map(([e, n, ...rest]) => [e - this.origin[0], n - this.origin[1], ...rest]);
+    this.floodlit = (floodlit as [number, number, number, number, number, number, ...number[][]][]).map(([e, n, l, w, a, stadium, ...lines]) => {
+      let half = Math.hypot(l, w);
+      for (const line of lines) for (const v of line) half = Math.max(half, Math.abs(v) / 10);
+      return { x: e - this.origin[0], y: n - this.origin[1], l, w, a, stadium, lines: lines.map((line) => line.map((v) => v / 10)), half: half + REACH };
+    });
     let from = 0;
     for (const [name, [, count]] of Object.entries(index as Record<string, [number, number]>)) {
       this.far.push(this.patch(name, new Uint32Array(all, from * 4, count), true));
@@ -228,7 +287,7 @@ export class Lamps extends THREE.Group {
     if (first) this.settle(first, some * 3, heightAt);
     else if (near.length) this.settle(this.turn % 2 ? near[0] : near[(this.turn >> 1) % near.length], some, heightAt);
     if (this.far.length) for (let i = 0, left = some / 2; i < 4 && left > 0; i++) left -= this.settle(this.far[(this.turn * 4 + i) % this.far.length], left, heightAt);
-    if (this.turn % 20 === 0 || Math.hypot(this.filled.x - x, this.filled.y - y) > 800) this.surround(x, y, near);
+    if (this.turn % 20 === 0 || Math.hypot(this.filled.x - x, this.filled.y - y) > 800) this.surround(x, y, near, heightAt);
   }
 
   /** Heights for up to `most` lamps; returns how many. */
@@ -247,7 +306,7 @@ export class Lamps extends THREE.Group {
   }
 
   /** The lamps and floodlights round the camera, for the shaders. */
-  private surround(x: number, y: number, near: Patch[]): void {
+  private surround(x: number, y: number, near: Patch[], heightAt: HeightAt): void {
     this.filled.set(x, y, 0);
     for (const p of near) {
       const x0 = p.x - SQUARE / 2, y0 = p.y - SQUARE / 2;
@@ -262,13 +321,24 @@ export class Lamps extends THREE.Group {
       }
     }
     lamps.needsUpdate = true;
-    const far = (f: number[]) => Math.hypot(f[0] - x, f[1] - y), lit = this.floodlit.filter((f) => far(f) < (PLOT * PLOTS) / 2 - 500).sort((a, b) => far(a) - far(b)).slice(0, FLOODS);
+    const far = (f: Floodlit) => Math.hypot(f.x - x, f.y - y), limit = (PLOT * PLOTS) / 2 - 500, all = this.floodlit.filter((f) => far(f) < limit).sort((a, b) => far(a) - far(b)), lit = all.slice(0, FLOODS);
+    // The last ones are dark: none goes on or off at once.
+    const end = all.length > FLOODS ? far(all[FLOODS]) : limit;
+    this.slots.forEach((f, i) => f && !lit.includes(f) && (this.slots[i] = null));
+    for (const f of lit) if (!this.slots.includes(f)) {
+      const i = this.slots.indexOf(null);
+      this.slots[i] = f;
+      drawShape(i, f);
+    }
     reached.fill(0);
-    lit.forEach(([fx, fy, l, w, a, stadium], i) => {
-      floods[i * 2].set(fx, fy, l, w);
-      floods[i * 2 + 1].set(Math.cos(a), Math.sin(a), stadium, 0);
-      for (const dx of [-175, 0, 175]) for (const dy of [-175, 0, 175])
-        reached[THREE.MathUtils.euclideanModulo(Math.floor((fy + dy) / PLOT), PLOTS) * PLOTS + THREE.MathUtils.euclideanModulo(Math.floor((fx + dx) / PLOT), PLOTS)] = 255;
+    this.slots.forEach((f, i) => {
+      if (!f) return void floods[i * 3].set(0, 0, 0, 0);
+      floods[i * 3].set(f.x, f.y, f.half, heightAt(f.x, f.y) ?? 0);
+      floods[i * 3 + 1].set(f.l, f.w, Math.cos(f.a), Math.sin(f.a));
+      floods[i * 3 + 2].set(f.stadium, THREE.MathUtils.smoothstep(end - far(f), 0, end * 0.25), 0, 0);
+      const cell = (v: number) => Math.floor(v / PLOT);
+      for (let j = cell(f.y - f.half); j <= cell(f.y + f.half); j++) for (let k = cell(f.x - f.half); k <= cell(f.x + f.half); k++)
+        reached[THREE.MathUtils.euclideanModulo(j, PLOTS) * PLOTS + THREE.MathUtils.euclideanModulo(k, PLOTS)] = 255;
     });
     lampUniforms.uFloodCount.value = lit.length;
     reach.needsUpdate = true;
