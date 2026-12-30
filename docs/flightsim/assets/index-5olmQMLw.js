@@ -4501,7 +4501,7 @@ uniform highp sampler2D uLamps;
 uniform vec4 uFloods[40];
 uniform int uFloodCount;
 uniform sampler2D uFloodReach;
-float lampsOn() { return smoothstep(0.7, 0.4, uAtm[4].x); }
+float lampsOn() { return smoothstep(0.75, 0.5, uAtm[4].x); }
 vec3 lampLight(vec3 p, vec3 paint) {
 if (distance(p.xy, cameraPosition.xy) > ${3800 .toFixed(1)}) return vec3(0.0);
 ivec2 cell = ivec2(floor(p.xy / ${gp.toFixed(1)}));
@@ -4554,6 +4554,8 @@ float d = distance(p, cameraPosition), px = KINDS[k].y * uScale / max(-mvPositio
 gl_PointSize = clamp(px, 2.0, vSoft > 0.5 ? 420.0 : 40.0);
 float all = k == 7 || k > 11 ? 1.0 : ${fp.toFixed(1)}, taken = smoothstep(${mp.toFixed(1)}, ${pp.toFixed(1)}, d);
 vColor = c * air * smoothstep(0.75, 0.5, DAYLIGHT) * pow(min(1.0, px / 2.0), k > 3 && k < 12 ? 0.5 : 0.3) * ${e?`all * taken`:`(1.0 - taken)`};
+float crowd = pow(max(2.0, px) * d / uScale, 2.0) / max(abs(cameraPosition.z - p.z) / d, 0.01) / ${e?5e3.toFixed(1):`625.0`};
+if (k < 12 && vSoft < 0.5) vColor *= pow(max(1.0, crowd), -0.6) * (1.0 + 0.6 * smoothstep(2.0, 7.0, px));
 if (vSoft > 0.5) vColor *= 0.2 * smoothstep(900.0, 300.0, px);
 vColor = min(vColor, vec3(1.5));
 if (max(vColor.r, max(vColor.g, vColor.b)) < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

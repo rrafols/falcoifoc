@@ -43,7 +43,7 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
   uniform vec4 uFloods[${FLOODS * 2}];
   uniform int uFloodCount;
   uniform sampler2D uFloodReach;
-  float lampsOn() { return smoothstep(0.7, 0.4, uAtm[4].x); }
+  float lampsOn() { return smoothstep(0.75, 0.5, uAtm[4].x); }
   vec3 lampLight(vec3 p, vec3 paint) {
     if (distance(p.xy, cameraPosition.xy) > ${(HALF - 200).toFixed(1)}) return vec3(0.0);
     ivec2 cell = ivec2(floor(p.xy / ${CELL.toFixed(1)}));
@@ -134,6 +134,10 @@ export class Lamps extends THREE.Group {
           // Too small to fill its pixels: dimmer, though less than it should be, as the eye sees them.
           float all = k == 7 || k > 11 ? 1.0 : ${SAMPLE.toFixed(1)}, taken = smoothstep(${FADE.toFixed(1)}, ${DETAIL.toFixed(1)}, d);
           vColor = c * air * smoothstep(0.75, 0.5, DAYLIGHT) * pow(min(1.0, px / 2.0), k > 3 && k < 12 ? 0.5 : 0.3) * ${far ? 'all * taken' : '(1.0 - taken)'};
+          // Low over a city, those near the horizon fall on the same pixels, and would add up to a white band brighter than the streets
+          // below: each gives less, the more of them share its dot. As if there were one in every 25 m square.
+          float crowd = pow(max(2.0, px) * d / uScale, 2.0) / max(abs(cameraPosition.z - p.z) / d, 0.01) / ${far ? (625 * 8).toFixed(1) : '625.0'};
+          if (k < 12 && vSoft < 0.5) vColor *= pow(max(1.0, crowd), -0.6) * (1.0 + 0.6 * smoothstep(2.0, 7.0, px));
           if (vSoft > 0.5) vColor *= 0.2 * smoothstep(900.0, 300.0, px); // not from inside it
           vColor = min(vColor, vec3(1.5));
           if (max(vColor.r, max(vColor.g, vColor.b)) < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
