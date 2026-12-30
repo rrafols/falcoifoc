@@ -768,7 +768,7 @@ function choosePlane(id: PlaneId): void {
 }
 /** The aircraft before or after the chosen one. */
 function nextPlane(by: number): void {
-  const all = options(mySide()), i = all.indexOf(myPlane());
+  const all = lined(), i = all.indexOf(myPlane());
   choosePlane(all[(i + by + all.length) % all.length]);
   $('planes').querySelector<HTMLElement>('[aria-checked=true]')?.focus();
 }
@@ -776,13 +776,16 @@ function nextPlane(by: number): void {
 /** The aircraft still has to be earned. */
 const shut = (id: PlaneId) => arcade && !isDaily() && career.missing(id) > 0;
 const closed = () => shut(myPlane());
+/** The aircraft as the menu shows them: those that can be flown, then the closed ones, the next to open first. */
+const lined = () => options(mySide()).map((id) => ({ id, need: shut(id) ? NEEDS[id] ?? 0 : 0 })).sort((a, b) => a.need - b.need).map(({ id }) => id);
+const progressBar = (id: PlaneId) => `<progress max="${NEEDS[id]}" value="${NEEDS[id]! - career.missing(id)}"></progress>`;
 function drawFly(): void {
   $<HTMLButtonElement>('fly').disabled = closed();
-  $('fly').textContent = t('Fly');
+  $('fly').textContent = closed() ? `🔒 ${t('Locked')}` : t('Fly');
   $('to-plane').textContent = straight() ? t('To the guns') : t('Choose your aircraft');
   document.querySelector<HTMLElement>('#steps [data-go=plane]')!.hidden = straight();
   $('p-need').hidden = !closed();
-  if (closed()) $('p-need').textContent = `🔒 ${t('Opens with {n} more points', { n: number(career.missing(myPlane())) })}`;
+  if (closed()) $('p-need').innerHTML = `<b>🔒 ${t('Locked')}</b>${t('Opens with {n} more points', { n: number(career.missing(myPlane())) })}${progressBar(myPlane())}<small>${number(career.points)} / ${number(NEEDS[myPlane()]!)} · ${t('Every fight earns more.')}</small>`;
 }
 /** Paint schemes, the ones to earn too. */
 function drawPaints(): void {
@@ -844,6 +847,8 @@ function drawOwn(): void {
   number.oninput = () => change({ number: Number(number.value) });
 }
 
+/** Has cannon, that sound deeper than machine guns. */
+const heavy = (p?: Plane | null) => !!p?.spec.guns.some((g) => g.damage >= 4);
 const gainsHtml = (g: Gains) => [
   `<b>${t('+{n} career points', { n: number(g.points) })}</b> (${number(career.points)})`,
   ...g.medals.map((m) => `${m.icon} ${t('New medal: {name}', { name: `<b>${t(m.name)}</b>` })}${m.paint ? ` · ${t('and a new paint scheme')}` : ''}`),
@@ -864,19 +869,33 @@ const openMedals = () => {
 /** The older ones are better known by their type than by their nickname. */
 const shortName = (id: PlaneId) => (/^(Polikarpov|Fiat|Messerschmitt Bf) /.test(SPECS[id].name) ? SPECS[id].name.replace(/^\w+ /, '') : SPECS[id].nick);
 function drawPlanes(): void {
-  const all = options(mySide());
+  const all = lined(), ready = all.filter((id) => !shut(id) && !gone(id)).length, waiting = all.filter(shut);
   if (!all.includes(myPlane())) settings.plane = all[0];
   const mine = myPlane();
-  fill('planes', all.map((id) => {
-    const el = option(`<img src="${picture(faction() === 'red' ? `${id}-red` : id)}" alt="" />${shut(id) ? '<i aria-hidden="true">🔒</i>' : ''}${shortName(id)}${inCampaign() ? ` × ${campaign.hangar[id as keyof Hangar] ?? 0}` : ''}`, false, () => choosePlane(id), shut(id) || gone(id) ? 'shut' : '');
+  /** Stands before its aircraft, as one more card. */
+  const heading = (icon: string, text: string, n: number, more = '', className = '') => {
+    const el = document.createElement('div');
+    el.className = `group ${className}`;
+    el.innerHTML = `<b><i aria-hidden="true">${icon}</i> ${n}</b>${text}${more && `<span>${more}</span>`}`;
+    return el;
+  };
+  const cards: HTMLElement[] = all.map((id) => {
+    const need = shut(id) ? `<i aria-hidden="true">🔒</i>` : '', points = shut(id) ? `<small>${t('{n} points', { n: number(NEEDS[id]!) })}</small>${progressBar(id)}` : '';
+    const el = option(`<span class="pic"><img src="${picture(faction() === 'red' ? `${id}-red` : id)}" alt="" />${need}</span>${shortName(id)}${inCampaign() ? ` × ${campaign.hangar[id as keyof Hangar] ?? 0}` : ''}${points}`, false, () => choosePlane(id), shut(id) || gone(id) ? 'shut' : '');
     el.disabled = gone(id);
     el.removeAttribute('aria-pressed');
     el.setAttribute('role', 'radio');
     el.setAttribute('aria-checked', String(id === mine));
     el.tabIndex = id === mine ? 0 : -1;
-    el.title = SPECS[id].name;
+    el.title = shut(id) ? `${SPECS[id].name}: ${t('Locked')}. ${t('Opens with {n} more points', { n: number(career.missing(id)) })}` : SPECS[id].name;
+    el.setAttribute('aria-label', el.title);
     return el;
-  }));
+  });
+  if (waiting.length) {
+    cards.splice(all.length - waiting.length, 0, heading('🔒', t('Still locked'), waiting.length, t('You have {n} points', { n: number(career.points) }), all.length > 10 ? 'closed first' : 'closed'));
+    if (ready) cards.unshift(heading('✓', t('Ready to fly'), ready));
+  }
+  fill('planes', cards);
   $('p-name').textContent = SPECS[mine].name;
   $('p-about').textContent = arcade ? t(ARCADE_ABOUT[mine]!) : SPECS[mine].about;
   const h = handling(mine, realistic()), bar = (name: string, v: number) => `<span>${name}</span><i style="--v:${Math.round(14 + v * 86)}%"></i>`;
@@ -2025,7 +2044,8 @@ function tick(now: number): void {
   if (running && !killcam.active) radio.update(dt, world instanceof ArcadeWorld ? world : null);
   updateMusic();
   const me = world?.player;
-  audio.update(dt, running && me?.alive && !me.fixed && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, me?.speed ?? 0, !!title?.firing || !!(running && me?.alive && me.controls.fire && me.ammo > 0), me?.spec.guns[0]?.rate ?? 10);
+  audio.update(dt, running && me?.alive && !me.fixed && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, me?.speed ?? 0, !!title?.firing || !!(running && me?.alive && me.controls.fire && me.ammo > 0), me?.spec.guns[0]?.rate ?? 10, heavy(me));
+  if (running) audio.others(world!.planes.filter((p) => p !== me && p.alive && p.controls.fire && p.ammo > 0 && p.spec.guns.length > 0), camera, heavy);
   // The siren of the nearest dive bomber.
   const diver = running && world instanceof ArcadeWorld ? Math.min(...world.divers.map((p) => p.pos.distanceTo(camera.position))) : Infinity;
   audio.siren(diver, running && world instanceof ArcadeWorld ? Math.max(0, ...world.divers.map((p) => p.speed)) : 0);

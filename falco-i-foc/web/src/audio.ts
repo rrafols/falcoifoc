@@ -4,6 +4,24 @@ import { Music } from './music';
 
 export type Sound = 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'gun' | 'cannon';
 
+/** How loud one's own guns are. */
+const GUNS = 0.75;
+/** One round: the crack, the thump behind it and the rattle of the breech. */
+function round(c: BaseAudioContext, heavy: boolean): AudioBuffer {
+  const R = c.sampleRate, n = Math.floor(R * (heavy ? 0.3 : 0.2)), b = c.createBuffer(1, n, R), x = b.getChannelData(0);
+  const [low, drop, thump, crack] = heavy ? [55, 150, 17, 32] : [80, 210, 30, 46];
+  let phase = 0, smooth = 0, slow = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / R, white = Math.random() * 2 - 1;
+    phase += (2 * Math.PI * (low + drop * Math.exp(-t * 60))) / R;
+    smooth += (white - smooth) * (heavy ? 0.42 : 0.6);
+    slow += (smooth - slow) * 0.03;
+    const click = t > 0.022 && t < 0.03 ? 0.25 * white : 0;
+    x[i] = Math.tanh(1.7 * (Math.sin(phase) * Math.exp(-t * thump) + 1.5 * (smooth - slow) * Math.exp(-t * crack) + click)) * Math.min(1, (n - i) / 400);
+  }
+  return b;
+}
+
 export class Audio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -13,7 +31,12 @@ export class Audio {
   private rain!: { gain: GainNode; filter: BiquadFilterNode };
   music: Music | null = null;
   private howl!: { osc: OscillatorNode[]; gain: GainNode };
-  private gunTimer = 0;
+  /** One round each: [machine guns, cannon], a few of each so that they don't sound like a machine. */
+  private rounds: AudioBuffer[][] = [[], []];
+  private guns!: GainNode;
+  /** When the next round goes off, by who fires. */
+  private nextRound = 0;
+  private theirs = new WeakMap<object, number>();
   private hitAgo = 0;
   private booms: number[] = [];
   private _volume = 0.6;
@@ -35,6 +58,11 @@ export class Audio {
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    this.guns = c.createGain();
+    this.guns.gain.value = GUNS;
+    this.guns.connect(this.master);
+    this.rounds = [false, true].map((heavy) => Array.from({ length: 4 }, () => round(c, heavy)));
 
     const gain = c.createGain(), filter = c.createBiquadFilter();
     gain.gain.value = 0;
@@ -187,7 +215,7 @@ export class Audio {
   }
 
   /** Continuous sounds. `power` 0..1 (0 = silent), `speed` in m/s. */
-  update(dt: number, power: number, speed: number, firing: boolean, rate: number): void {
+  update(dt: number, power: number, speed: number, firing: boolean, rate: number, heavy = false): void {
     this.hitAgo += dt;
     if (!this.ctx) return;
     const t = this.ctx.currentTime, e = this.engine;
@@ -196,13 +224,39 @@ export class Audio {
     e.osc[1].frequency.setTargetAtTime(f * 0.5, t, 0.1);
     e.osc[2].frequency.setTargetAtTime(f * 1.51, t, 0.1);
     e.filter.frequency.setTargetAtTime(220 + 520 * power, t, 0.1);
-    e.gain.gain.setTargetAtTime(power > 0 ? 0.07 + 0.11 * power : 0, t, 0.15);
+    // One's own guns drown the engine a little.
+    e.gain.gain.setTargetAtTime(power > 0 ? (0.07 + 0.11 * power) * (firing ? 0.7 : 1) : 0, t, firing ? 0.03 : 0.15);
     this.wind.filter.frequency.setTargetAtTime(300 + speed * 6, t, 0.2);
     this.wind.gain.gain.setTargetAtTime(power > 0 ? Math.min(0.35, (speed / 170) ** 2 * 0.3) : 0, t, 0.2);
-    this.gunTimer -= dt;
-    if (firing && this.gunTimer <= 0) {
-      this.gunTimer = 1 / Math.min(rate, 16);
-      this.burst(1500, 0.8, 0.09, 0.5, 'lowpass', (Math.random() - 0.5) * 0.2);
+    if (firing) this.nextRound = this.fire(this.nextRound, rate, heavy, 1, 0, 0);
+  }
+
+  /** The guns of the others, the three nearest: from their side, later and duller the farther they are. */
+  others<T extends { pos: THREE.Vector3; spec: { guns: { rate: number }[] } }>(firing: T[], camera: THREE.Camera, heavy: (p: T) => boolean): void {
+    if (!this.ctx) return;
+    const near = firing.map((p) => ({ p, d: p.pos.distanceTo(camera.position) })).filter(({ d }) => d < 900).sort((a, b) => a.d - b.d).slice(0, 3);
+    for (const { p, d } of near) {
+      const x = p.pos.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert()).x / Math.max(d, 1);
+      this.theirs.set(p, this.fire(this.theirs.get(p) ?? 0, p.spec.guns[0].rate, heavy(p), Math.min(0.8, 1.7 / (1 + d / 130)), x * 0.8, d));
     }
+  }
+  /** The rounds of the next moments, on the beat whatever the frame rate; returns when the following one is due. */
+  private fire(next: number, rate: number, heavy: boolean, level: number, pan: number, distance: number): number {
+    const c = this.ctx!, t = c.currentTime, step = 1 / Math.min(rate, 20);
+    for (next = Math.max(next, t); next < t + 0.05; next += step) {
+      const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), of = this.rounds[+heavy];
+      s.buffer = of[Math.floor(Math.random() * of.length)];
+      s.playbackRate.value = 0.95 + Math.random() * 0.1;
+      g.gain.value = level * (0.85 + Math.random() * 0.15);
+      p.pan.value = Math.max(-1, Math.min(1, pan + (Math.random() - 0.5) * 0.15));
+      if (distance > 60) {
+        const f = c.createBiquadFilter();
+        f.frequency.value = 7000 / (1 + distance / 150);
+        s.connect(f).connect(g);
+      } else s.connect(g);
+      g.connect(p).connect(this.guns);
+      s.start(next + distance / 340);
+    }
+    return next;
   }
 }
