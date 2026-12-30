@@ -53,10 +53,8 @@ Every build (`build` or `build:pages`) has a version, `major.minor.yymmddhhmmssS
 the build, to the millisecond, and the first two come from `version` in the app's `package.json`. It is printed when
 building and shown in the credits of the combat menu and in the flight sim's help (`H`).
 
-Production builds go through `scripts/obfuscate.mjs`: our property names are replaced and texts and shaders
-scrambled (not the libraries, and at no cost per frame). `npm run dev` is not affected. Anything kept in
-localStorage must be marked `/* @saved */` where its keys are written, or players lose it with the next build.
-To read an error report, look the names up in `<app>/node_modules/.obfuscate/names.json` from that build.
+Production builds are minified by Vite, and `scripts/small-shaders.mjs` takes the comments and indentation out of the
+shaders marked `/* glsl */`. Nothing is obfuscated.
 
 The builds use relative paths. The flight sim's copies the 3D city index, and keeps only LiDAR elevation models
 under 50 MB (point clouds are left out). To publish: repository **Settings → Pages → Build and

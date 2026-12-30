@@ -1,12 +1,10 @@
 import { defineConfig, parseSync } from 'vite';
-import { obfuscate } from '../scripts/obfuscate.mjs';
+import { smallShaders } from '../scripts/small-shaders.mjs';
 import { version } from '../scripts/version.mjs';
 
-const obfuscated = obfuscate({ root: import.meta.dirname, parse: parseSync });
-
 export default defineConfig({
-  plugins: [obfuscated(), version({ root: import.meta.dirname, name: 'Flight sim' })],
-  worker: { format: 'es', plugins: () => [obfuscated()] },
+  plugins: [smallShaders(parseSync), version({ root: import.meta.dirname, name: 'Flight sim' })],
+  worker: { format: 'es', plugins: () => [smallShaders(parseSync)] },
   optimizeDeps: { include: ['laz-perf/lib/worker/laz-perf.js'] },
   server: { port: 5174 },
 });

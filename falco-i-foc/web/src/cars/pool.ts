@@ -40,8 +40,8 @@ export function setCarReflections(t: THREE.Texture): void {
   for (const m of painted) m.envMap = t;
 }
 
-/* @saved */ interface Listed { id: string; ahead: number[][]; behind: number[][]; levels: Level[] }
-/* @saved */ interface Level { vertices: number; indices: number; position: number; normal: number; stuff: number; index: number }
+interface Listed { id: string; ahead: number[][]; behind: number[][]; levels: Level[] }
+interface Level { vertices: number; indices: number; position: number; normal: number; stuff: number; index: number }
 type Batch = THREE.InstancedMesh & { paint: THREE.InstancedBufferAttribute };
 
 /** What is drawn flat on the road: a shadow under each car by day, the light of its lamps ahead of it by night. */

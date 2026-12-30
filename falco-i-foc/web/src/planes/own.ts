@@ -2,7 +2,6 @@
 // be used wherever the name of a paint scheme can. The emblems are vector drawings: only M, L, Q, C and Z, always absolute.
 
 export type Pattern = 'plain' | 'blotches' | 'splinter' | 'tiger';
-/* @saved */
 export interface OwnPaint {
   top: string;
   /** Second colour, of the pattern. */

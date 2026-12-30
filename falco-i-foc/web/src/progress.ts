@@ -22,7 +22,6 @@ interface Flight {
 }
 /** `own`: the one the player has painted. */
 export type Chosen = Scheme | 'blue' | 'own';
-/* @saved */
 interface Saved {
   points: number;
   kills: number;

@@ -19,7 +19,6 @@ export const STAGES = BLUE_STAGES.length;
 /** Experience for each rank: novice, trained, veteran, ace. */
 const RANKS = [0, 3, 7, 13];
 
-/* @saved */
 export interface Wingman {
   name: string;
   xp: number;
@@ -32,14 +31,12 @@ export interface Wingman {
   end: string;
 }
 /** The player's own page. */
-/* @saved */
 export interface Own {
   kills: number;
   flown: number;
   /** Aircraft lost. */
   downs: number;
 }
-/* @saved */
 interface Saved {
   version: 2;
   stage: number;
