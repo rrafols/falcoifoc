@@ -26,6 +26,7 @@ npm run build:pages   # static build for GitHub Pages → ../docs/flightsim (no 
 | F | save a screenshot (PNG) of the view, without the aircraft, route markers or panels |
 | X | wireframe: city meshes as edges, terrain as its triangle grid (tile borders only where the grid is denser than 3 px) |
 | L | copy the current position as a `places.ts` line (also `where()` in the browser console) |
+| G | go to a location: paste what L copies, coordinates (latitude, longitude, altitude, heading) or a Google Maps link |
 | P / H | pause / help |
 
 A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle, A / B toggle turbo / super turbo.

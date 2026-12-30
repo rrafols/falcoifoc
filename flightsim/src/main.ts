@@ -15,6 +15,7 @@ import { CLOUD_HEIGHT, TIMES, Weather, WEATHERS, type TimeId, type WeatherId } f
 import { AutoQuality, SceneOutput } from './output';
 import { Minimap } from './minimap';
 import { WORLD_ORIGIN, fromUTM, toUTM } from './geo';
+import { readLocation } from './location';
 import * as statistics from '../../shared/analytics';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -306,6 +307,39 @@ function goTo(i: number, chosen = true) {
   camInit = false;
 }
 
+// ---------- To any location (key G): what key L copies, coordinates or a map link ----------
+const gotoEl = $('goto'), gotoText = $<HTMLInputElement>('goto-text'), gotoError = $('goto-error');
+function askLocation() {
+  document.exitPointerLock();
+  gotoEl.hidden = false;
+  gotoError.hidden = true;
+  // Later, or the G itself would be written there.
+  setTimeout(() => (gotoText.focus(), gotoText.select()));
+}
+function closeLocation() {
+  gotoEl.hidden = true;
+  gotoText.blur();
+}
+gotoEl.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const at = readLocation(gotoText.value), there = at && at.lat > 39 && at.lat < 44.5 && at.lon > -2 && at.lon < 5.5;
+  if (!there) {
+    gotoError.textContent = at ? 'That is too far from Catalonia' : 'Not a location. Try 41.2106, 1.6581';
+    gotoError.hidden = false;
+    return;
+  }
+  const [E, N] = toUTM(at.lat, at.lon), heading = at.heading ?? aircraft.heading, alt = at.alt ?? aircraft.position.z;
+  aircraft.reset(new THREE.Vector3(E - WORLD_ORIGIN[0], N - WORLD_ORIGIN[1], alt), heading, 60);
+  resetClouds();
+  camInit = false;
+  closeLocation();
+  toast(`${at.lat.toFixed(4)}, ${at.lon.toFixed(4)}`, 1500);
+});
+gotoText.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeLocation();
+});
+$('goto-close').addEventListener('click', closeLocation);
+
 // ---------- Cameras ----------
 type CamMode = 'chase' | 'cockpit' | 'cinematic';
 const camModes: CamMode[] = ['chase', 'cockpit', 'cinematic'];
@@ -387,6 +421,7 @@ input.onKey = (code) => {
     void navigator.clipboard?.writeText(w.place).catch(() => {});
     toast(`Position copied<br><small class="mono">${w.place}</small>`);
   }
+  else if (code === 'KeyG') askLocation();
   else if (/^Digit[1-9]$/.test(code)) goTo(Number(code.slice(5)) - 1);
   if (!help.hidden && code !== 'KeyH') help.hidden = true;
 };
