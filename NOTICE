@@ -24,7 +24,9 @@ https://creativecommons.org/licenses/by/4.0/):
     Open Data BCN, CC BY 4.0, https://opendata-ajuntament.barcelona.cat/; heights, widths and the
     ground from LiDAR territorial v3r1; transformed. All other trees, there and in Girona, Tarragona,
     Vilanova, Núria and Montserrat, are from that LiDAR alone)
-  - any COPC point clouds and elevation grids built by the scripts
+  - docs/flightsim/regions/pedraforca.dem.bin  (elevation grid of Pedraforca, from
+    LiDAR territorial v3r1)
+  - any other COPC point clouds and elevation grids built by the scripts
     (viewer*/scripts/build-copc.sh, flightsim/scripts/build-region.sh)
 
 Credit: LiDAR territorial v3r1, Orthophoto of Catalonia and 3D city models of
@@ -32,10 +34,37 @@ the Institut Cartogràfic i Geològic de Catalunya (ICGC), used under a CC BY 4.
 license. Point clouds converted to COPC; 3D city tileset indexes merged; meshes
 reprojected to ETRS89 / UTM 31N in the browser.
 
+Licence of LiDAR territorial, on its product page:
+https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial
 ICGC terms of re-use:
 https://www.icgc.cat/en/ICGC/Public-Information/Transparency/Re-use-information
 The 3D city models are assumed to fall under ICGC's general CC BY 4.0 terms;
 ICGC does not state this for them explicitly.
+
+Data from OpenStreetMap
+-----------------------
+© OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+
+The following are NOT covered by the Apache License. They are derived from
+OpenStreetMap and are made available under the Open Database License (ODbL)
+1.0, https://opendatacommons.org/licenses/odbl/1-0/:
+
+  - combat/public/roads/  (roads and streets for the cars)
+  - combat/public/rails/  (railway lines and stations)
+  - combat/public/lamps/ and combat/src/floodlit.ts  (street lamps placed along
+    the streets, main roads, outlines of floodlit places)
+  - combat/public/water/  (distance to the shore, from coastlines and water)
+  - flightsim/public/lamps/  (street lamps placed along the streets, floodlit
+    places, runways and other lights; from an extract by Geofabrik)
+  - ios/Packages/Terrain/Sources/Terrain/Lamps/  (from combat/public/lamps/)
+  - the copies of these files in the builds under docs/
+
+Changes: selected, reprojected to ETRS89 / UTM 31N, simplified and converted to
+compact formats; the lamps are placed at regular distances, not surveyed. The
+scripts that make them are combat/scripts/build-roads.mjs, build-rails.mjs,
+build-lamps.mjs and build-water.py, and flightsim/scripts/build-lamps.mjs.
+If you publish a changed version of these files, the ODbL asks you to offer it
+under the ODbL too.
 
 Other data used at runtime (not included)
 -----------------------------------------

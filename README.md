@@ -107,9 +107,9 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 
 | Data | Source | Used by |
 |---|---|---|
-| LiDAR territorial v3r1 (2021–2023), lidarcat v01 (2015) | ICGC, `datacloud.icgc.cat` | viewers; flightsim LiDAR regions |
+| LiDAR territorial v3r1 (2021–2023), lidarcat v01 (2015) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | viewers; flightsim LiDAR regions; heights of trees, roofs and façades in combat |
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
-| Streets, stadiums, monuments, airports (lights at night) | © OpenStreetMap contributors, ODbL; extract by Geofabrik | flightsim, combat |
+| Streets, stadiums, monuments, airports (lights at night); in combat also roads, railways and shorelines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); extract by Geofabrik (flightsim), Overpass API (combat) | flightsim, combat, ios |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |
 | Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain |
 | Orthophotos of France | IGN France, [Géoplateforme](https://geoservices.ign.fr/), Licence Ouverte 2.0 | flightsim terrain in France |
@@ -132,5 +132,8 @@ the attribution listed on the AWS registry page. The apps show © ICGC on screen
 ## License
 
 The code is licensed under the [Apache License 2.0](LICENSE). The ICGC-derived data
-(`flightsim/public/cities/` and anything the scripts build from ICGC LiDAR) stays under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and needs the credit above; see [NOTICE](NOTICE).
+(the city indexes in `flightsim/public/cities/` and `combat/public/cities/`, the LiDAR heights in `combat/public/trees/`,
+`towns/` and `facades/`, and anything else the scripts build from ICGC LiDAR) stays under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and needs the credit above.
+The data derived from OpenStreetMap (roads, railways, lamps and shorelines) is under the
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [NOTICE](NOTICE) lists the files.
