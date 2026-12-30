@@ -836,7 +836,6 @@ export const es: Record<string, string> = {
   'May we count visits with Google Analytics? It uses cookies, and tells Google which battles are played, on what kind of device and roughly from where. There are no ads, and the game is the same without it.': '¿Podemos contar las visitas con Google Analytics? Usa cookies y le dice a Google qué batallas se juegan, en qué tipo de dispositivo y más o menos desde dónde. No hay anuncios, y el juego es el mismo sin esto.',
   'Accept': 'Aceptar',
   'No, thanks': 'No, gracias',
-  'How Google uses the data': 'Cómo usa Google los datos',
   'Privacy': 'Privacidad',
   'Visit statistics (Google Analytics)': 'Estadísticas de visitas (Google Analytics)',
 };

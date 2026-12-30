@@ -65,7 +65,7 @@ deployment → Deploy from a branch → `main` / `/docs`**.
 `shared/analytics.ts` can count visits with Google Analytics on the published site, and which battles, places and
 routes are played. It is off while `ID` there is empty. Nothing is loaded from Google until the player accepts, and it
 can be turned off in the settings. It only works on the addresses in `HOSTS`: if you publish your own copy, use your own
-ID and address, or leave it empty.
+ID and address, or leave it empty, and change `docs/privacy.html`, which says who runs the site and how to contact them.
 
 ## Data that is not in the repository
 

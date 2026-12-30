@@ -187,7 +187,7 @@ $<HTMLInputElement>('invert').addEventListener('change', (e) => {
 // ---------- Visit statistics ----------
 statistics.ask({
   question: 'May we count visits with Google Analytics? It uses cookies, and tells Google which places and routes are flown, on what kind of device and roughly from where. There are no ads, and the flight sim is the same without it.',
-  yes: 'Accept', no: 'No, thanks', more: 'How Google uses the data',
+  yes: 'Accept', no: 'No, thanks', more: 'Privacy', link: '../privacy.html#en',
 });
 $('statistics-row').hidden = !statistics.available;
 {

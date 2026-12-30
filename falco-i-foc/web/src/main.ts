@@ -1175,10 +1175,13 @@ function speakIn(lang: Lang): void {
   if (mode === 'paused') show('paused');
 }
 markLanguage();
-const askStatistics = () => statistics.ask({
-  question: t('May we count visits with Google Analytics? It uses cookies, and tells Google which battles are played, on what kind of device and roughly from where. There are no ads, and the game is the same without it.'),
-  yes: t('Accept'), no: t('No, thanks'), more: t('How Google uses the data'),
-});
+const askStatistics = () => {
+  $<HTMLAnchorElement>('privacy').href = `../privacy.html#${settings.lang}`;
+  statistics.ask({
+    question: t('May we count visits with Google Analytics? It uses cookies, and tells Google which battles are played, on what kind of device and roughly from where. There are no ads, and the game is the same without it.'),
+    yes: t('Accept'), no: t('No, thanks'), more: t('Privacy'), link: `../privacy.html#${settings.lang}`,
+  });
+};
 askStatistics();
 $('s-statistics').hidden = !statistics.available;
 $('statistics').onchange = () => statistics.allow($<HTMLInputElement>('statistics').checked);

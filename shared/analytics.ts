@@ -44,6 +44,9 @@ function start(): void {
   loaded = true;
   gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
   gtag('js', new Date());
+  // Goes with everything that is counted. Both pages show it, written there by scripts/version.mjs.
+  const version = /\d+\.\d+\.\w+/.exec(document.getElementById('version')?.textContent ?? '')?.[0] ?? 'unknown';
+  gtag('set', { build_version: version });
   gtag('config', ID, { cookie_domain: 'none', cookie_path: FOLDER, allow_google_signals: false, allow_ad_personalization_signals: false });
   const script = document.createElement('script');
   script.async = true;
@@ -77,7 +80,7 @@ export function count(event: string, about: Record<string, string | number> = {}
 }
 
 /** Starts counting if the player has accepted, or asks. Call it again to change the language of the question. */
-export function ask(texts: { question: string; yes: string; no: string; more: string }): void {
+export function ask(texts: { question: string; yes: string; no: string; more: string; link: string }): void {
   if (!available || on) return;
   const said = answer();
   if (said === 'yes') return start();
@@ -88,7 +91,7 @@ export function ask(texts: { question: string; yes: string; no: string; more: st
   bar.setAttribute('aria-label', 'Google Analytics');
   bar.style.cssText = 'position:fixed;z-index:20;left:50%;bottom:12px;transform:translateX(-50%);box-sizing:border-box;width:min(620px,calc(100vw - 24px));padding:12px 16px;border:1px solid #ffffff40;border-radius:10px;background:#121920f5;color:#eef3f8;font:13px/1.5 system-ui,sans-serif;text-align:left';
   const link = document.createElement('a');
-  link.href = 'https://policies.google.com/technologies/partner-sites';
+  link.href = texts.link;
   link.target = '_blank';
   link.rel = 'noopener';
   link.textContent = texts.more;
