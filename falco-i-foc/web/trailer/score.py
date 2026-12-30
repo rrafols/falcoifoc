@@ -388,6 +388,10 @@ def pass_by(t0, near, speed, gain, f0=92, side=1, seconds=None, start=None, alon
     return begin, np.stack([y * np.cos((pan + 1) * np.pi / 4), y * np.sin((pan + 1) * np.pi / 4)])
 
 
+# How far the guns stand out from the other effects.
+GUNS = 1.7
+
+
 def guns(seconds, rate=19, far=0.0):
     n = int((seconds + 0.4) * R)
     x = np.zeros(n)
@@ -396,7 +400,7 @@ def guns(seconds, rate=19, far=0.0):
         i = int((at + rng.uniform(0, 0.008)) * R)
         shot = np.sin(2 * np.pi * np.cumsum(70 + 190 * np.exp(-t * 60)) / R) * np.exp(-t * 34) + filtered(rng.standard_normal(len(t)), 250, 5500 - 3800 * far) * np.exp(-t * 48) * 1.1
         x[i : i + len(t)] += shot[: n - i] * rng.uniform(0.75, 1)
-    return np.tanh(x * 1.5)
+    return np.tanh(x * 1.7) * GUNS
 
 
 def blast(seconds=2.4):
@@ -705,7 +709,7 @@ if __name__ == "__main__":
     # Bring both to a level, then let the blows and the guns push the music aside a little.
     level = lambda x: np.sqrt(np.mean(x[:, int(START["clouds"] * R) : int(START["title"] * R)] ** 2))
     m *= 0.16 / level(m)
-    s *= 0.085 / level(s)
+    s *= 0.125 / level(s)
     # It starts as a whisper, so that the sky can open; contact holds its breath again.
     t = np.arange(N) / R
     c = START["contact"]
@@ -713,7 +717,7 @@ if __name__ == "__main__":
     m *= quiet
     s *= np.interp(t, (0, 8.4, 8.6, 12.4, 12.5), (0.4, 0.5, 0.8, 0.8, 1))
     push = filtered(np.abs(s).sum(0), None, 5)
-    m *= 1 / (1 + 1.1 * np.clip(push - 0.12, 0, 1))
+    m *= 1 / (1 + 1.6 * np.clip(push - 0.12, 0, 1))
     # A little more of the middle and the top: many will hear it from a phone.
     x = np.stack([filtered(c, 26, 19000) + 0.4 * filtered(c, 900, 9000, 1) for c in m + s])
     x = np.tanh(x * 1.15)
