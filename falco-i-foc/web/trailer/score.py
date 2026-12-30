@@ -287,7 +287,8 @@ def music():
         m.add(at, brass(low * tone, 0.5, 0.012, 0.1, 1800), 0.36, room=0.3)
 
     # Three times the theme in the minor, high above: as they attack, a tone up when they are hunted, and with everything at the end.
-    for start, tone, heavy, till in ((f, 1.0, 1.0, 7), (f + 7, UP, 1.05, 7), (f + 14, UP * 2 ** (1 / 12), 1.1, min(7, START["bombers"] - f - 14)), (START["attack"], 1.0, 1.15, START["aircraft"] - START["attack"])):
+    rounds = [(f + 7 * k, tone, 1 + 0.04 * k, min(7, START["bombers"] - f - 7 * k)) for k, tone in enumerate((1.0, UP, UP * 2 ** (1 / 12), UP * UP))]
+    for start, tone, heavy, till in (*rounds, (START["attack"], 1.0, 1.15, START["rainbow"] - START["attack"])):
         for i, (low, up) in enumerate(minor[: int(till)]):
             bar(start + i, hz(low), [hz(x) for x in up], tone, heavy)
         for at, note, long in tune:
@@ -300,6 +301,7 @@ def music():
                 m.add(start + at, brass(hz(note), long + 0.05, 0.03, 0.1, 3800), 0.09, pan=0.2, room=0.5)
     m.add(f + 7, boom(2), 0.6, room=0.3)
     m.add(f + 14, boom(2), 0.6, room=0.3)
+    m.add(f + 21, boom(2), 0.6, room=0.3)
     # The bombers: everything stops but a slow, heavy step.
     g = START["bombers"]
     stop = START["attack"] - g
@@ -316,6 +318,18 @@ def music():
             m.add(g + k / 8, drum(0.7), 0.2 + 0.05 * (k - 18), room=0.25)
     m.add(g + stop - 1.2, riser(1.2, 500, 9000), 0.36, room=0.1)
     m.add(START["attack"], boom(2.4), 0.8, room=0.3)
+    # Rain and sun: the major comes back for a moment, and the theme with it.
+    w = START["rainbow"]
+    long = START["aircraft"] - w
+    m.add(w, boom(3), 0.5, room=0.8)
+    for at, low, up in ((0, "G1", ("G3", "B3", "D4", "G4", "B4")), (long / 2, "D2", ("F#3", "A3", "D4", "F#4", "A4"))):
+        m.add(w + at, strings(hz(low), long / 2 + 0.2, 0.08, 0.3, 900), 0.32, room=0.4)
+        for x in up:
+            m.add(w + at, strings(hz(x), long / 2 + 0.25, 0.15, 0.3, 3200), 0.09, room=0.7)
+            m.add(w + at, choir(hz(x), long / 2 + 0.25, 0.2, 0.3), 0.09, room=1.0)
+    for at, note, n in ((0, "D4", 0.5), (0.5, "A4", 0.5), (1, "B4", 0.5), (1.5, "F#5", 0.75), (2.25, "E5", 0.25), (2.5, "D5", 0.5)):
+        for octave, g in ((1, 0.3), (0.5, 0.22)):
+            m.add(w + at, brass(hz(note) * octave, n + 0.1, 0.04, 0.15, 3000), g, pan=0.1, room=0.7)
     # Two blows for two numbers, and the climb to the last.
     for at, low, up in ((START["aircraft"], "Bb1", ("Bb3", "D4", "F4", "Bb4", "D5")), (START["places"], "C2", ("C4", "E4", "G4", "C5", "E5"))):
         m.add(at, boom(1.6), 0.85, room=0.3)
@@ -560,9 +574,29 @@ def effects():
     c = START["burst"]
     s.add(*pass_by(c, 14, 0, 0.42, 98, start=(c, c + 1.5)), room=0.1)
     s.add(c + 0.12, guns(1.15, 24), 0.62, room=0.15)
-    c = START["hit"]
-    s.add(*pass_by(c + 0.5, 25, 60, 0.4, 82, -1, start=(c, c + 1.5)), room=0.2)
-    s.add(when("hit", 0.32), blast(), 0.95, room=0.35)
+    # Slowly: every round is heard as it goes through the wing (RIPS in shots.ts), and then the wing goes.
+    c, e = START["hit"], END["hit"]
+    s.add(*pass_by(c + 0.9, 20, 30, 0.42, 46, -1, start=(c, e)), room=0.3)
+    s.add(c, wind(e - c), 0.6, room=0.3)
+    for k in (0.1, 0.15, 0.2, 0.26, 0.31, 0.36, 0.41, 0.46, 0.51, 0.56):
+        at = when("hit", k)
+        s.add(at, blast(0.35), 0.34, pan=0.3, room=0.25)
+        s.add(at, tick(620 + 900 * (k * 7 % 1)), 0.5, pan=0.3, room=0.3)
+    s.add(when("hit", 0.66), blast(2.6), 1.0, room=0.45)
+    # Over the traffic of the Passeig de Colom.
+    c, e = START["road"], END["road"]
+    s.add(*pass_by(c, 14, 0, 0.42, 106, start=(c, e)), room=0.4)
+    s.add(*pass_by(c, 24, 0, 0.24, 97, -1, start=(c, e)), room=0.4)
+    for a, z in ((0.2, 0.8), (1.15, 1.8)):
+        s.add(c + a, guns(z - a, 22), 0.42, room=0.45)
+    for k, f0, side in ((0.25, 392, 0.6), (0.85, 330, -0.7), (1.0, 415, 0.3), (1.6, 349, -0.4)):
+        s.add(c + k, horn(f0), 0.14, pan=side, room=0.4)
+    # Fog swallows sounds.
+    c, e = START["fog"], END["fog"]
+    s.add(*pass_by(c, 16, 0, 0.4, 104, start=(c, e)), room=0.5)
+    at, x = pass_by(c, 30, 0, 0.3, 92, -1, start=(c, e))
+    s.add(at, two(x, high=900) * np.interp(np.arange(x.shape[-1]) / R, (0, 1.2, 2), (1, 0.8, 0.1)), room=0.8)
+    s.add(c + 0.15, guns(0.6, 22), 0.42, room=0.6)
     c, e = START["scissors"], END["scissors"]
     for off, f0, side in ((0.35, 108, 1), (0.95, 98, -1), (1.55, 112, 1)):
         s.add(*pass_by(c + off, 14, 95, 0.5, f0, side, start=(c, e)), room=0.15)
@@ -590,14 +624,16 @@ def effects():
     s.add(when("train", 1.5), whistle(1.05), 0.24, pan=0.4, room=0.6)
     for a, z in ((0.2, 0.8), (1.25, 2.2)):
         s.add(when("train", a), guns((z - a) / PACE["train"], 22), 0.42, room=0.3)
-    c, e = START["seachase"], END["seachase"]
-    s.add(*pass_by(c, 14, 0, 0.42, 106, start=(c, e)), room=0.05)
-    s.add(*pass_by(c, 24, 0, 0.22, 97, -1, start=(c, e)), room=0.05)
-    s.add(c, water(e - c), 0.4, room=0.1)
-    s.add(c + 0.3, radio(1.6), 0.2, pan=-0.3, room=0.05)
-    for k, long in ((0.15, 0.4), (1.1, 0.75)):
-        s.add(c + k, guns(long, 20, 0.5), 0.34, pan=0.25, room=0.2)
-        s.add(c + k + 0.12, water(long + 0.4), 0.5, pan=-0.2, room=0.2)
+    # Hunted, into the cloud: there everything goes dull.
+    c, e = START["hide"], END["hide"]
+    dull = lambda x: two(x, high=5200) * np.interp(np.arange(x.shape[-1]) / R, (0, 1.35, 1.75), (1, 1, 0.45))
+    for near, g, f0, side in ((14, 0.44, 106, 1), (22, 0.26, 97, -1)):
+        at, x = pass_by(c, near, 0, g, f0, side, start=(c, e))
+        s.add(at, dull(x), room=0.1)
+    s.add(c, wind(e - c), 0.7, room=0.2)
+    s.add(c + 0.3, radio(1.4), 0.2, pan=-0.3, room=0.05)
+    for k, long in ((0.0, 0.6), (0.95, 0.75)):
+        s.add(c + k, guns(long, 20, 0.4), 0.36, pan=0.25, room=0.25)
     # Low towards the ship and over it; the torpedo goes in, runs, and strikes.
     c, e = START["torpedo"], END["torpedo"]
     s.add(*pass_by(c + 0.5, 24, 95, 0.55, 106, 1, start=(c, e)), room=0.2)
@@ -628,6 +664,10 @@ def effects():
     s.add(*pass_by(c + 0.6, 22, 60, 0.45, 57, -1, start=(c, e)), room=0.25)
     s.add(c + 0.25, blast(1.4), 0.8, room=0.4)
     s.add(c + 0.8, blast(1.0), 0.45, pan=-0.3, room=0.4)
+    c, e = START["rainbow"], END["rainbow"]
+    s.add(*pass_by(c, 22, 0, 0.3, 84, 1, start=(c, e)), room=0.3)
+    s.add(c, rain(e - c), 0.3, room=0.3)
+    s.add(c + 0.2, thunder(2.6), 0.22, pan=-0.6, room=0.9)
     for shot, off in (("aircraft", 0.8), ("places", 0.2)):
         s.add(*pass_by(START[shot] + off, 20, 150, 0.45, 102, 1, start=(START[shot], END[shot])), room=0.2)
     c = START["flyby"]

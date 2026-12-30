@@ -9,10 +9,15 @@ import type { Battle } from '../src/battles';
 import { Cities } from '../src/cities';
 import { CityLights } from '../src/citylights';
 import { Clouds } from '../src/clouds';
+import { bulletHole, Damage, holeScale } from '../src/damage';
 import { Effects } from '../src/effects';
+import { Facades } from '../src/facades';
 import { Fleet } from '../src/fleet';
 import { setZone, toUTM } from '../src/geo';
+import { Landmarks, SITES } from '../src/landmarks';
 import { SceneOutput } from '../src/output';
+import type { Plane } from '../src/plane';
+import type { Torn } from '../src/planes/torn';
 import { setReflections } from '../src/planes/coded';
 import type { PlaneModel } from '../src/planes/model';
 import { useCompression } from '../src/planes/paint';
@@ -20,6 +25,7 @@ import { SPECS, type PlaneId, type PlaneSpec, type Side } from '../src/planes/sp
 import { Sea } from '../src/sea';
 import { createSky, HORIZON, installHaze, skyReflections, skyTime, SUN_DIR } from '../src/sky';
 import { useModernPhotos } from '../src/terrain/photos';
+import { Streets } from '../src/streets';
 import { hasTown, Town } from '../src/town';
 import { openWater } from '../src/water';
 import { paleRock, Terrain, terrainUniforms } from '../src/terrain/terrain';
@@ -27,8 +33,9 @@ import { Tracers, type Bullet } from '../src/tracers';
 import { Traffic } from '../src/traffic';
 import { VEHICLES } from '../src/trains/models';
 import { Trains } from '../src/trains/run';
+import { Trees } from '../src/trees';
 import { runUploads } from '../src/uploads';
-import { Weather, type TimeId, type WeatherId } from '../src/weather';
+import { MIST, Weather, type TimeId, type WeatherId } from '../src/weather';
 import type { Path } from './path';
 
 const V = THREE.Vector3;
@@ -57,7 +64,8 @@ export interface Look {
   /** An old film: 1 = black and white, with its scratches; as it falls to 0, colour spreads from the middle. */
   mono?: number;
 }
-const LAMPS = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'tarragona'];
+const LAMPS = ['barcelona', 'nuria', 'pedraforca', 'montserrat', 'tarragona', 'girona'];
+const WOODS = ['vilanova', 'montserrat', 'nuria', 'barcelona'];
 export const LOOK: Look = { exposure: 1.06, contrast: 1.12, saturation: 1.1, low: [0.96, 1, 1.07], high: [1.05, 1, 0.94], bloom: 0.3, vignette: 0.26 };
 
 /** An aircraft on a path. */
@@ -73,6 +81,10 @@ export class Actor {
   /** Smoke 0..1, and fire. */
   smoke = 0;
   burning = false;
+  /** Its bullet holes. */
+  torn?: Torn[];
+  marked = false;
+  private damage: Damage | null = null;
   private rolled = 0;
   constructor(readonly spec: PlaneSpec, readonly side: Side, readonly model: PlaneModel, public path: Path) {
     this.holder.add(model.root);
@@ -85,6 +97,12 @@ export class Actor {
     const roll = Math.atan2(this.left.z, this.up.z), turn = dt > 0 ? THREE.MathUtils.clamp((((roll - this.rolled + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / dt / 2.5, -1, 1) : 0;
     this.rolled = roll;
     this.model.animate({ dt, throttle: this.throttle, pitch: 0.15, roll: -turn, yaw: 0 });
+  }
+  /** A bullet goes through at a point of its own frame, coming from `way`, also in that frame. */
+  hole(x: number, y: number, z: number, way: THREE.Vector3, size = 0.3): void {
+    const me = this as unknown as Plane;
+    this.damage ??= new Damage(me);
+    bulletHole(me, this.damage, this.spot(x, y, z), way.clone().applyQuaternion(this.quat).multiplyScalar(700).add(this.vel), size * holeScale(this.spec));
   }
   /** A place on the aircraft, in the world. */
   spot(x: number, y: number, z: number, out = new V()): THREE.Vector3 {
@@ -110,6 +128,16 @@ export class Stage {
   terrain!: Terrain;
   private houses: Town | null = null;
   private housed = false;
+  private trees: Trees | null = null;
+  private streets: Streets | null = null;
+  private fronts: Facades | null = null;
+  private landmarks: Landmarks | null = null;
+  /** False before `open`: a place without its trees. */
+  wooded = true;
+  /** Trees and house fronts have been read. */
+  private planted = true;
+  /** Top of the fog on the ground, m, and how thick it is (1 = as in the game). */
+  mist = { top: 150, thick: 1 };
   cities: Cities | null = null;
   battle!: Battle;
   /** How many clouds to fly into, instead of the weather's. */
@@ -129,7 +157,8 @@ export class Stage {
   private wordsMap: THREE.CanvasTexture;
   private sky = createSky();
   private sun = new THREE.DirectionalLight(0xfff4e0, Math.PI * 0.55);
-  private fleet = new Fleet();
+  /** Everybody wears what they really wore. */
+  private fleet = Object.assign(new Fleet(), { paint: { rep: 'real', nat: 'real2' } });
   private shots = 0;
   private timers = new Map<Actor, number>();
   private sum: THREE.WebGLRenderTarget;
@@ -263,10 +292,19 @@ export class Stage {
       this.terrain.isCovered = (box) => town.covers(box);
       this.terrain.hasCity = (box) => town.touches(box);
       town.errorTarget = 1.4;
+      this.scene.add(town.ruins);
       void town.load();
+      this.scene.add((this.fronts = new Facades(origin, town.ruins)), (this.landmarks = new Landmarks(origin)), (this.streets = new Streets(town.ruins, (x, y, r) => this.traffic.roadsNear(x, y, r))));
     }
-    if (hasTown(place)) {
-      this.houses = new Town(place);
+    if (this.wooded && WOODS.includes(place)) {
+      const land = this.terrain;
+      this.scene.add((this.trees = new Trees(this.renderer, origin, place, a.city ? undefined : (x, y) => land.heightAt(x, y))));
+      if (this.cities) this.cities.trees = this.trees;
+    }
+    this.planted = false;
+    void Promise.all([this.trees?.ready, this.fronts?.ready]).then(() => (this.planted = true));
+    if (hasTown(place) || a.city) {
+      this.houses = a.city ? new Town('hospitalet', origin) : new Town(place);
       this.scene.add(this.houses);
       void this.houses.load().then(() => (this.housed = true));
     } else this.housed = true;
@@ -295,6 +333,14 @@ export class Stage {
     const { traffic, trains } = this;
     for (let i = 0; i < 100 && !(traffic.pool.ready && trains.pool.ready && trains.tracks.length); i++) await new Promise((r) => setTimeout(r, 100));
   }
+  /** Rush hour on some roads. */
+  rush(roads: ReturnType<Traffic['roadsNear']>, times: number): void {
+    const t = this.traffic as unknown as { cells: Map<string, { road: unknown; cars: number }[]>; around: string; cars: unknown[] }, some = new Set<unknown>(roads);
+    for (const pieces of t.cells.values()) for (const piece of pieces) if (some.has(piece.road)) piece.cars *= times;
+    t.around = '';
+    for (const r of roads) (r as unknown as { cars: unknown[] }).cars.length = 0;
+    t.cars.length = 0;
+  }
   /** One train, with its front at `at` m along a track when the shot starts. */
   train(track: Trains['tracks'][number], at: number, way: 1 | -1, speed: number, ids: [id: string, paint: number][]): Trains['trains'][number] {
     let long = 0;
@@ -320,6 +366,12 @@ export class Stage {
       this.scene.add(a.object);
     }
     return this.assets;
+  }
+
+  /** Where one of Barcelona's landmarks stands. */
+  at(which: keyof typeof SITES): [number, number] {
+    const [x, y] = toUTM(...this.battle.centre);
+    return [SITES[which].at[0] - x, SITES[which].at[1] - y];
   }
 
   surfaceAt(x: number, y: number): number | null {
@@ -382,7 +434,10 @@ export class Stage {
     this.effects.wind.copy(weather.wind);
     this.effects.update(dt, camera);
     const fog = weather.now.fog;
+    weather.mistTop = this.mist.top;
     weather.update(dt, camera, this.output.height);
+    this.clouds.fog.top = this.mist.top;
+    this.clouds.fog.thick = weather.now.mist * MIST;
     weather.now.fog = fog;
     const { now } = weather, near = this.actors.length ? this.actors.reduce((a, b) => (a.pos.distanceTo(camera.position) < b.pos.distanceTo(camera.position) ? a : b)).pos : camera.position;
     this.clouds.update(dt, weather.wind, this.heaps ?? weather.heaps, now.beam, now.zenith, now.horizon, now.light, now.day, now.cloud, now.cover);
@@ -390,10 +445,24 @@ export class Stage {
     sun.target.position.copy(near);
     sun.position.copy(near).addScaledVector(SUN_DIR, 60);
     this.sea.update(dt, camera.position);
-    const ground = (x: number, y: number) => this.terrain.heightAt(x, y), mesh = this.cities && ((x: number, y: number) => this.cities!.heightAt(x, y));
+    const { ground, mesh } = this;
+    this.dress(dt);
     this.traffic.update(dt, camera, ground, mesh);
     this.trains.update(dt, camera, ground, mesh);
     this.tracers.draw(camera);
+  }
+
+  private readonly ground = (x: number, y: number) => this.terrain.heightAt(x, y);
+  private get mesh(): ((x: number, y: number) => number | null) | null {
+    return this.cities && ((x, y) => (this.trees?.cleared(x, y) ? null : this.cities!.heightAt(x, y)));
+  }
+  /** Trees, streets and house fronts for this view. */
+  private dress(dt: number): void {
+    const { camera } = this;
+    this.trees?.update(camera, this.time + 100, 1);
+    this.fronts?.update(camera, 1);
+    this.landmarks?.update(SUN_DIR);
+    if (this.streets) this.streets.update(camera, dt, 1, this.ground, this.mesh!);
   }
 
   /** Lets the ground and the city load what this view needs. Gives how much is still on its way. */
@@ -405,9 +474,11 @@ export class Stage {
       cities.update();
     }
     terrain.update(this.camera);
-    this.lamps?.update((x, y) => terrain.heightAt(x, y), this.camera, (x, y) => cities?.roofAtPoint(x, y) ?? this.houses?.roofAt(x, y) ?? null);
+    this.lamps?.update((x, y) => terrain.heightAt(x, y), this.camera, (x, y) => (this.trees?.cleared(x, y) ? null : (cities?.roofAtPoint(x, y) ?? this.houses?.roofAt(x, y) ?? null)));
+    // The streets look for the height of one road at a time.
+    for (let i = 0; i < (this.streets ? 25 : 1); i++) this.dress(1);
     for (let i = 0; i < 6; i++) runUploads(this.renderer);
-    return terrain.stats.loading + (cities ? cities.stats.loading + (cities.progress < 0.999 ? 1 : 0) : 0) + (terrain.stats.rendered < 8 ? 1 : 0) + (this.housed ? 0 : 1);
+    return terrain.stats.loading + (cities ? cities.stats.loading + (cities.progress < 0.999 ? 1 : 0) : 0) + (terrain.stats.rendered < 8 ? 1 : 0) + (this.housed ? 0 : 1) + (this.planted ? 0 : 1);
   }
 
   /** One moment, added to the frame. */

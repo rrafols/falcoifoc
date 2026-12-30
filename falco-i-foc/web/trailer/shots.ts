@@ -150,6 +150,19 @@ async function rackTrain(s: Stage, at: number, coaches: number): Promise<void> {
   await s.roads();
   s.train(s.trains.tracks.find((t) => t.kind === 2)!, at, -1, 6, [['electric', 0], ...Array.from({ length: coaches }, (): [string, number] => ['small', 0])]);
 }
+/** A round that goes home, from behind and a little above: a spark, and a hole that stays. */
+const holed = new WeakMap<Actor, number>();
+function strike(s: Stage, a: Actor, x?: number, y?: number, size = 0.3): void {
+  const { span, length } = a.spec, wing = Math.random() < 0.6, n = holed.get(a) ?? 0;
+  x ??= wing ? 0.2 + (Math.random() - 0.5) * span * 0.09 : (Math.random() - 0.6) * length * 0.55;
+  y ??= wing ? (Math.random() - 0.5) * span * 0.75 : (Math.random() - 0.5) * 0.5;
+  if (n < 40) a.hole(x, y, 0.2, to.set(0.6, (Math.random() - 0.5) * 0.3, -0.75).normalize(), size), holed.set(a, n + 1);
+  s.effects.spark(a.spot(x, y, 0.4), a.vel);
+}
+/** It has been in the fight for a while. */
+function worn(s: Stage, a: Actor, n: number): void {
+  for (let i = 0; i < n; i++) strike(s, a);
+}
 /** Goes to pieces in the air. */
 function burst(s: Stage, a: Actor, size: number): void {
   const wing = a.model.sections?.wingR, w = a.spec.span / 11;
@@ -178,6 +191,7 @@ function old(s: Stage): void {
   s.look = { ...LOOK, exposure: 1.12, contrast: 1.24, bloom: 0.34, mono: 1 };
 }
 /** The chase along the Paral·lel: when the guns fire, and when it is seen from the front. score.py has the same times. */
+const RIPS: [t: number, x: number, y: number][] = [[0.1, 0.1, -4.2], [0.15, 0.5, -3.8], [0.2, -0.1, -3.5], [0.26, 0.4, -3.1], [0.31, 0, -2.8], [0.36, 0.6, -2.5], [0.41, 0.1, -2.2], [0.46, 0.5, -1.9], [0.51, -0.2, -1.7], [0.56, 0.3, -1.4]];
 const AVENUE_GUNS = [[0.15, 0.8], [1.15, 1.8], [2.3, 2.8], [3.3, 4.1], [4.6, 5.4]], AVENUE_TURN = 3;
 /** The Paral·lel, a street due west: its middle, between the two directions of its traffic. */
 const middle = (x: number): number => key([[1700, -121], [1900, -105], [2050, -95], [2400, -90], [2700, -84], [3100, -80]], -x);
@@ -202,17 +216,20 @@ export const SHOTS: Record<string, Shot> = {
   },
   montserrat: {
     set(s) {
-      s.open('montserrat', 'dawn', 'sunny', 330);
+      s.open('montserrat', 'dawn', 'fog', 330);
       sunrise(s, 104, 12);
-      s.heaps = 0.62;
+      Object.assign(s.weather.now, { light: 0.95, mist: 1.6 });
+      s.mist.top = 800;
+      s.heaps = 0.05;
     },
     play(s, t, _dt, k) {
-      aim(s, at.set(3300 - 90 * k, -1350 + 130 * k, 1080 + 90 * k), to.set(-200, 260, 960), 31, t, 0.006);
+      aim(s, at.set(3300 - 90 * k, -1350 + 130 * k, 1080 + 60 * k), to.set(-200, 260, 900), 31, t, 0.006);
     },
   },
   engine: {
     before: 0.4,
     set(s) {
+      s.wooded = false; // a clearing
       s.open('montserrat', 'dawn', 'sunny', 1500);
       sunrise(s, 72, 13);
       s.heaps = 0.4;
@@ -332,7 +349,7 @@ export const SHOTS: Record<string, Shot> = {
       s.look.high = [1, 1, 1.03];
       s.heaps = 0.3;
       const words = (thing = monument([['VALL DE NÚRIA', 1]], 1800, '#ffffff', 1.5));
-      stand(words, new V(-2500, 3900, 3610), -Math.PI / 2 + 0.2);
+      stand(words, new V(-2500, 3900, 3600), -Math.PI / 2 + 0.2);
       s.scene.add(words);
     },
     async cast(s) {
@@ -343,7 +360,7 @@ export const SHOTS: Record<string, Shot> = {
     },
     play(s, t, _dt, k) {
       const a = cast[0], b = cast[1];
-      aim(s, at.copy(b.pos).add(to.set(13 - 6 * k, -27, 9)), to.copy(a.pos).add(new V(-150, 130, -10)), 48, t, 0.05, 0.05 * k);
+      aim(s, at.copy(b.pos).add(to.set(13 - 6 * k, -27, 9)), to.copy(a.pos).add(new V(-150, 130, 10)), 48, t, 0.05, 0.05 * k);
     },
   },
   // ---------- Low over the mountains ----------
@@ -375,14 +392,16 @@ export const SHOTS: Record<string, Shot> = {
     before: 0.4,
     set(s) {
       s.open('nuria', 'day', 'sunny', 3700);
-      clearDay(s, 150, 46);
-      Object.assign(s.look, { exposure: 1.28, contrast: 1.04 });
+      // From the side: it models the slopes, the trees and the aircraft.
+      clearDay(s, 78, 40);
+      Object.assign(s.weather.now, { light: 1.15, ambient: 0.8 });
+      Object.assign(s.look, { exposure: 1.62, contrast: 1.04, saturation: 0.98 });
       s.heaps = 0.3;
       aim(s, at.set(420, -1250, 2150), to.set(600, -2100, 1700), 60, 0);
     },
     async cast(s) {
-      const floor = bottom(s, [-900, -1050, -1200, -1350, -1500, -1650, -1800, -1950, -2100, -2250], 150, 1000), way = timed(floor.map(([x, y], i) => [x + (i % 2 ? 9 : -9), y] as [number, number]), 135, -2.2), lead = hug(s, way, 11, 9);
-      const mate = hug(s, way.map(([t, x, y]) => [t + 0.42, x + 11, y] as [number, number, number]), 17, 9);
+      const floor = bottom(s, [-900, -1050, -1200, -1350, -1500, -1650, -1800, -1950, -2100, -2250], 150, 1000), way = timed(floor.map(([x, y], i) => [x + (i % 2 ? 9 : -9), y] as [number, number]), 135, -2.2), lead = hug(s, way, 21, 9);
+      const mate = hug(s, way.map(([t, x, y]) => [t + 0.42, x + 11, y] as [number, number, number]), 28, 9);
       await rackTrain(s, 1665, 3);
       cast = [await s.actor('p51', 'rep', new Path(lead, [[0, 0]], 0.9, 0.7)), await s.actor('yak3', 'rep', new Path(mate, [[0, 0]], 0.9, 0.7))];
     },
@@ -416,7 +435,7 @@ export const SHOTS: Record<string, Shot> = {
       const [me, foe] = cast;
       if (dt > 0 && ((t > 0.2 && t < 0.8) || (t > 1.25 && t < 2.2))) {
         s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.4, -1.2, 0.8)), 0.012);
-        if (t > 1.4 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+        if (t > 1.4 && Math.random() < dt * 40) strike(s, foe);
       }
       foe.smoke = key([[1.7, 0], [2.1, 0.8]], t);
       foe.burning = t > 1.95;
@@ -499,7 +518,7 @@ export const SHOTS: Record<string, Shot> = {
       for (const [i, a] of s.assets.entries()) if (dt > 0 && i !== 1) s.effects.blaze(a.pos.clone().add(new V(0, 0, 8)), 9, 1, dt);
       if (dt > 0 && ((t > 0.3 && t < 1) || (t > 1.7 && t < 2.7))) {
         s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1, -1, 1)), 0.014);
-        if (t > 2 && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 4, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+        if (t > 2 && Math.random() < dt * 40) strike(s, foe);
       }
       foe.smoke = key([[2.1, 0], [2.6, 0.8]], t);
       follow(s, me, t, 17, 3.5 - 2 * t, 3.6, 55, 50 + 2 * t, 0.16, 0.04 * Math.sin(t * 2));
@@ -607,45 +626,97 @@ export const SHOTS: Record<string, Shot> = {
       // From just ahead of the hunted, looking back at both.
       if (dt > 0 && t > 0.1 && t < 1.1) {
         s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.07).add(to.set(1.5, 1.5, 0.8)), 0.014);
-        if (t > 0.3 && Math.random() < dt * 34) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+        if (t > 0.3 && Math.random() < dt * 34) strike(s, foe);
       }
       foe.smoke = key([[0.45, 0], [0.9, 0.8]], t);
       const dir = foe.vel.clone().normalize(), flat = new V(-dir.y, dir.x, 0).normalize();
       aim(s, at.copy(foe.pos).addScaledVector(dir, 15 - 2 * t).addScaledVector(flat, -6 + 1.5 * t).add(to.set(0, 0, -0.8)), to.copy(foe.pos).lerp(me.pos, 0.35).add(new V(0, 0, 0.6)), 46, t, 0.14);
     },
   },
+  // Slowly, from beside the wing: the rounds walk along it, and it goes.
   hit: {
-    before: 0.9,
+    before: 0.7,
     set(s) {
       s.open('montserrat', 'dawn', 'sunny', 330);
-      sunrise(s, 250, 15);
-      s.heaps = 0.55;
+      sunrise(s, 200, 26);
+      s.heaps = 0.4;
       battle(s);
     },
     async cast(s) {
-      const foe: Point[] = [[-2, 1560, -2560, 1080], [0, 1380, -2400, 1075], [0.6, 1322, -2350, 1066], [1.4, 1250, -2290, 1010], [3, 1130, -2190, 840]];
-      cast = [await s.actor('bf109g', 'nat', new Path(foe, [[0.3, 0], [1.3, -150], [2, -300]], 0.4)), await s.actor('spitfire', 'rep', new Path(beside(foe.map(([t, x, y, z]) => [t, x, y, Math.max(z, 1085)] as Point), 14, -4, 9, 0.62), [[0.5, 0], [1.3, 62]], 0.4))];
+      const foe: Point[] = [[-2, 1560, -2560, 1080], [0, 1380, -2400, 1075], [0.6, 1322, -2350, 1070], [1.4, 1250, -2290, 1040], [3, 1130, -2190, 900]];
+      cast = [await s.actor('bf109g', 'nat', new Path(foe, [[-0.2, 30], [0.55, 36], [1.2, -80]], 0.4)), await s.actor('spitfire', 'rep', new Path(beside(foe, 3, -3, 7, 0.5), [[0, 0]], 0.4))];
+      struck = 0;
     },
     play(s, t, dt) {
-      const [foe] = cast;
-      foe.smoke = 1;
-      foe.burning = true;
-      if (dt > 0 && t >= 0.32 && !foe.holder.userData.lost) {
-        foe.holder.userData.lost = true;
-        const wing = foe.model.sections?.wingR;
-        s.effects.explosion(foe.spot(0.4, -1.8, 0), 6.5, false);
-        s.effects.explosion(foe.spot(-1.2, 0.4, 0), 4, false);
-        if (wing) wing.visible = false;
-        // The fire flies on with it.
-        for (let i = 0; i < 34; i++) {
-          const v = 0.55 + Math.random() * 0.42;
-          s.effects.puff(foe.spot(0.6, -1.4, 0), foe.vel.clone().multiplyScalar(v), { size: 1.6 + Math.random() * 1.6, grow: 5, life: 0.25 + Math.random() * 0.45, color: [1.6, 0.42, 0.06], to: [0.55, 0.05, 0.01], alpha: 0.85 }, 0.8, 7);
-          s.effects.puff(foe.spot(0, -1.4, 0), foe.vel.clone().multiplyScalar(v * 0.8), { size: 2 + Math.random() * 2, grow: 3, life: 1 + Math.random(), color: [0.05, 0.045, 0.04], to: [0.2, 0.19, 0.18], alpha: 0.55, drag: 0.8 }, 1, 6);
+      const [foe, me] = cast;
+      if (dt > 0) {
+        if (t < 0.55) s.fire(me, dt, foe.spot(0.3, -3.4 + 3 * t, 0.2), 0.012);
+        // Rounds along the right wing, from the tip inwards.
+        while (struck < RIPS.length && t >= RIPS[struck][0]) {
+          const [, x, y] = RIPS[struck++], p = foe.spot(x, y, 0.35);
+          strike(s, foe, x, y, 0.62);
+          for (let i = 0; i < 7; i++) s.effects.puff(p, foe.vel.clone().multiplyScalar(0.86), { size: 0.05 + Math.random() * 0.09, life: 0.5, color: [0.3, 0.31, 0.32], alpha: 1, drag: 0.5, rise: -4 }, 0.08, 5);
+          s.effects.puff(p, foe.vel.clone().multiplyScalar(0.93), { size: 0.12, grow: 1.6, life: 0.3, color: [0.55, 0.55, 0.55], alpha: 0.3, drag: 1 }, 0.05, 1);
         }
-        for (let i = 0; i < 16; i++) s.effects.puff(foe.spot(0, -2, 0), foe.vel.clone().multiplyScalar(0.8), { size: 0.12 + Math.random() * 0.3, life: 1.4, color: [0.1, 0.1, 0.11], alpha: 1, drag: 0.7, rise: -9 }, 0.8, 13);
+        if (t >= 0.66 && !foe.holder.userData.lost) { foe.holder.userData.lost = true; burst(s, foe, 1); }
       }
-      const p = foe.pos, dir = foe.vel.clone().normalize();
-      aim(s, at.copy(p).addScaledVector(dir, 27 - 7 * t).add(to.set(-13 + 3 * t, 13, 5.5 + 4 * t)), p, 35, t, 0.09 + 0.5 * Math.exp(-(((t - 0.36) / 0.13) ** 2)));
+      foe.smoke = key([[0.5, 0], [0.7, 1]], t);
+      foe.burning = t > 0.62;
+      const dir = foe.vel.clone().normalize(), flat = new V(-dir.y, dir.x, 0).normalize(), far = key([[0, 1], [0.6, 1.05], [1, 2.1]], t);
+      aim(s, at.copy(foe.pos).addScaledVector(dir, (3.4 - 2.2 * t) * far).addScaledVector(flat, -7.6 * far).add(to.set(0, 0, 3.4 * far)), foe.spot(-0.2, key([[0, -2.4], [0.7, -1.4]], t), 0), 44, t, 0.05 + 0.6 * Math.exp(-(((t - 0.7) / 0.08) ** 2)));
+    },
+  },
+  // Along the Passeig de Colom, over its traffic, towards the column of Columbus.
+  road: {
+    before: 1.6,
+    set(s) {
+      s.open('barcelona', 'day', 'sunny', 1500);
+      gold(s, 128, 34);
+      s.heaps = 0.35;
+      battle(s);
+      Object.assign(s.look, { exposure: 1.06, contrast: 1.2 });
+      aim(s, at.set(-1100, 380, 40), to.set(-1357, -9, 20), 60, 0);
+    },
+    async cast(s) {
+      await s.roads();
+      const dir = new V(-0.528, -0.849, 0), flat = new V(0.849, -0.528, 0);
+      s.rush(s.traffic.roadsNear(-1170, 270, 260).filter((r) => r.kind >= 2), 2.5);
+      const go = (late: number, side: number, up: number) => curve(-2, 4, (t) => { const f = 215 + 118 * (t + late), w = side + 3 * Math.sin((t + late) * 2.4), x = -1015 + dir.x * f + flat.x * w, y = 517 + dir.y * f + flat.y * w; return [x, y, (s.terrain.heightAt(x, y) ?? 4) + up + key([[1.6, 0], [2.6, 16]], t + late)]; }, 0.3);
+      cast = [await s.actor('p51', 'rep', new Path(go(0, -1, 15), [[0, 0]], 0.6, 0.8)), await s.actor('fw190', 'nat', new Path(go(0.38, 1, 12.5), [[0, 0]], 0.6, 0.8))];
+    },
+    play(s, t, dt) {
+      const [me, foe] = cast;
+      if (dt > 0 && ((t > 0.2 && t < 0.8) || (t > 1.15 && t < 1.8))) {
+        s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.2, -1, 1.6)), 0.012);
+        if (Math.random() < dt * 34) strike(s, foe);
+      }
+      foe.smoke = key([[1.2, 0], [1.6, 0.6]], t);
+      follow(s, me, t, 18, 5 - 2 * t, 4, 50, 52 + 3 * t, 0.16, 0.04 * Math.sin(t * 2.4));
+    },
+  },
+  // Fog over the city: only its highest towers are left, and somewhere to hide.
+  fog: {
+    before: 0.6,
+    set(s) {
+      s.open('barcelona', 'dawn', 'fog', 1900);
+      sunrise(s, 96, 13);
+      Object.assign(s.weather.now, { light: 1, mist: 3.2 });
+      s.mist.top = 92;
+      s.heaps = 0.05;
+      s.look.exposure = 1.0;
+      aim(s, at.set(1100, 1500, 260), to.set(-1500, 3000, 60), 60, 0);
+    },
+    async cast(s) {
+      const [x, y] = s.at('sagrada'), dir = new V(-0.86, 0.5, 0).normalize(), flat = new V(-dir.y, dir.x, 0), go = (t: number, side: number, z: number): Point => { const f = -430 + 118 * t; return [t, x + dir.x * f + flat.x * side, y + dir.y * f + flat.y * side, z]; };
+      cast = [await s.actor('spitfire', 'rep', new Path([go(-2, -52, 178), go(0, -50, 158), go(1, -50, 140), go(2, -54, 132), go(4, -70, 160)], [[0.8, 0], [1.6, -18]], 0.45)),
+        await s.actor('bf109g', 'nat', new Path([go(-2, -50, 190), go(0, -48, 172), go(0.9, -47, 148), go(1.6, -48, 106), go(2.15, -50, 64), go(4, -60, 58)].map(([t, a, b, c]): Point => [t - 0.5, a, b, c]), [[0, 0], [0.7, 24], [1.3, -10]], 0.45))];
+      worn(s, cast[1], 10);
+    },
+    play(s, t, dt) {
+      const [me, foe] = cast;
+      if (dt > 0 && t > 0.15 && t < 0.75) s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.5, -1.5, 2)), 0.014);
+      foe.smoke = 0.35;
+      follow(s, me, t, 20, 6 - 2 * t, 5, 60, 50 + 2 * t, 0.1, 0.03);
     },
   },
   crossing: {
@@ -716,14 +787,14 @@ export const SHOTS: Record<string, Shot> = {
     },
     async cast(s) {
       await s.roads();
-      const v = 118, street = (late: number, side: number, up: number) => curve(-2, 7.6, (t) => { const x = -1980 - v * t, y = middle(x), w = 4.5 * Math.sin((t + late) * 2.3); return [x, y + side + w, (s.terrain.heightAt(x, y) ?? 10) + up + key([[3.4, 0], [6, 6]], t + late) + 2 * Math.sin((t + late) * 1.7)]; }, 0.4);
+      const v = 118, street = (late: number, side: number, up: number) => curve(-2, 7.6, (t) => { const x = -1980 - v * t, y = middle(x), w = 4.5 * Math.sin((t + late) * 2.3); return [x, y + side + w, (s.terrain.heightAt(x, y) ?? 10) + up + key([[0.7, 0], [1.9, 9], [3.4, 11], [6, 16]], t) + 2 * Math.sin((t + late) * 1.7)]; }, 0.4);
       cast = [await s.actor('hurricane', 'rep', new Path(street(0.4, 1, 14), [[0, 0]], 0.6, 0.8)), await s.actor('bf109g', 'nat', new Path(street(0, 0, 12).map(([t, x, a, z]): Point => [t - 0.42, x, a, z]), [[0, 0]], 0.6, 0.8))];
     },
     play(s, t, dt) {
       const [me, foe] = cast;
       if (dt > 0 && AVENUE_GUNS.some(([a, z]) => t > a && t < z)) {
         s.fire(me, dt, at.copy(foe.pos).addScaledVector(foe.vel, 0.09).add(to.set(1.6, -1.2, 1.2)), 0.012);
-        if (((t > 1.2 && t < 2) || t > 3.4) && Math.random() < dt * 40) s.effects.spark(foe.spot((Math.random() - 0.6) * 5, (Math.random() - 0.5) * 3, 0.4), foe.vel);
+        if (((t > 1.2 && t < 2) || t > 3.4) && Math.random() < dt * 40) strike(s, foe);
       }
       foe.smoke = key([[1.3, 0], [1.7, 0.5], [4.6, 0.6], [5, 1]], t);
       foe.burning = t > 4.9;
@@ -738,35 +809,46 @@ export const SHOTS: Record<string, Shot> = {
       }
     },
   },
-  seachase: {
+  // Hunted, and one cloud to hide in.
+  hide: {
     before: 1,
     set(s) {
-      s.open('barcelona', 'day', 'sunny', 1500);
-      gold(s, 330, 16);
+      s.open('barcelona', 'day', 'low', 330);
+      s.sunAt(152, 34);
+      Object.assign(s.weather.now, { light: 0.85, fog: 6e-5, cover: 0.35, sun: 0.8 });
+      s.weather.now.cloud.set('#c4ccd4');
       s.heaps = 0.5;
+      s.look = { ...LOOK, exposure: 1.05 };
       battle(s);
-      Object.assign(s.look, { exposure: 0.88, contrast: 1.36, bloom: 0.18 });
-      s.spray = 0.28;
+      aim(s, at.set(900, 300, 380), to.set(-700, 1500, 380), 60, 0);
     },
     async cast(s) {
-      const v = 128, me = curve(-2, 5, (t) => { const w = 8 * Math.sin(t * 1.9); return [1500 - v * 0.62 * t - 0.78 * w, -1500 + v * 0.78 * t - 0.62 * w, 4.6 + 1.2 * Math.sin(t * 2.7)]; }, 0.25);
-      cast = [await s.actor('p51', 'rep', new Path(me, [[0, 0]], 0.6, 0.8)), await s.actor('fw190', 'nat', new Path(me.map(([t, x, y, z]): Point => [t + 0.36, x + 2, y + 1, z + 6.5]), [[0, 0]], 0.6, 0.8)), await s.actor('bf109g', 'nat', new Path(me.map(([t, x, y, z]): Point => [t + 0.8, x + 14, y + 12, z + 13]), [[0, 0]], 0.7, 0.8))];
+      // A cloud with clear air before it.
+      s.warm(0);
+      const best = { score: -1e9, p: new V() }, dir = new V(-0.8, 0.6, 0.1).normalize(), q = new V();
+      for (let x = -900; x <= 1500; x += 50) for (let y = -900; y <= 1500; y += 50) for (const z of [480, 540, 600, 660, 720, 780]) {
+        const p = new V(x, y, z);
+        let score = 0;
+        for (const m of [25, 60, 100, 140]) score += Math.min(0.7, s.clouds.at(q.copy(p).addScaledVector(dir, m)));
+        for (const m of [-15, -50, -90, -130, -180, -230]) score -= 1.6 * s.clouds.at(q.copy(p).addScaledVector(dir, m));
+        if (score > best.score) Object.assign(best, { score, p });
+      }
+      spot.copy(best.p);
+      console.warn(`cloud ${best.score.toFixed(1)} at ${best.p.toArray().map(Math.round)}`);
+      const flat = new V(-dir.y, dir.x, 0).normalize(), go = (late: number, side: number, up: number) => curve(-2, 4, (t) => { const w = side + 5 * Math.sin((t + late) * 2.2), p = spot.clone().addScaledVector(dir, 125 * (t - 1.35)).addScaledVector(flat, w); return [p.x, p.y, p.z + up - 10 + 62 * Math.max(0, t - 0.4) ** 1.5]; }, 0.25).map(([t, x, y, z]): Point => [t + late, x, y, z]);
+      cast = [await s.actor('p51', 'rep', new Path(go(0, 0, 0), [[0, 0]], 0.6, 0.8)), await s.actor('fw190', 'nat', new Path(go(0.32, 2, 4), [[0, 0]], 0.6, 0.8))];
+      worn(s, cast[0], 26);
     },
     play(s, t, dt) {
-      const [me, foe] = cast, dir = me.path.where(t + 0.4).sub(me.path.where(t - 0.4)).normalize(), flat = new V(-dir.y, dir.x, 0).normalize();
-      if (dt > 0 && ((t > -0.2 && t < 0.7) || (t > 1.05 && t < 2.1))) {
-        const side = 3.4 * Math.sin(t * 5);
-        s.fire(foe, dt, at.copy(me.pos).addScaledVector(me.vel, 0.12).addScaledVector(flat, side).setZ(2), 0.016);
-        // The rounds walk through the water beside the hunted.
-        if (Math.random() < dt * 60) {
-          const p = me.pos.clone().addScaledVector(dir, 6 + Math.random() * 34).addScaledVector(flat, side * 1.6 + (Math.random() - 0.5) * 4).setZ(0.2);
-          s.sea.drip(p);
-          s.effects.puff(p, new V(0, 0, 11), { size: 0.5, grow: 1.5, life: 0.8, color: [0.75, 0.8, 0.83], alpha: 0.7, drag: 0.4, rise: -9.8 }, 0.2, 1);
-        }
+      const [me, foe] = cast;
+      if (dt > 0 && ((t > -0.2 && t < 0.6) || (t > 0.95 && t < 1.7))) s.fire(foe, dt, at.copy(me.pos).addScaledVector(me.vel, 0.09).add(to.set(1.4, 1.6, 1.6)), 0.014);
+      me.smoke = 0.3;
+      // It is gone into the white.
+      if (dt > 0 && t > 1.2) for (let i = 0; i < 3; i++) {
+        const w = 0.8 + Math.random() * 0.12;
+        s.effects.puff(me.spot(-3 - Math.random() * 6, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 5), me.vel.clone().multiplyScalar(0.9), { size: 5 + Math.random() * 3, grow: 9, life: 0.7, color: [w, w * 0.97, w * 0.9], alpha: Math.min(0.55, (t - 1.2) * 1.3), drag: 0.3 }, 1, 2);
       }
-      // Ahead of the hunted, just over the water; then it lets them pass.
-      const p = me.path.where(t).addScaledVector(dir, key([[0, 20], [1.4, 13], [2.5, -9]], t)).addScaledVector(flat, key([[0, 6], [2.5, 10]], t));
-      aim(s, at.copy(p).setZ(1.5 + 0.5 * t), to.copy(me.pos).lerp(foe.pos, key([[0, 0.35], [1.5, 0.3], [2.5, 0]], t)).add(new V(0, 0, 0.8)), 50, t, 0.18);
+      follow(s, me, t, 17 + 3 * t + 30 * Math.max(0, t - 1.1) ** 2, 5 - 1.5 * t, 5, 40, 46 + 3 * t, 0.14, 0.04 * Math.sin(t * 2.2));
     },
   },
   // A torpedo let go just over the water, and the destroyer that it was meant for. It runs faster than a real one: there are 3 seconds.
@@ -851,6 +933,7 @@ export const SHOTS: Record<string, Shot> = {
       gold(s, 232, 22);
       s.heaps = 0.5;
       battle(s);
+      s.look.exposure = 1.3;
     },
     async cast(s) {
       const v = 70, X = (f: number, side: number): [number, number] => [500 - 0.72 * f - 0.69 * side, -560 + 0.69 * f - 0.72 * side];
@@ -864,7 +947,7 @@ export const SHOTS: Record<string, Shot> = {
       const [me, ...them] = cast, prey = them[1];
       if (dt > 0) {
         if (t < 0.95) s.fire(me, dt, prey.spot(1, 3, 0.4), 0.012);
-        if (t > 0.25 && t < 0.95 && Math.random() < dt * 40) s.effects.spark(prey.spot(1 + Math.random() * 2, 2 + Math.random() * 3, 0.6), prey.vel);
+        if (t > 0.25 && t < 0.95 && Math.random() < dt * 40) strike(s, prey);
         // Their gunners answer.
         for (const b of them) if (t < 1.2 && Math.random() < dt * 11) {
           const from = b.spot(-1.5, 0, 1.6), d = me.pos.clone().addScaledVector(me.vel, 0.12).sub(from).normalize();
@@ -913,9 +996,11 @@ export const SHOTS: Record<string, Shot> = {
       battle(s);
     },
     async cast(s) {
+      struck = 0;
       const v = 72, go = (t: number, f: number, side: number, z: number): Point => [t, 900 - 0.72 * f - 0.69 * side, -900 + 0.69 * f - 0.72 * side, z];
       cast = [await s.actor('he111', 'nat', new Path([go(-2, -2 * v, 0, 742), go(0, 0, 0, 736), go(0.6, 0.6 * v, 0, 728), go(1.5, 1.5 * v, -4, 688), go(3, 2.9 * v, -14, 580)], [[0.35, 0], [1.6, -58]], 0.5)),
         await s.actor('spitfire', 'rep', new Path([go(-2, -300, 34, 800), go(0, -58, 17, 760), go(0.7, 28, 11, 750), go(1.5, 128, -4, 757), go(3, 310, -60, 800)], [[0.5, 0], [1.1, -64], [1.6, -80]], 0.4))];
+      worn(s, cast[0], 26);
     },
     play(s, t, dt) {
       const [foe, me] = cast;
@@ -925,6 +1010,28 @@ export const SHOTS: Record<string, Shot> = {
       if (dt > 0 && t >= 0.4 && !foe.holder.userData.lost) { foe.holder.userData.lost = true; burst(s, foe, 2); }
       const p = foe.path.where(t);
       aim(s, at.set(p.x - 0.72 * (52 - 9 * t) - 16, p.y + 0.69 * (52 - 9 * t) - 14, 738 + 3 * t), to.copy(p).lerp(me.pos, 0.3), 42, t, 0.1 + 0.7 * Math.exp(-(((t - 0.45) / 0.15) ** 2)));
+    },
+  },
+  // ---------- After the storm ----------
+  // Rain and sun at once, over the cliffs: those who are left fly home together.
+  rainbow: {
+    before: 0.8,
+    set(s) {
+      s.open('costabrava', 'day', 'showers', 1500);
+      s.sunAt(238, 15);
+      s.weather.now.beam.set('#ffd9ae');
+      s.heaps = 0.42;
+      s.look = { ...LOOK, exposure: 1.32, contrast: 1.14, saturation: 1.2 };
+      aim(s, at.set(-900, -1500, 420), to.set(600, 0, 500), 60, 0);
+    },
+    async cast(s) {
+      const lead: Point[] = [[-2, -1100, -1880, 402], [0, -940, -1720, 410], [2, -780, -1560, 420], [4, -620, -1400, 432]];
+      cast = [await s.actor('spitfire', 'rep', new Path(lead, [[0, 0]], 0.5)), await s.actor('hurricane', 'rep', new Path(beside(lead, 4, 15, 2.5, 0.05), [[0, 0]], 0.5)), await s.actor('p51', 'rep', new Path(beside(lead, 24, -9, -1.5, 0.08), [[0, 0]], 0.5))];
+      for (const a of cast) worn(s, a, 9);
+    },
+    play(s, t, _dt, k) {
+      const p = cast[0].path.where(t);
+      aim(s, at.copy(p).add(to.set(-19 + 3 * k, -21 - 2 * k, 2.6 + 1.5 * k)), to.copy(p).add(new V(150, 150, 34)), 62, t, 0.04, 0.03);
     },
   },
   // ---------- The scale ----------
@@ -956,11 +1063,11 @@ export const SHOTS: Record<string, Shot> = {
       s.scene.add(thing);
     },
     async cast(s) {
-      const p = new V(262, -226, 297);
+      const p = new V(262, -226, 187);
       cast = [await s.actor('fw190', 'rep', line(p, 148, 3, 150)), await s.actor('yak3', 'rep', line(p.clone().add(new V(-22, -14, -2)), 147, 3, 150))];
     },
     play(s, t, _dt, k) {
-      aim(s, at.set(260 - 14 * k, -240 + 14 * k, 292), to.set(-1900, 1770, 560), 50, t, 0.05);
+      aim(s, at.set(260 - 14 * k, -240 + 14 * k, 182), to.set(-1900, 1770, 500), 50, t, 0.05);
     },
   },
   flyby: {

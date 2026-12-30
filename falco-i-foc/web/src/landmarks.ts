@@ -7,7 +7,7 @@ import { LAMP_LIGHT_GLSL, floodUniforms, nearLamps } from './citylights';
 
 const { PI, cos, sin, hypot, min, max } = Math;
 /** UTM 31N (m), the height of the ground, and the discs whose lumps go, as x, y, radius (m) and from how far above the ground. */
-const SITES = {
+export const SITES = {
   sagrada: { at: [430987, 4583891], ground: 33.6, gone: [[-14, 14, 36, 3], [10, -10, 40, 3], [32, -32, 33, 3], [16, 17, 34, 3], [-17, -17, 34, 3], [-52, 10, 15, 2], [-10.6, 58.7, 13, 2]] },
   colom: { at: [431243.4, 4580802.3], ground: 4.6, gone: [[0, 0, 11, 1.6]] },
   jaume: { at: [431435.8, 4580387.1], ground: 3.2, gone: [[0, 0, 15, 12]] },

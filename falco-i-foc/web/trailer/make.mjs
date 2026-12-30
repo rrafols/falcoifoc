@@ -13,11 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { sleep } from './chrome.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url)), out = join(here, 'out'), draft = process.argv.includes('--draft'), big = process.argv.includes('--4k');
+const timeline = JSON.parse(readFileSync(join(here, 'timeline.json')));
 const lang = process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : 'en';
 const given = process.argv.includes('--frames') ? process.argv[process.argv.indexOf('--frames') + 1] : null;
-const work = mkdtempSync(join(tmpdir(), 'trailer-')), frames = given ?? join(work, 'frames'), sound = join(out, 'falco-i-foc-90s-so.wav');
+const work = mkdtempSync(join(tmpdir(), 'trailer-')), frames = given ?? join(work, 'frames'), sound = join(out, `falco-i-foc-${timeline.seconds}s-so.wav`);
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit', cwd: join(here, '..') });
-const timeline = JSON.parse(readFileSync(join(here, 'timeline.json')));
 mkdirSync(out, { recursive: true });
 
 if (!given) {
@@ -33,12 +33,12 @@ run('python3', 'trailer/score.py', sound);
 const encode = join(work, 'encode');
 run('swiftc', '-O', '-suppress-warnings', 'trailer/encode.swift', '-o', encode);
 const films = draft ? [['esborrany', 1280, 720, 12]] : [...(big ? [['4k', 3840, 2160, 70]] : []), ['1080p', 1920, 1080, 24]];
-for (const [name, w, h, rate] of films) run(encode, frames, sound, join(out, `falco-i-foc-90s-${name}-${lang}.mp4`), String(w), String(h), String(rate));
+for (const [name, w, h, rate] of films) run(encode, frames, sound, join(out, `falco-i-foc-${timeline.seconds}s-${name}-${lang}.mp4`), String(w), String(h), String(rate));
 // The system's writer may leave its working copies.
 for (const f of readdirSync(out)) if (f.includes('.mp4.sb-')) rmSync(join(out, f));
 const stamp = (s) => new Date(Math.round(s * 1000)).toISOString().slice(11, 23).replace('.', ',');
-writeFileSync(join(out, `falco-i-foc-90s-${lang}.srt`), timeline.words.map((w, i) => `${i + 1}\n${stamp(w.from)} --> ${stamp(w.to)}\n${w[lang].replace('|', '\n')}\n`).join('\n'));
-/** Stills: name and second. */
-const STILLS = { '1-pedraforca': 20.3, '2-gorja': 26.4, '3-mar': 29.5, '4-nuria': 23.3, '5-barcelona': 31.6, '6-persecucio': 65.7, '7-bombarders': 73.4, '8-combat': 75.8, '9-titol': 87.5, '10-tren': 62.3, '11-avinguda': 58.4, '12-vilanova': 38, '13-torpede': 68.35 };
-if (process.argv.includes('--stills')) for (const [name, at] of Object.entries(STILLS)) copyFileSync(join(frames, `f${String(Math.round(at * timeline.fps)).padStart(5, '0')}.jpg`), join(out, `imatge-${name}.jpg`));
+writeFileSync(join(out, `falco-i-foc-${timeline.seconds}s-${lang}.srt`), timeline.words.map((w, i) => `${i + 1}\n${stamp(w.from)} --> ${stamp(w.to)}\n${w[lang].replace('|', '\n')}\n`).join('\n'));
+/** Stills: name, shot and second of the shot. */
+const STILLS = { '1-pedraforca': ['saddle', 1.3], '2-gorja': ['gorge', 1.4], '3-mar': ['sea', 2], '4-nuria': ['nuria', 1.8], '5-barcelona': ['towers', 0.6], '6-nuvol': ['hide', 0.9], '7-bombarders': ['attack', 0.9], '8-combat': ['melee', 1.3], '9-titol': ['title', 4], '10-tren': ['train', 1.8], '11-avinguda': ['avenue', 3.9], '12-vilanova': ['raid', 2.5], '13-torpede': ['torpedo', 2.35], '14-boira': ['fog', 0.4], '15-arc': ['rainbow', 1.5], '16-ala': ['hit', 1.2], '17-colom': ['road', 1.2] };
+if (process.argv.includes('--stills')) for (const [name, [shot, at]] of Object.entries(STILLS)) copyFileSync(join(frames, `f${String(Math.round((timeline.shots.find((s) => s.id === shot).from + at) * timeline.fps)).padStart(5, '0')}.jpg`), join(out, `imatge-${name}.jpg`));
 console.log(`Ready in ${out}`);

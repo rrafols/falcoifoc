@@ -1,5 +1,7 @@
 // What is written over the picture. Each text is drawn once, large, and then only shown, a little larger from frame to frame:
 // letters that are set anew in every frame jump from pixel to pixel. Texts that follow each other dissolve into one another.
+import timeline from './timeline.json';
+
 export interface Words {
   from: number;
   to: number;
@@ -7,11 +9,13 @@ export interface Words {
   ca: string;
   en: string;
 }
+/** The last text stays. */
+const END = timeline.seconds;
 export type Lang = 'ca' | 'en';
 const FONT = '"DIN Condensed", "Avenir Next Condensed", sans-serif';
 const CREDITS: Record<Lang, string> = {
-  ca: 'Fotos aèries: PNOA, CC BY 4.0 scne.es  ·  Barcelona en 3D i LiDAR: © ICGC  ·  Relleu: © Mapterhorn, © ICGC  ·  Edificis: © Dirección General del Catastro  ·  Carrers i vies: © OpenStreetMap',
-  en: 'Aerial photos: PNOA, CC BY 4.0 scne.es  ·  3D Barcelona and LiDAR: © ICGC  ·  Elevation: © Mapterhorn, © ICGC  ·  Buildings: © Dirección General del Catastro  ·  Streets and railways: © OpenStreetMap',
+  ca: 'Fotos aèries: PNOA, CC BY 4.0 scne.es  ·  Barcelona en 3D i LiDAR: © ICGC  ·  Relleu: © Mapterhorn, © ICGC  ·  Edificis: © Dirección General del Catastro  ·  Carrers i vies: © OpenStreetMap  ·  Arbres: Open Data BCN',
+  en: 'Aerial photos: PNOA, CC BY 4.0 scne.es  ·  3D Barcelona and LiDAR: © ICGC  ·  Elevation: © Mapterhorn, © ICGC  ·  Buildings: © Dirección General del Catastro  ·  Streets and railways: © OpenStreetMap  ·  Trees: Open Data BCN',
 };
 /** Rows of each style: size and spacing (of the height, and of the size), and where its middle is. */
 interface Style { size: number; track: number; y: number; colour?: string; in?: number; out?: number }
@@ -57,7 +61,7 @@ export function write(canvas: HTMLCanvasElement, time: number, words: Words[], l
   g.imageSmoothingQuality = 'high';
   for (const word of words) {
     if (time < word.from || time >= word.to) continue;
-    const t = time - word.from, s = STYLES[word.style], came = smooth(t / (s.in ?? 0.75)), stays = word.to >= 90 ? 1 : smooth((word.to - time) / (s.out ?? 0.6)), there = came * stays;
+    const t = time - word.from, s = STYLES[word.style], came = smooth(t / (s.in ?? 0.75)), stays = word.to >= END ? 1 : smooth((word.to - time) / (s.out ?? 0.6)), there = came * stays;
     const show = (pic: HTMLCanvasElement, y: number, grow: number, alpha: number, soft = 0) => {
       const k = grow / FINE, across = pic.width * k, high = pic.height * k;
       g.save();

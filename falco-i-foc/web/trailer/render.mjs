@@ -41,6 +41,9 @@ async function work(n) {
       console.log(`${shot.id}: ${note} · ready ${((t1 - t0) / 1000).toFixed(0)} s, ${((Date.now() - t1) / count).toFixed(0)} ms per frame`);
     } catch (e) {
       console.log(`${shot.id} FAILED: ${e.message.slice(0, 500)}`);
+      // Now and then a Chrome loses its page: once more.
+      if (!shot.again) queue.push({ ...shot, again: true });
+      else process.exitCode = 1;
     } finally {
       await c.close();
     }
@@ -48,4 +51,4 @@ async function work(n) {
 }
 await Promise.all(Array.from({ length: jobs }, (_, n) => work(n)));
 server.close();
-process.exit(0);
+process.exit();

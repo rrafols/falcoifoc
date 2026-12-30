@@ -1,5 +1,5 @@
 {
-  "fps": 60, "beat": 0.5, "seconds": 90,
+  "fps": 60, "beat": 0.5, "seconds": 98,
   "shots": [
     { "id": "pedraforca", "from": 0, "to": 4.5 },
     { "id": "montserrat", "from": 4.5, "to": 8.5 },
@@ -20,20 +20,23 @@
     { "id": "chase", "from": 47, "to": 49, "pace": 0.85 },
     { "id": "scissors", "from": 49, "to": 51.5 },
     { "id": "burst", "from": 51.5, "to": 53, "pace": 0.85 },
-    { "id": "hit", "from": 53, "to": 54.5, "pace": 0.85 },
-    { "id": "avenue", "from": 54.5, "to": 60.5 },
-    { "id": "train", "from": 60.5, "to": 64, "pace": 0.85 },
-    { "id": "seachase", "from": 64, "to": 66 },
-    { "id": "torpedo", "from": 66, "to": 69 },
-    { "id": "bombers", "from": 69, "to": 72.5 },
-    { "id": "attack", "from": 72.5, "to": 74.5 },
-    { "id": "melee", "from": 74.5, "to": 77 },
-    { "id": "bomberdown", "from": 77, "to": 78.5 },
-    { "id": "aircraft", "from": 78.5, "to": 80.5, "pace": 0.6 },
-    { "id": "places", "from": 80.5, "to": 82.5, "pace": 0.6 },
-    { "id": "flyby", "from": 82.5, "to": 83.25 },
-    { "id": "black3", "from": 83.25, "to": 83.5 },
-    { "id": "title", "from": 83.5, "to": 90 }
+    { "id": "hit", "from": 53, "to": 55.5, "pace": 0.4 },
+    { "id": "road", "from": 55.5, "to": 57.5 },
+    { "id": "avenue", "from": 57.5, "to": 63.5 },
+    { "id": "fog", "from": 63.5, "to": 65.5 },
+    { "id": "train", "from": 65.5, "to": 69, "pace": 0.85 },
+    { "id": "hide", "from": 69, "to": 71 },
+    { "id": "torpedo", "from": 71, "to": 74 },
+    { "id": "bombers", "from": 74, "to": 77.5 },
+    { "id": "attack", "from": 77.5, "to": 79.5 },
+    { "id": "melee", "from": 79.5, "to": 82 },
+    { "id": "bomberdown", "from": 82, "to": 83.5 },
+    { "id": "rainbow", "from": 83.5, "to": 86.5, "pace": 0.8 },
+    { "id": "aircraft", "from": 86.5, "to": 88.5, "pace": 0.6 },
+    { "id": "places", "from": 88.5, "to": 90.5, "pace": 0.6 },
+    { "id": "flyby", "from": 90.5, "to": 91.25 },
+    { "id": "black3", "from": 91.25, "to": 91.5 },
+    { "id": "title", "from": 91.5, "to": 98 }
   ],
   "words": [
     { "from": 0.9, "to": 4.7, "style": "line", "ca": "HI HA UNA TERRA QUE CONEIXES DE MEMÒRIA.", "en": "THERE IS A LAND YOU KNOW BY HEART." },
@@ -46,8 +49,8 @@
     { "from": 42.7, "to": 44.4, "style": "radio", "ca": "Contacte! A les dotze!", "en": "Contact! Twelve o’clock!" },
     { "from": 44.1, "to": 45.6, "style": "radio", "ca": "Prepareu-vos!", "en": "Get ready!" },
     { "from": 45.4, "to": 47.2, "style": "card", "ca": "EL CEL TÉ UN PREU.", "en": "THE SKY HAS A PRICE." },
-    { "from": 64.1, "to": 66.1, "style": "radio", "ca": "En tinc un a la cua!", "en": "There’s one on my tail!" },
-    { "from": 69.3, "to": 72.6, "style": "radio", "ca": "Bombarders! Van cap a la ciutat!", "en": "Bombers! Heading for the city!" },
-    { "from": 85, "to": 90, "style": "tag", "ca": "EL CEL ÉS TEU.", "en": "THE SKY IS YOURS." }
+    { "from": 69.1, "to": 71.1, "style": "radio", "ca": "En tinc un a la cua!", "en": "There’s one on my tail!" },
+    { "from": 74.3, "to": 77.6, "style": "radio", "ca": "Bombarders! Van cap a la ciutat!", "en": "Bombers! Heading for the city!" },
+    { "from": 93, "to": 98, "style": "tag", "ca": "EL CEL ÉS TEU.", "en": "THE SKY IS YOURS." }
   ]
 }
