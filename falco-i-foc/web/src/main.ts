@@ -65,7 +65,7 @@ import { World, type WorldEvents } from './world';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Settings ----------
-const settings = { side: 'rep' as Side, faction: 'blue' as Faction, plane: '' as string, skill: '0.5', helper: true, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, passing: true, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys> };
+const settings = { side: 'rep' as Side, faction: 'blue' as Faction, plane: '' as string, skill: '0.5', helper: true, real: false, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, passing: true, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys> };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('combat') ?? '{}'));
 } catch {
@@ -411,11 +411,12 @@ function prepare(all = true): Promise<void> {
 async function load(mine: number, all: boolean): Promise<void> {
   const id = myPlane();
   if (arcade) {
-    if (fleet.paint.rep !== career.coat(faction()) && !world) {
+    const coat = settings.real ? 'real' : career.coat(faction());
+    if (fleet.paint.rep !== coat && !world) {
       showcase.take(); // its textures go
-      fleet.paint.rep = career.coat(faction());
+      fleet.paint.rep = coat;
     }
-    if (!world) fleet.paint.nat = otherFaction(faction());
+    if (!world) fleet.paint.nat = settings.real ? 'real2' : otherFaction(faction());
     await fleet.load('rep', [id]);
     if (mine !== wanted) return;
     showcase.put(id, fleet.teams.rep.get(id)!);
@@ -1343,6 +1344,12 @@ $('passing').addEventListener('input', () => {
   save();
 });
 bind('helper', (e) => e.checked);
+$<HTMLInputElement>('real').checked = settings.real;
+$('real').addEventListener('input', () => {
+  settings.real = $<HTMLInputElement>('real').checked;
+  save();
+  if (!world) void prepare(); // or else from the next battle on
+});
 bind('mouse', (e) => Number(e.value));
 for (const id of ['volume', 'music', 'radio'] as const) bind(id, (e) => Number(e.value));
 for (const id of ['voice', 'invert', 'colours', 'killcam'] as const) bind(id, (e) => e.checked);

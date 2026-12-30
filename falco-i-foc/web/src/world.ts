@@ -231,7 +231,7 @@ export class World extends THREE.Group {
     return null;
   }
   /** Damage of a bullet when it arrives. Realistic: those that don't explode do it with the speed they have left. */
-  private punch(b: Bullet, p: Plane): number {
+  protected punch(b: Bullet, p: Plane): number {
     if (!b.by.arcade?.real || b.damage >= 4) return b.damage;
     return b.damage * THREE.MathUtils.clamp(tmp.copy(b.vel).sub(p.vel).lengthSq() / 800 ** 2, 0.25, 1.4);
   }
@@ -514,7 +514,7 @@ export class World extends THREE.Group {
         this.impact(p, localPrev.lerp(local, body ?? wing!), body === null, punch, b.by, at, b.vel);
         this.effects.spark(at, p.vel);
         // Engine, pilot and tanks are in the fuselage.
-        this.hurt(p, punch * (body !== null ? 0.8 + Math.random() * 1.2 : 0.35 + Math.random() * 0.4), b.by);
+        this.hurt(p, punch * (body !== null ? 1.15 + Math.random() * 0.5 : 0.45 + Math.random() * 0.2), b.by);
         if (b.by === this.player) this.events.sound('hit', at);
         if (p === this.player) this.events.sound('struck', at);
         break;

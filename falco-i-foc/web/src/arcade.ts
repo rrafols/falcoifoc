@@ -675,6 +675,8 @@ const spread = (skill: number): number => 1.4 - 0.8 * skill;
 /** Wings (true) or fuselage of each of two aircraft. */
 const BARS = [[true, true], [true, false], [false, true], [false, false]] as const;
 const REAL_EASE = 0.3, REARM = 40; // m, and s without ammunition
+/** What is left of the player's bullets against fighters; not in quick fights, where these take more. */
+const BURST = 0.5;
 const EASE = 1.6; // m, how much larger targets are for the player
 const LOW = 35; // m above the ground
 const LOW_MAX = 300; // points per wave
@@ -2146,12 +2148,25 @@ export class ArcadeWorld extends World {
 
   // ---- Damage ----
 
+  /** A bullet hole, remembered for the replay. */
+  private pierce(p: Plane, d: Damage, at: THREE.Vector3, vel: THREE.Vector3, size: number, scorch = false): void {
+    const back = p.quat.clone().invert();
+    if (p.strikes.length < 120) p.strikes.push({ at: at.clone().sub(p.pos).applyQuaternion(back), way: vel.clone().sub(p.vel).applyQuaternion(back), size, scorch });
+    bulletHole(p, d, at, vel, size, scorch);
+  }
+  /** The player hits easily and often: against fighters each bullet does less, and more so with the heaviest guns, so that it takes a good burst. */
+  protected override punch(b: Bullet, p: Plane): number {
+    const full = super.punch(b, p);
+    if (this.real || this.post || b.by !== this.player || this.isBomber(p) || this.bossOf(p)) return full;
+    return full * (this.quick ? 1 : BURST) * Math.min(1, 60 / firepower(SPECS[this.choice.plane])) ** 0.4;
+  }
+
   protected override impact(p: Plane, inside: THREE.Vector3, wing: boolean, damage: number, by: Plane, at: THREE.Vector3, vel: THREE.Vector3): void {
     if (p === this.player && (this.safe || this.post)) return;
     const d = this.damages.get(p);
     if (!d) return;
     const me = this.player, boss = this.bossOf(p), raw = damage;
-    if (me && at.distanceTo(me.pos) < 500) bulletHole(p, d, at, vel, (damage > 2 ? 0.34 : 0.22) * (p.spec.hull ? 2.5 : 1), p === me);
+    if (me && at.distanceTo(me.pos) < 500) this.pierce(p, d, at, vel, (damage > 2 ? 0.34 : 0.22) * (p.spec.hull ? 2.5 : 1), p === me);
     if (by === me && me && this.hides) this.stalk.struck(p, me, this.time);
     damage *= this.grip(p, by) * (by.side === BLUE && this.gifted(by, 'aim') ? 1.35 : 1);
     if (this.quick && !this.real && !boss && p !== me && by !== me && Math.random() < (raw * EVEN[this.freeForAll ? 'all' : 'teams'].lucky * 80 * this.hardship(p)) / p.spec.hp) damage = p.spec.hp * 0.7;
@@ -2422,7 +2437,7 @@ export class ArcadeWorld extends World {
       const y = side * p.spec.span * (0.1 + Math.random() * 0.2);
       for (let i = 0; i < 5; i++) {
         this.fails(p, d.hit(tmp.set((Math.random() - 0.3) * 3, y + (Math.random() - 0.5) * 3, 0), true, (damage * 0.16) / p.spec.hp), by);
-        bulletHole(p, d, p.pos.clone().addScaledVector(p.left, y + (Math.random() - 0.5) * 3), dir.clone().multiplyScalar(300).add(new THREE.Vector3((Math.random() - 0.5) * 200, (Math.random() - 0.5) * 200, 0)), 0.7);
+        this.pierce(p, d, p.pos.clone().addScaledVector(p.left, y + (Math.random() - 0.5) * 3), dir.clone().multiplyScalar(300).add(new THREE.Vector3((Math.random() - 0.5) * 200, (Math.random() - 0.5) * 200, 0)), 0.7);
       }
     }
     this.debris.scatter(p.pos, p.vel, 6);

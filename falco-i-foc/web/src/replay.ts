@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { ArcadeWorld } from './arcade';
 import { Effects, type PuffLog } from './effects';
+import { bulletHole, type Damage } from './damage';
 import type { Plane } from './plane';
 import type { ModelFactory, PlaneModel } from './planes/model';
 import { Tracers } from './tracers';
@@ -26,6 +27,8 @@ interface Frame {
   planes: Plane[];
   /** Of each: position, orientation, and which parts it has lost (bits). */
   poses: Float32Array;
+  /** How many times each had been hit. */
+  struck: Uint8Array;
   /** Of each: position, velocity, life left, and what it is (1 a cannon's, 2 red). */
   bullets: Float32Array;
   /** Pieces that have come off, missiles and bombs. */
@@ -104,7 +107,7 @@ export class Recorder {
       bullets[i * 8 + 6] = b.life;
       bullets[i * 8 + 7] = (b.damage >= 4 ? 1 : 0) + (b.by.side === 'nat' ? 2 : 0);
     });
-    return { t: this.time, planes, poses, bullets, props: w.props().map((object) => ({ object, pos: object.position.clone(), quat: object.quaternion.clone() })) };
+    return { t: this.time, planes, poses, struck: Uint8Array.from(planes, (p) => p.strikes.length), bullets, props: w.props().map((object) => ({ object, pos: object.position.clone(), quat: object.quaternion.clone() })) };
   }
 
   private cut(): Clip {
@@ -116,6 +119,33 @@ export class Recorder {
   get clip(): Clip | null {
     const c = this.done ?? (this.last && this.time > this.last.kill + 0.3 ? this.cut() : null);
     return c && c.frames.length > 20 ? c : null;
+  }
+}
+
+/** The holes of the aircraft whose part a new model plays: the same hits, again. */
+class Wounds {
+  private done = 0;
+  private marks = { holes: [] as Damage['holes'] };
+  /** What the holes are made in: as much of an aircraft as that needs. */
+  private body: Plane;
+  constructor(private of: Plane, model: PlaneModel) {
+    const { root } = model;
+    this.body = { model, holder: root, pos: root.position, quat: root.quaternion, vel: new THREE.Vector3(), spec: of.spec, get up() { return new THREE.Vector3(0, 0, 1).applyQuaternion(root.quaternion); }, get fwd() { return new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion); } } as unknown as Plane;
+  }
+  /** As it was after this many hits. */
+  show(hits: number): void {
+    if (hits < this.done) {
+      for (const h of this.marks.holes.splice(0)) h.remove();
+      this.done = 0;
+    }
+    const { quat } = this.body;
+    for (; this.done < hits; this.done++) {
+      const s = this.of.strikes[this.done];
+      if (s) bulletHole(this.body, this.marks as Damage, s.at.clone().applyQuaternion(quat).add(this.body.pos), s.way.clone().applyQuaternion(quat), s.size, s.scorch);
+    }
+  }
+  dispose(): void {
+    for (const t of this.body.torn ?? []) t.dispose();
   }
 }
 
@@ -133,6 +163,7 @@ export class Replay extends THREE.Group {
   private effects: Effects;
   private tracers = new Tracers();
   private ghosts = new Map<Plane, PlaneModel>();
+  private wounds = new Map<Plane, Wounds>();
   private before: { object: THREE.Object3D; visible: boolean; pos: THREE.Vector3; quat: THREE.Quaternion }[] = [];
   private borrowed: THREE.Object3D[] = [];
   private smokeTo = 0;
@@ -164,12 +195,13 @@ export class Replay extends THREE.Group {
     for (const p of world.planes) keep(p.holder);
     // Which of them can't play themselves?
     const cast = new Map<Plane, boolean>();
-    for (const f of frames) f.planes.forEach((p, i) => cast.set(p, cast.get(p) || p.state === 'gone' || !p.holder.parent || f.poses[i * 8 + 7] !== lostBy(p)));
+    for (const f of frames) f.planes.forEach((p, i) => cast.set(p, cast.get(p) || p === victim || p.state === 'gone' || !p.holder.parent || f.poses[i * 8 + 7] !== lostBy(p)));
     const at = victim.pos, need = [...cast].filter(([, n]) => n).map(([p]) => p).sort((m, n) => m.pos.distanceTo(at) - n.pos.distanceTo(at));
     for (const p of need.slice(0, GHOSTS)) {
       const model = factory(p)?.();
       if (!model) continue;
       this.ghosts.set(p, model);
+      this.wounds.set(p, new Wounds(p, model));
       this.add(model.root);
     }
     // Round it, from a side without mountains.
@@ -234,6 +266,7 @@ export class Replay extends THREE.Group {
       o.visible = true;
       o.position.copy(a);
       o.quaternion.copy(q);
+      this.wounds.get(p)?.show(f.struck[n]);
       if (ghost) PARTS.forEach((part, bit) => {
         const s = ghost.sections?.[part];
         if (s) s.visible = !(f.poses[n * 8 + 7] & (1 << bit));
@@ -327,6 +360,7 @@ export class Replay extends THREE.Group {
       object.quaternion.copy(quat);
     }
     this.removeFromParent();
+    for (const w of this.wounds.values()) w.dispose();
     for (const o of [this.effects, this.tracers]) {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();

@@ -17,10 +17,10 @@ export interface ModelSource {
 /** Built by our own code from the shapes in shapes.ts, and the measured ones in details/ where there are. */
 const coded = (id: PlaneId): ModelSource => ({
   load: async (paint) => {
-    const [{ codedModel }, { DETAILS }, { scaledDetail }] = await Promise.all([import('./coded'), import('./details'), import('./detailed-scale')]);
+    const [{ codedModel }, { DETAILS }, { scaledDetail }, { paintOf }] = await Promise.all([import('./coded'), import('./details'), import('./detailed-scale'), import('./livery')]);
     let detail = DETAILS[id];
     if (id === 'titan' && !detail && DETAILS.b17) detail = scaledDetail(DETAILS.b17, 2, SHAPES.titan.engines, [4, 5], 2);
-    return codedModel({ ...SHAPES[id], paint: paint ?? SHAPES[id].paint, detail });
+    return codedModel({ ...SHAPES[id], paint: paintOf(id, paint, SHAPES[id].paint), detail });
   },
 });
 
@@ -86,7 +86,7 @@ export const MODELS: Record<PlaneId, ModelSource> = {
   m41: coded('m41'),
   s55: coded('s55'),
   s62: coded('s62'),
-  zeppelin: { load: async (paint) => (await import('./zeppelin')).zeppelin(paint === 'blue' ? '#1f5fae' : '#a5251e') },
+  zeppelin: { load: async (paint) => (await import('./zeppelin')).zeppelin(paint?.startsWith('real') ? '#a3a8a8' : paint === 'blue' ? '#1f5fae' : '#a5251e') },
   hydra: { load: async () => (await import('./zeppelin')).zeppelin('#3b3034') },
   titan: coded('titan'),
 };

@@ -10,10 +10,20 @@ import { finsOf, SkinPainter } from './paint-skin';
 import { weather } from './paint-tiles';
 import { DIGITS, EMBLEMS, isOwn, parseOwn, type Emblem, type OwnName } from './own';
 import type { PlaneShape } from './shapes';
-import { SPECS } from './specs';
+import { SPECS, type PlaneId } from './specs';
 
-type Known = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'nat-02' | 'nat-silver' | 'rep-silver' | 'blue' | 'red' | Scheme;
-export type Paint = Known | OwnName;
+type Known = 'rep' | 'nat-sand' | 'nat-grey' | 'nat-splinter' | 'nat-02' | 'nat-silver' | 'rep-silver' | National | 'blue' | 'red' | Scheme;
+/** Camouflage and marks of the air forces of the Second World War. */
+type National = 'raf' | 'raf-earth' | 'usaaf' | 'usaaf-bare' | 'usn' | 'vvs' | 'ijn' | 'lw-grey' | 'lw-green' | 'lw-late';
+/** `real` and `real2`: what the type wore, for each of the two teams, which free their models on their own. */
+export type Paint = Known | OwnName | 'real' | 'real2';
+const REAL: Partial<Record<PlaneId, Known>> = {
+  spitfire: 'raf', mosquito: 'raf', hurricane: 'raf-earth', b17: 'usaaf', p47: 'usaaf', p38: 'usaaf', p51: 'usaaf-bare', f4u: 'usn', yak3: 'vvs', zero: 'ijn',
+  fw190: 'lw-grey', bf109g: 'lw-grey', bf110: 'lw-grey', ju87: 'lw-green', me323: 'lw-green', titan: 'lw-green', me262: 'lw-late', he162: 'lw-late', me163: 'lw-late', do335: 'lw-late', ho229: 'lw-late',
+  sm79: 'nat-sand', sm81: 'nat-sand', sb2: 'rep',
+};
+/** The paint to draw on a type whose usual one is `usual`. */
+export const paintOf = (id: PlaneId, paint: Paint | undefined, usual: Paint): Paint => (paint === 'real' || paint === 'real2' ? REAL[id] ?? usual : paint ?? usual);
 /** Schemes the player can earn (progress.ts), with the colour of the bands. */
 export const SCHEMES = { silver: '#1f5fae', desert: '#f2f1ea', forest: '#ffd166', night: '#8ecbff', sea: '#f2f1ea', gold: '#14202b' };
 export type Scheme = keyof typeof SCHEMES;
@@ -25,7 +35,7 @@ export const swatch = (p: Paint): string => {
 };
 /** Paints of the fictional squadrons: all alike but for the colours. */
 export const squadron = (p: Paint): boolean => isOwn(p) || p in BANDS;
-const bandOf = (p: Paint): string | undefined => (isOwn(p) ? parseOwn(p).bands : BANDS[p]);
+const bandOf = (p: Paint): string | undefined => (isOwn(p) ? parseOwn(p).bands : BANDS[p as Known]);
 
 export { H, W, viewAt, type View } from './paint-map';
 
@@ -46,6 +56,16 @@ const COLOURS: Record<Known, Coat> = {
   // The silver of the seaplanes.
   'nat-silver': { top: '#a9adab', blotches: [], bottom: '#a3a8a8' },
   'rep-silver': { top: '#b0b2ac', blotches: [], bottom: '#34383a' },
+  raf: { top: '#4c5643', blotches: ['#6d7679'], bottom: '#929c9f' },
+  'raf-earth': { top: '#4c5643', blotches: ['#6e5b3f'], bottom: '#a9b9b4' },
+  usaaf: { top: '#504d35', blotches: [], bottom: '#8b9092' },
+  'usaaf-bare': { top: '#b7babb', blotches: [], bottom: '#b7babb' },
+  usn: { top: '#22324a', blotches: [], bottom: '#22324a' },
+  vvs: { top: '#667075', blotches: ['#434c51'], bottom: '#94b2c2' },
+  ijn: { top: '#3c4b36', blotches: [], bottom: '#a9aca1' },
+  'lw-grey': { top: '#7c858a', blotches: ['#586168'], bottom: '#a5b5be', splinter: true },
+  'lw-green': { top: '#4d5a45', blotches: ['#3b473b'], bottom: '#9db4c0', splinter: true },
+  'lw-late': { top: '#5f6c40', blotches: ['#4b4f3c'], bottom: '#a6b8b3', splinter: true },
   // The fictional squadrons of the arcade mode.
   blue: { top: '#1f5fae', blotches: [], bottom: '#a9c8e6' },
   red: { top: '#b3241d', blotches: [], bottom: '#e0a49c' },
@@ -58,7 +78,7 @@ const COLOURS: Record<Known, Coat> = {
 };
 
 function coloursOf(p: Paint): Coat {
-  if (!isOwn(p)) return COLOURS[p];
+  if (!isOwn(p)) return COLOURS[p as Known];
   const { top, second, bottom, pattern } = parseOwn(p);
   if (pattern === 'plain') return { top, bottom, blotches: [] };
   return { top, bottom, blotches: pattern === 'splinter' ? [second, blend(top, second, 0.5)] : [second], splinter: pattern === 'splinter', tiger: pattern === 'tiger' };
@@ -130,7 +150,8 @@ export class Livery {
     if (squadron(shape.paint)) {
       this.squadron(g, shape, spec.span);
       if (isOwn(shape.paint)) this.stickers(g, shape, spec.span);
-    } else if (shape.side === 'rep') this.republican(g, shape, spec.span);
+    } else if (/^(raf|us|vvs|ijn|lw)/.test(shape.paint)) this.national(g, shape, spec.span);
+    else if (shape.side === 'rep') this.republican(g, shape, spec.span);
     else this.nationalist(g, shape, spec.span);
     // Paint that has been in the sun and the rain, markings and all.
     g.fillStyle = g.createPattern(weather(), 'repeat')!;
@@ -238,6 +259,72 @@ export class Livery {
     const seen = (paper: string) => (Math.abs(luminance(own.bands) - luminance(paper)) > 0.18 ? own.bands : luminance(paper) > 0.5 ? '#1c2128' : '#f2f1ea');
     on(top, () => flat(top, out, -1), () => figures(g, own.number, seen(own.top), own.pattern === 'plain' ? null : own.top));
     on(bottom, () => flat(bottom, -out, 1), () => figures(g, own.number, seen(own.bottom)));
+  }
+
+  /** Marks of the air forces of the Second World War. The Germans' tails stay without theirs. */
+  private national(g: Sheet, s: PlaneShape, span: number): void {
+    const { map } = this, { top, bottom, side } = map.zones, of = s.paint.split('-')[0], wing = map.wings[0];
+    const blue = '#1f2d4d', white = '#e6e5dd', red = '#a3262a', black = '#17181a';
+    const disc = (r: number, c: string) => (g.fillStyle = c, g.beginPath(), g.arc(0, 0, r, 0, Math.PI * 2), g.fill());
+    const star = (r: number, c: string) => {
+      g.fillStyle = c;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) g.lineTo(Math.sin((i * Math.PI) / 5) * r * (i % 2 ? 0.382 : 1), -Math.cos((i * Math.PI) / 5) * r * (i % 2 ? 0.382 : 1));
+      g.fill();
+    };
+    const cross = (r: number, t: number, c: string) => (g.fillStyle = c, g.fillRect(-r, -t, 2 * r, 2 * t), g.fillRect(-t, -r, 2 * t, 2 * r));
+    /** In a circle of radius 1, upright. */
+    const mark = (where: 'top' | 'bottom' | 'side') => {
+      if (of === 'raf') {
+        if (where === 'side') disc(1.12, '#c9a53a');
+        disc(1, blue);
+        if (where !== 'top') disc(0.62, white);
+        disc(where === 'top' ? 0.42 : 0.44, red);
+      } else if (of === 'usaaf' || of === 'usn') {
+        g.fillStyle = blue;
+        g.fillRect(-2.1, -0.36, 4.2, 0.72);
+        disc(1.1, blue);
+        g.fillStyle = white;
+        for (const x of [-2, 0.95]) g.fillRect(x, -0.26, 1.05, 0.52);
+        disc(0.98, blue);
+        star(0.98, white);
+      } else if (of === 'vvs') star(1.25, white), star(1.05, red);
+      else if (of === 'ijn') {
+        if (where !== 'bottom') disc(1.1, white);
+        disc(1, red);
+      } else cross(1, 0.34, white), cross(1, 0.2, black);
+    };
+    const out = span * 0.34, r = Math.min(span * 0.062, wing.chord(out) * 0.36, 1.5), x = wing.lead(out) - wing.chord(out) * 0.48;
+    for (const z of [top, bottom]) for (const k of [-1, 1]) {
+      // The Americans' only on one wing above and the other below; the Russians' only below.
+      if ((of.startsWith('us') && (z === top) !== (k > 0)) || (of === 'vvs' && z === top)) continue;
+      within(g, z, () => {
+        const right = z === top ? -1 : 1;
+        g.transform(0, right * r * z.ky, -r * z.kx(x), 0, z.x(x), z.y(k * out));
+        mark(z === top ? 'top' : 'bottom');
+      });
+    }
+    const long = map.x1 - map.x0, at = map.x0 + long * 0.31, hull = map.hullAt(at), tall = hull.top - hull.bottom, size = Math.min(tall * (of.startsWith('us') ? 0.3 : 0.36), 1.1);
+    if (hull.mid > -90 && tall > 0.3 && !s.fin.hidden) within(g, side, () => {
+      g.transform(size * side.kx(at), 0, 0, -size * side.ky, side.x(at), side.y((hull.top + hull.bottom) / 2));
+      mark('side');
+    });
+    if (s.fin.hidden) return;
+    within(g, side, () => {
+      for (const { x0, x1, z0, z1 } of this.rudders()) {
+        const h = z1 - z0;
+        if (of === 'raf') [red, white, blue].forEach((c, i) => {
+          g.fillStyle = c;
+          bar(g, side, x1 + 0.04 + (2 - i) * h * 0.1, x1 + 0.04 + (3 - i) * h * 0.1, z0 + h * 0.4, z0 + h * 0.72);
+        });
+        if (of === 'vvs') {
+          g.save();
+          g.transform(h * 0.2 * side.kx(x1), 0, 0, -h * 0.2 * side.ky, side.x((x0 + x1) / 2 + h * 0.12), side.y(z0 + h * 0.55));
+          mark('side');
+          g.restore();
+        }
+      }
+    });
   }
 
   private republican(g: Sheet, s: PlaneShape, span: number): void {

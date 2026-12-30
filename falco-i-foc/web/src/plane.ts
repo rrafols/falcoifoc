@@ -54,6 +54,9 @@ export const newArcadeState = (): ArcadeState => ({ boost: 1, boosting: false, h
 let nextId = 1;
 const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
+/** Where a bullet hit, which way it flew as seen from the aircraft, and what mark it left. */
+export interface Strike { at: THREE.Vector3; way: THREE.Vector3; size: number; scorch: boolean }
+
 export class Plane {
   readonly id = nextId++;
   readonly pos = new THREE.Vector3();
@@ -77,6 +80,8 @@ export class Plane {
   fixed = false;
   /** Computer pilots who have it as their target. */
   chasers = 0;
+  /** Every hit that left a mark, in its own frame, for the replay. */
+  readonly strikes: Strike[] = [];
   /** Has bullet holes, which are drawn one by one. */
   marked = false;
   /** Parts of its skin with holes in them. */

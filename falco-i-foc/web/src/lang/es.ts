@@ -295,6 +295,7 @@ export const es: Record<string, string> = {
   'Aiming marker': 'Marca para apuntar',
   'Slow motion on the last kill': 'Cámara lenta en el último derribo',
   'Screen': 'Pantalla',
+  'Aircraft in their real colours': 'Aviones con sus colores reales',
   'Colours for colour blindness': 'Colores para daltónicos',
   'Full screen': 'Pantalla completa',
   'Leave full screen': 'Salir de la pantalla completa',
