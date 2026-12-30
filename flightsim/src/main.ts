@@ -4,6 +4,7 @@ import { Input } from './input';
 import { Terrain, terrainUniforms } from './terrain/terrain';
 import { Cities, cityLight } from './cities';
 import { Lamps } from './lamps';
+import { Turbines } from './turbines';
 import { ROUTES, RouteGuide } from './route';
 import type { DemRegion } from './terrain/dem';
 import { PointCloud } from './lidar/pointcloud';
@@ -84,6 +85,8 @@ void cities.load().then(
 
 const lamps = new Lamps(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(lamps);
+const turbines = new Turbines(WORLD_ORIGIN, import.meta.env.BASE_URL);
+scene.add(turbines);
 
 /** Visible ground: the 3D city mesh where one is loaded, otherwise the terrain. */
 function groundAt(x: number, y: number): number | null {
@@ -548,6 +551,7 @@ function tick(now: number) {
   updateShadow();
   updateWeather(paused ? 0 : dt, frameCount++);
   lamps.update(camera, output.height, (x, y) => terrain.heightAt(x, y));
+  turbines.update(camera, weather.wind.length(), paused ? 0 : dt, (x, y) => terrain.heightAt(x, y));
   output.render(scene, camera);
   updateHud(now);
   updateMinimap();
@@ -604,5 +608,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { lamps, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { lamps, turbines, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

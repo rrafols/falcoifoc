@@ -3,6 +3,7 @@
 // the horizon, and what the nearest ones throw on the ground and on the walls (for the shaders of terrain.ts and cities.ts).
 import * as THREE from 'three';
 import { lite } from './device';
+import { turbineSize } from './turbines';
 import { ATMOSPHERE_GLSL, skyTime, uAtm } from './sky';
 
 /** Side of a file's square (m). */
@@ -45,7 +46,9 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
   uniform sampler2D uFloodReach;
   float lampsOn() { return smoothstep(0.75, 0.5, uAtm[4].x); }
   vec3 lampLight(vec3 p, vec3 paint) {
-    if (distance(p.xy, cameraPosition.xy) > ${(HALF - 200).toFixed(1)}) return vec3(0.0);
+    // Little by little, or the last lit streets would end in a line.
+    float near = smoothstep(${(HALF - 200).toFixed(1)}, ${(HALF * 0.3).toFixed(1)}, distance(p.xy, cameraPosition.xy));
+    if (near <= 0.0) return vec3(0.0);
     ivec2 cell = ivec2(floor(p.xy / ${CELL.toFixed(1)}));
     float sum = 0.0;
     for (int i = 0; i < 9; i++) {
@@ -55,7 +58,7 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
       float r2 = dot(d.xy, d.xy);
       sum += l.w * exp(-r2 / 70.0) * smoothstep(400.0, 100.0, r2) * smoothstep(13.0, 3.0, abs(d.z));
     }
-    return vec3(1.0, 0.66, 0.34) * sum * 0.3 * (0.35 + 1.6 * paint);
+    return vec3(1.0, 0.66, 0.34) * sum * near * 0.3 * (0.35 + 1.6 * paint);
   }
   /** A stadium's pitch and its stands, and the walls and surroundings of a building. */
   vec3 floodLight(vec3 p, vec3 paint) {
@@ -232,8 +235,8 @@ export class Lamps extends THREE.Group {
   private settle(p: Patch, most: number, heightAt: HeightAt): number {
     const { at, kinds } = p, x0 = p.x - SQUARE / 2, y0 = p.y - SQUARE / 2, from = p.next, end = Math.min(kinds.length, from + most);
     for (let i = from; i < end; i++) {
-      const g = heightAt(x0 + at[i * 3], y0 + at[i * 3 + 1]);
-      if (g !== null) at[i * 3 + 2] = Math.max(g, 0) + KINDS[kinds[i]][0];
+      const lx = x0 + at[i * 3], ly = y0 + at[i * 3 + 1], g = heightAt(lx, ly);
+      if (g !== null) at[i * 3 + 2] = Math.max(g, 0) + KINDS[kinds[i]][0] * (kinds[i] === 12 ? turbineSize(lx + this.origin[0], ly + this.origin[1]) : 1);
     }
     const attribute = p.points.geometry.getAttribute('position') as THREE.BufferAttribute;
     attribute.addUpdateRange(from * 3, (end - from) * 3);

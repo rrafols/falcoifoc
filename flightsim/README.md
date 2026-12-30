@@ -85,6 +85,7 @@ The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. 
   falls below them. Rain darkens the ground; snow lies where it is flat; storms have lightning.
 - `src/clouds.ts` draws clouds with a volume, at low resolution. Their height follows the average height of the land
   within 9 km (`updateWeather` in `src/main.ts`), so they work on the coast and in the Pyrenees, where peaks may stick out.
+- The 840 wind turbines of Catalonia stand where OpenStreetMap has them, and turn (`src/turbines.ts`). Their size is a guess.
 - At dusk, dawn and night the 3D towns have lit windows, and all of Catalonia its lights (`src/lamps.ts`): 760,000 along
   17,800 km of streets, floodlit stadiums, churches and castles, runways, wind turbines, masts and lighthouses. Every
   lamp is drawn up to 12 km away, and one in eight from there to the horizon. They light the ground and walls up to 4 km away.

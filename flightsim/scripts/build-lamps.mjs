@@ -6,7 +6,7 @@
 // corner, in random order: any first part is a sample. Those that are few and seen from afar come first.
 // lamps/far.bin: these and 1/SAMPLE of the others, of all squares, for what is far away. lamps/index.json: how many
 // there are in each square, and how many of them in far.bin. lamps/floodlit.json: [E, N, half length, half width,
-// direction of the long side, 1 = pitch of a stadium, 0 = building].
+// direction of the long side, 1 = pitch of a stadium, 0 = building]. lamps/turbines.bin: E, N of each wind turbine (int32).
 import { execFile } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -232,7 +232,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 let seed = 7, total = 0, biggest = 0;
 const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-const index = {}, far = [];
+const index = {}, far = [], turbines = [];
 for (const [name, list] of [...squares].sort()) {
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -244,9 +244,12 @@ for (const [name, list] of [...squares].sort()) {
   total += list.length;
   biggest = Math.max(biggest, list.length);
   far.push(...list.slice(0, some));
+  const [x0, y0] = name.split('_').map((v) => v * SIZE);
+  for (const l of list) if (l >>> 28 === K.turbine) turbines.push(x0 + (l & 16383), y0 + ((l >>> 14) & 16383));
   writeFileSync(join(out, `${name}.bin`), Buffer.from(Uint32Array.from(list).buffer));
 }
 writeFileSync(join(out, 'far.bin'), Buffer.from(Uint32Array.from(far).buffer));
+writeFileSync(join(out, 'turbines.bin'), Buffer.from(Int32Array.from(turbines).buffer));
 writeFileSync(join(out, 'index.json'), JSON.stringify(index));
 writeFileSync(join(out, 'floodlit.json'), `[${floodlit.map((x) => JSON.stringify(x)).join(',\n')}]\n`);
 console.log(`${total} lights in ${squares.size} squares (the biggest ${biggest}), ${Math.round((total * 4) / 1e5) / 10} MB; ${Math.round(metres / 1000)} km of lit streets`);
