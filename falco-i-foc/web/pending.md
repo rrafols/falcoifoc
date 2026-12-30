@@ -9,7 +9,3 @@ Ideas agreed for later (2026-12-30). Checks and details of what is already made 
 - [ ] **Trees that react**: shake as an aircraft passes, burn, fall. For now they are scenery; aircraft still hit the lumps of the 3D city that stood there.
 - [ ] **Difficulty**: the Foc side, Mallorca, Vilanova, Tarragona and Girona are balanced by simulation only. Somebody has to play them.
 - [ ] **Phones and iOS**: no trees on either. The iOS app also lacks the newer vehicles, ships, trains and lamps.
-
-## Trailer
-- [ ] **Render it again**: it shows the old Pirelli works, and the dogfight in the streets of Barcelona has no trees. Add "Open Data BCN" to its credits (`trailer/words.ts`).
-- [ ] **Catalan and 4K versions**, once the English one is approved.
