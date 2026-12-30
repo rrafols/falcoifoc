@@ -234,12 +234,14 @@ function fits(on: THREE.Mesh, at: THREE.Vector3, normal: THREE.Vector3, width: n
   });
 }
 
+/** Holes in large aircraft are larger, or they would hardly be seen: there the camera is farther away too. */
+export const holeScale = (s: { span: number; hull?: unknown }): number => (s.hull ? 2.5 : s.span < 14 ? 1 : Math.min(3, s.span / 9));
 /** Half-widths a hole can grow to, m. */
 const TEARS = [0.6, 0.46, 0.34, 0.25, 0.18, 0.12, 0.08];
 
 /** A real hole in the painted skin, and another where the bullet comes out if it is near. False for any other surface. */
 function tear(p: Plane, damage: Damage, hit: SkinHit, out: THREE.Vector3, dir: THREE.Vector3, size: number, scorch: boolean): boolean {
-  const root = p.model.root, large = p.spec?.hull ? 2.5 : 1;
+  const root = p.model.root, large = p.spec ? holeScale(p.spec) : 1;
   const open = (on: SkinHit, normal: THREE.Vector3, radius: number, exit: boolean): boolean => {
     if (!tears(on.object)) return false;
     const most = TEARS.map((r) => r * large).find((r) => fits(on.object, on.point, normal, r * 2.4));

@@ -41,7 +41,8 @@ export class KillCam {
   }
 
   private eye(out: THREE.Vector3): THREE.Vector3 {
-    const s = this.victim!.spec, size = s.hull ? s.hull.half * 2.6 : Math.max(s.span, s.length) * 1.9 + 6, d = size * (1.25 - 0.1 * this.age);
+    // Closer to the large ones, for their size, to see what has been done to them.
+    const s = this.victim!.spec, long = Math.max(s.span, s.length), size = s.hull ? s.hull.half * 2.6 : Math.min(long * 1.9 + 6, long * 0.75 + 19), d = size * (1.25 - 0.1 * this.age);
     return out.set(Math.cos(this.angle) * d, Math.sin(this.angle) * d, size * 0.38).add(this.focus);
   }
 

@@ -1509,6 +1509,7 @@ window.addEventListener('mousemove', (e) => {
 function betweenWaves(w: ArcadeWorld, dt: number): void {
   if (w.finale) {
     if (settings.killcam) {
+      w.showWounds(w.finale);
       killcam.start(w.finale, w.player!.pos);
       w.shielded = true;
     }

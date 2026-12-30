@@ -55,7 +55,7 @@ let nextId = 1;
 const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
 /** Where a bullet hit, which way it flew as seen from the aircraft, and what mark it left. */
-export interface Strike { at: THREE.Vector3; way: THREE.Vector3; size: number; scorch: boolean }
+export interface Strike { at: THREE.Vector3; way: THREE.Vector3; size: number; scorch: boolean; /** Its hole has been made: not at once if it was far from the player. */ shown: boolean }
 
 export class Plane {
   readonly id = nextId++;

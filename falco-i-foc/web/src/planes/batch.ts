@@ -40,6 +40,7 @@ export class PlaneBatch extends THREE.Group {
   enabled = true;
   private parts = new Map<string, Part>();
   private batched = new WeakSet<Plane>();
+  private eye = new THREE.Vector3();
   /** Those whose own meshes three.js can skip while it draws. */
   private hidden: THREE.Object3D[] = [];
 
@@ -52,7 +53,7 @@ export class PlaneBatch extends THREE.Group {
   update(planes: readonly Plane[], player: Plane | null, camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     // Positions relative to the camera: 32 bits are not enough for millimetres kilometres away from the origin.
-    const eye = off.setFromMatrixPosition(camera.matrixWorld);
+    const eye = this.eye.setFromMatrixPosition(camera.matrixWorld); // its own: `shades` uses `off`
     const { x, y, z } = eye;
     this.matrix.makeTranslation(x, y, z);
     this.matrixWorld.copy(this.matrix);

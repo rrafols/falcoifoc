@@ -16,7 +16,7 @@ import type { GroundTarget } from './targets';
 import { Boss, type Part } from './boss';
 import { Near } from './near';
 import { barsApart, segmentBox } from './segment';
-import { bulletHole, Damage, Debris, type Loose } from './damage';
+import { bulletHole, holeScale, Damage, Debris, type Loose } from './damage';
 import type { Clouds } from './clouds';
 import { lite } from './device';
 import type { Marks } from './marks';
@@ -2148,11 +2148,22 @@ export class ArcadeWorld extends World {
 
   // ---- Damage ----
 
-  /** A bullet hole, remembered for the replay. */
-  private pierce(p: Plane, d: Damage, at: THREE.Vector3, vel: THREE.Vector3, size: number, scorch = false): void {
+  /** A bullet hole, remembered for the replay. Far from the player it is only made when somebody can see it. */
+  private pierce(p: Plane, d: Damage, at: THREE.Vector3, vel: THREE.Vector3, size: number, scorch = false, now = true): void {
     const back = p.quat.clone().invert();
-    if (p.strikes.length < 120) p.strikes.push({ at: at.clone().sub(p.pos).applyQuaternion(back), way: vel.clone().sub(p.vel).applyQuaternion(back), size, scorch });
-    bulletHole(p, d, at, vel, size, scorch);
+    if (p.strikes.length < 120) p.strikes.push({ at: at.clone().sub(p.pos).applyQuaternion(back), way: vel.clone().sub(p.vel).applyQuaternion(back), size, scorch, shown: now });
+    if (now) bulletHole(p, d, at, vel, size, scorch);
+  }
+  /** Makes the holes that aren't there yet, up to so many. */
+  showWounds(p: Plane, most = 26): void {
+    const d = this.damages.get(p);
+    if (!d) return;
+    for (const s of p.strikes) {
+      if (s.shown) continue;
+      if (most-- <= 0) return;
+      s.shown = true;
+      bulletHole(p, d, s.at.clone().applyQuaternion(p.quat).add(p.pos), s.way.clone().applyQuaternion(p.quat).add(p.vel), s.size, s.scorch);
+    }
   }
   /** The player hits easily and often: against fighters each bullet does less, and more so with the heaviest guns, so that it takes a good burst. */
   protected override punch(b: Bullet, p: Plane): number {
@@ -2166,7 +2177,7 @@ export class ArcadeWorld extends World {
     const d = this.damages.get(p);
     if (!d) return;
     const me = this.player, boss = this.bossOf(p), raw = damage;
-    if (me && at.distanceTo(me.pos) < 500) this.pierce(p, d, at, vel, (damage > 2 ? 0.34 : 0.22) * (p.spec.hull ? 2.5 : 1), p === me);
+    this.pierce(p, d, at, vel, (damage > 2 ? 0.34 : 0.22) * holeScale(p.spec), p === me, by === me || (!!me && at.distanceTo(me.pos) < 500));
     if (by === me && me && this.hides) this.stalk.struck(p, me, this.time);
     damage *= this.grip(p, by) * (by.side === BLUE && this.gifted(by, 'aim') ? 1.35 : 1);
     if (this.quick && !this.real && !boss && p !== me && by !== me && Math.random() < (raw * EVEN[this.freeForAll ? 'all' : 'teams'].lucky * 80 * this.hardship(p)) / p.spec.hp) damage = p.spec.hp * 0.7;
@@ -2628,6 +2639,8 @@ export class ArcadeWorld extends World {
   /** Gusts for everyone alike, ice and lightning. */
   private suffer(dt: number): void {
     const w = this.choice.weather, me = this.player!, left = 1 - this.loadout.mods.proof;
+    // Somebody hit far away has come near: its holes, one at a time.
+    for (const p of this.planes) if (p.state !== 'gone' && p.strikes.length && p.pos.distanceToSquared(me.pos) < 450 ** 2) this.showWounds(p, 1);
     for (const p of this.planes) {
       if (!p.alive || !p.arcade) continue;
       const k = p.spec.hull ? 0 : w.gust * (p === me ? left : 1) * Math.min(1, 12 / p.spec.span), s = this.time, i = p.id * 7.3;
