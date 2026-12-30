@@ -35,12 +35,13 @@ Useful addresses of the combat game while developing:
   `/* glsl */`. Nothing is obfuscated.
 - **Paths** are relative, so `docs/` works in any folder of any server.
 - **LiDAR**: the flight sim's published build has elevation models of less than 50 MB and no point clouds, which are too large for
-  GitHub Pages. Without `flightsim/public/regions/` it is built without the finer elevation of Pedraforca, so see what changes in
-  `docs/flightsim/regions/` before you commit.
+  GitHub Pages. Where `flightsim/public/regions/` doesn't have them, the ones already in `docs/flightsim/regions/` are kept.
 
 ## The published site
 
-GitHub Pages serves the folder `docs/` of the branch `main` at https://falcoifoc.cat: **what is pushed there is live in a minute or so**.
+`.github/workflows/publish.yml` builds both games from `main` and publishes them with the rest of `docs/` at https://falcoifoc.cat.
+**It only runs by hand**: on GitHub, **Actions → Publish site → Run workflow**, or `gh workflow run publish.yml`. A push alone doesn't
+change the site. The builds needn't be committed: those in `docs/flightsim/` and `docs/combat/` are replaced during the run, only there.
 
 | | |
 |---|---|
@@ -54,8 +55,8 @@ GitHub Pages serves the folder `docs/` of the branch `main` at https://falcoifoc
 1. Delete `docs/CNAME`, or put your domain in it.
 2. In `shared/analytics.ts`, empty `ID`, or use your own and put your address in `HOSTS`.
 3. Change `docs/privacy.html`, which says who runs the site and how to contact them.
-4. Build both games with `npm run build:pages` and commit `docs/`.
-5. On GitHub: **Settings → Pages → Deploy from a branch → `main`, `/docs`**.
+4. On GitHub: **Settings → Pages → Source: GitHub Actions**, and your domain there, if you have one.
+5. Run the workflow **Publish site**. Any other server will do too: `npm run build:pages` in both games, and copy `docs/` to it.
 
 Keep the credits of the data on screen: their licences ask for them.
 

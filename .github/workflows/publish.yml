@@ -1,0 +1,62 @@
+# Builds both web games from main and publishes them with the start page (docs/) on falcoifoc.cat.
+# By hand: Actions → Publish site → Run workflow, or `gh workflow run publish.yml`.
+# In the repository's settings, Pages → Source must be "GitHub Actions".
+name: Publish site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time; one that is already publishing is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Europe/Madrid # the version number is the time of the build
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            flightsim/package-lock.json
+            falco-i-foc/web/package-lock.json
+      - name: Falcó & Foc
+        working-directory: falco-i-foc/web
+        run: |
+          npm ci
+          npm run check:lang
+          npm run build:pages
+      - name: Flight sim
+        working-directory: flightsim
+        run: |
+          npm ci
+          npm run build:pages
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

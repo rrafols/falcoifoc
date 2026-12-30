@@ -14,6 +14,12 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = path.resolve(root, '..', 'docs', 'flightsim');
 const MAX_FILE = 50 * 1024 * 1024; // GitHub warns above 50 MB and rejects above 100 MB
 
+const regions = JSON.parse(await fs.readFile(path.join(root, 'public', 'regions', 'regions.json'), 'utf8'));
+// The elevation models are made from LiDAR on one computer and aren't in public/ in the repository. Where they are missing
+// (as on GitHub), the published ones stay: read them before the build empties the folder.
+const published = new Map();
+for (const r of regions) published.set(r, await fs.readFile(path.join(out, r.dem.url)).catch(() => null));
+
 await build({
   root,
   base: './', // relative paths: works at https://<user>.github.io/<repo>/ or anywhere else
@@ -25,11 +31,10 @@ await build({
 for (const dir of ['cities', 'lamps']) await fs.cp(path.join(root, 'public', dir), path.join(out, dir), { recursive: true });
 
 // LiDAR regions: elevation models only (no point clouds), if small enough.
-const regions = JSON.parse(await fs.readFile(path.join(root, 'public', 'regions', 'regions.json'), 'utf8'));
 const kept = [];
 for (const r of regions) {
-  const src = path.join(root, 'public', r.dem.url);
-  const size = (await fs.stat(src).catch(() => null))?.size;
+  const made = path.join(root, 'public', r.dem.url), old = published.get(r);
+  const size = (await fs.stat(made).catch(() => null))?.size ?? old?.length;
   if (!size) {
     console.log(`region ${r.name}: no elevation model built, skipped`);
     continue;
@@ -39,7 +44,8 @@ for (const r of regions) {
     continue;
   }
   await fs.mkdir(path.dirname(path.join(out, r.dem.url)), { recursive: true });
-  await fs.copyFile(src, path.join(out, r.dem.url));
+  const to = path.join(out, r.dem.url);
+  await fs.copyFile(made, to).catch(() => fs.writeFile(to, old));
   const { copc: _copc, ...rest } = r;
   kept.push(rest);
   console.log(`region ${r.name}: elevation model ${(size / 1e6).toFixed(1)} MB (point cloud left out)`);
