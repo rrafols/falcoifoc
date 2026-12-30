@@ -4,7 +4,7 @@
 
 /** Measurement ID of the Google Analytics property (G-…). Empty: no statistics, and nobody is asked. */
 const ID: string = '';
-const HOSTS = ['blog.rafols.org', 'rrafols.github.io'];
+const HOSTS = ['falcoifoc.cat', 'blog.rafols.org'];
 /** Where the answer is kept: 'yes' or 'no', for both games. */
 const KEY = 'statistics';
 
@@ -35,8 +35,8 @@ function gtag(..._: unknown[]): void {
   (window.dataLayer ??= []).push(arguments);
 }
 
-/** Cookies only for the folder that holds the games. */
-const FOLDER = /^\/[^/]+\//.exec(location.pathname)?.[0] ?? '/';
+/** Cookies only for the folder that holds both games. */
+const FOLDER = new URL('..', location.href).pathname;
 function start(): void {
   on = true;
   (window as unknown as Record<string, unknown>)[`ga-disable-${ID}`] = false;
