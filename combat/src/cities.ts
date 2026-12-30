@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { CITY_LIGHTS_GLSL, floodUniforms, nearLamps } from './citylights';
 import { TilesRenderer } from '3d-tiles-renderer';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
@@ -14,7 +13,9 @@ import { RUIN_GLSL, Ruins } from './ruins';
 import { packTexture } from './citypack';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { lite } from './device';
-import { GONE_GLSL, goneUniforms } from './landmarks';
+import { landsAt } from './fall';
+import { CityMap, type Patch, patchOf } from './citymap';
+import { GONE_GLSL, goneIn, goneUniforms } from './landmarks';
 import { TREE_FRAGMENT_GLSL, TREE_VERTEX_GLSL, treeUniforms, type Trees } from './trees';
 import { forgetUpload, freeAfterUpload, uploadSoon } from './uploads';
 
@@ -124,23 +125,26 @@ export interface Preload {
 
 /** Asks the tiles library for the tiles of a `Preload`, on top of what the camera needs. */
 class PreloadPlugin {
-  private spots = new WeakMap<object, [number, number, number]>();
+  private spots = new WeakMap<object, [number, number, number, number]>();
   private at = new THREE.Vector3();
-  constructor(private group: THREE.Matrix4, private wanted: () => Preload | null, private errorTarget: () => number) {}
+  /** `coarse`: metres of error that nobody can see from a metre away from the camera, `eye`. */
+  constructor(private group: THREE.Matrix4, private wanted: () => Preload | null, private errorTarget: () => number, private eye: THREE.Vector3, private coarse: () => number) {}
   calculateTileViewError(tile: { boundingVolume?: { sphere?: number[] }; geometricError: number }, target: { inView: boolean; error: number; distance: number }): boolean {
     const p = this.wanted(), s = tile.boundingVolume?.sphere;
     if (!p || !s) return false;
     let spot = this.spots.get(tile);
     if (!spot) {
       this.at.set(s[0], s[1], s[2]).applyMatrix4(this.group);
-      this.spots.set(tile, (spot = [this.at.x, this.at.y, s[3]]));
+      this.spots.set(tile, (spot = [this.at.x, this.at.y, s[3], this.at.z]));
     }
     const near = Math.hypot(spot[0] - p.near.x, spot[1] - p.near.y) - spot[2];
     const detail = near < p.nearRadius ? p.nearDetail : Math.hypot(spot[0] - p.x, spot[1] - p.y) - spot[2] < p.radius ? p.detail : 0;
     if (!detail) return false;
+    // As fine all round as what is looked at, but no finer: farther away it would only cost time to draw. Finer ones that have been loaded stay in memory.
+    const enough = Math.max(detail, (Math.hypot(spot[0] - this.eye.x, spot[1] - this.eye.y, spot[3] - this.eye.z) - spot[2]) * this.coarse() * 0.9);
     target.inView = true;
     // Refined while its own error is above the one wanted.
-    target.error = tile.geometricError > detail * 1.01 ? this.errorTarget() * 1.01 : 0;
+    target.error = tile.geometricError > enough * 1.01 ? this.errorTarget() * 1.01 : 0;
     target.distance = Math.max(0, near);
     return true;
   }
@@ -148,31 +152,18 @@ class PreloadPlugin {
 
 /** Memory for tiles, shared by all towns; the library's 0.4 GB also stops loading once it is full. */
 const CACHE_BYTES = lite ? 2.6e8 : 1.6e9;
-/** Shortest time between redraws of the coverage mask while tiles stream in (ms). */
-const MASK_EVERY = 250;
-
 type CityUniforms = {
   uCities: { value: THREE.Vector4[] };
   uCityCount: { value: number };
-  uCityMask: { value: THREE.Texture | null };
-  uMaskRect: { value: THREE.Vector3 };
+  uCityCover: { value: THREE.Texture | null };
+  uCoverRect: { value: THREE.Vector3 };
 };
 
 /** How much the slope of each triangle counts in its light, 0..1. */
 const FACE_SHADING = 0.2;
 
-/** Coverage mask (terrain.ts): a top-down render of the city tiles around the camera. */
-const MASK_SIZE = 2048; // texels
-const MASK_HALF = 4000; // m; ~3.9 m per texel
-/** Roof heights for collisions: 3.9 m per texel, 1.2 m steps. */
-const ROOF_SIZE = 1024;
-const ROOF_HALF = 2000;
-const ROOF_MAX = 306;
 /** The meshes include patches of sea with sharp edges: below this height (m) the terrain's own water shows. */
 const SEA_CUT = 1.1;
-/** Reduced copy read back to the CPU, so the terrain skips detail nobody can see under the meshes. */
-const COVER_SIZE = 256; // ~31 m per texel
-
 /**
  * Neighbouring meshes overlap (Barcelona's blocks, Sant Adrià, Badalona…) with the same ground a
  * metre apart, which z-fights; and a block often has only a coarse edge tile where its neighbour
@@ -182,7 +173,15 @@ const COVER_SIZE = 256; // ~31 m per texel
  * is pushed back further than any city tile.
  */
 export const CITY_MAX_BIAS = 25; // m; keep below the terrain's bias (terrain.ts)
-function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns, ruins: Ruins, pressed: boolean): void {
+function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns, ruins: Ruins, pressed: boolean, holes: boolean): void {
+  // Only where something may be cut away: what is solid lets the GPU skip whatever stands behind it.
+  const cut = () => {
+    if (material.defines?.CITY_HOLES) return;
+    material.defines = { ...material.defines, CITY_HOLES: 1 };
+    material.needsUpdate = true;
+  };
+  if (holes) cut();
+  burns.rowOf(material).used = cut;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
@@ -257,7 +256,9 @@ vec3 cityFace;`)
         normal = normalize(mix(normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz), normal, ${FACE_SHADING.toFixed(2)}));`)
       .replace(
         '#include <logdepthbuf_fragment>',
-        `if (vCity.z < ${SEA_CUT.toFixed(1)} || (uBurnRow >= 0 && ruined(vCity)) || gone(vCity)) discard;
+        `#ifdef CITY_HOLES
+          if (vCity.z < ${SEA_CUT.toFixed(1)} || (uBurnRow >= 0 && ruined(vCity)) || gone(vCity)) discard;
+        #endif
         #if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
         gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( vFragDepth + vBias ) * logDepthBufFC * 0.5;
         #endif`,
@@ -331,6 +332,9 @@ class PlacementPlugin {
         pressed.add(mesh.material);
       });
     }
+    scene.updateMatrixWorld(true);
+    const patch = patchOf(scene, this.groupInverse.clone().invert(), SEA_CUT), { box } = patch, holes = box.min.z < SEA_CUT + 1.5 || goneIn(box);
+    scene.userData.patch = patch;
     const lit = new Map<THREE.Material, THREE.Material>();
     scene.traverse((o) => {
       let m = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -344,7 +348,7 @@ class PlacementPlugin {
         o.receiveShadow = true; // the aircraft's
         const map = (m as THREE.MeshBasicMaterial).map;
         if (map) map.anisotropy = 8; // streets and façades seen at low angles
-        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns, this.ruins, pressed.has(m));
+        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns, this.ruins, pressed.has(m), holes);
       }
     });
     const maps = new Map<THREE.Texture, Promise<THREE.Texture>>(), waiting: Promise<void>[] = [];
@@ -361,6 +365,7 @@ class PlacementPlugin {
 
 /** How often each town chooses its tiles again (ms): the ones nearby, and the rest. It takes milliseconds in a whole city. */
 const CHOOSE_NEAR = 110, CHOOSE_FAR = 330;
+const size = new THREE.Vector2();
 
 export class Cities extends THREE.Group {
   list: City[] = [];
@@ -384,71 +389,19 @@ export class Cities extends THREE.Group {
       c.tiles?.forEachLoadedModel((scene) => setWire(scene, v));
   }
   preload: Preload | null = null;
+  /** Loads all of `preload` at its full detail, wherever the camera is: before the battle, while there is time. */
+  ahead = true;
+  private pixels = 1080;
   /** Trees that take the place of the city's own; to be set before `load`. */
   trees: Trees | null = null;
   private burns = new Burns();
   /** Buildings that have come down; to be added to the scene by itself, as the city is drawn from above without it. */
   readonly ruins: Ruins;
-  private maskAt = 0;
+  /** Its roofs, and what it hides. */
+  private map = new CityMap();
   private raycaster = new THREE.Raycaster();
-  private down = new THREE.Vector3(0, 0, -1);
-  private mask = new THREE.WebGLRenderTarget(MASK_SIZE, MASK_SIZE, {
-    format: THREE.RedFormat,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-    generateMipmaps: false,
-    depthBuffer: false,
-  });
-  private maskCam = new THREE.OrthographicCamera(-MASK_HALF, MASK_HALF, MASK_HALF, -MASK_HALF, 1, 20_000);
-  private maskScene = new THREE.Scene();
-  private maskCentre = new THREE.Vector2(Infinity, Infinity);
-  private maskDirty = true;
-  private cover = new THREE.WebGLRenderTarget(COVER_SIZE, COVER_SIZE, {
-    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false,
-  });
-  /** Red: 1 only where every sample of the mask inside the texel is covered. Green: 1 where any is. */
-  private coverQuad = new FullScreenQuad(
-    new THREE.ShaderMaterial({
-      uniforms: { tMask: { value: this.mask.texture } },
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform sampler2D tMask;
-        void main() {
-          ivec2 b = ivec2(gl_FragCoord.xy) * ${MASK_SIZE / COVER_SIZE};
-          float m = 1.0, any = 0.0;
-          for (int y = 0; y < ${MASK_SIZE / COVER_SIZE}; y++)
-            for (int x = 0; x < ${MASK_SIZE / COVER_SIZE}; x++) {
-              float k = texelFetch(tMask, b + ivec2(x, y), 0).r;
-              m = min(m, k);
-              any = max(any, k);
-            }
-          gl_FragColor = vec4(m, any, 0.0, 1.0);
-        }`,
-      depthTest: false, depthWrite: false,
-    }),
-  );
-  private coverPixels = new Uint8Array(COVER_SIZE * COVER_SIZE * 4);
-  /** Centre of the last copy read back; null = none. */
-  private coverCentre: THREE.Vector2 | null = null;
-  private coverBusy = false;
-  private coverStale = false;
-  private coverAt = 0;
-  private markDirty = () => (this.maskDirty = this.roofDirty = true);
-  // Heights of the roofs around the camera, drawn from above and read back, so that dozens of
-  // aircraft and bullets can ask for them at no cost.
-  private roofTarget = new THREE.WebGLRenderTarget(ROOF_SIZE, ROOF_SIZE, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false });
-  private roofCam = new THREE.OrthographicCamera(-ROOF_HALF, ROOF_HALF, ROOF_HALF, -ROOF_HALF, 1, 20_000);
-  private roofMaterial = new THREE.ShaderMaterial({
-    vertexShader: 'varying float vZ;\nvoid main() { vec4 p = modelMatrix * vec4(position, 1.0); vZ = p.z; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `varying float vZ;\nvoid main() { gl_FragColor = vec4(clamp(vZ / ${ROOF_MAX.toFixed(1)}, 0.0, 1.0)); }`,
-    side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true,
-    blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, // the highest wins
-  });
-  private roofPixels = new Uint8Array(ROOF_SIZE * ROOF_SIZE * 4);
-  private roofs: { data: Uint8Array; x: number; y: number } | null = null;
-  private roofCentre = new THREE.Vector2(Infinity, Infinity);
-  private roofDirty = true;
-  private roofBusy = false;
-  private roofAt = 0;
+  private ball = new THREE.Sphere();
+  private aboveScene = new THREE.Scene();
   constructor(
     private renderer: THREE.WebGLRenderer,
     private camera: THREE.PerspectiveCamera,
@@ -459,12 +412,7 @@ export class Cities extends THREE.Group {
     super();
     this.ruins = new Ruins(renderer, (camera, material, target) => this.drawFromAbove(camera, material, target));
     (this.raycaster as THREE.Raycaster & { firstHitOnly: boolean }).firstHitOnly = true;
-    this.maskScene.overrideMaterial = new THREE.ShaderMaterial({
-      vertexShader: 'varying float vZ;\nvoid main() { vec4 p = modelMatrix * vec4(position, 1.0); vZ = p.z; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: `varying float vZ;\nvoid main() { if (vZ < ${SEA_CUT.toFixed(1)}) discard; gl_FragColor = vec4(1.0); }`,
-      side: THREE.DoubleSide, depthTest: false, depthWrite: false,
-    });
-    uniforms.uCityMask.value = this.mask.texture;
+    uniforms.uCityCover.value = this.map.texture;
   }
 
   async load(): Promise<void> {
@@ -532,7 +480,7 @@ export class Cities extends THREE.Group {
     // Barcelona's blocks are glTF with CESIUM_RTC centres.
     t.registerPlugin(new GLTFExtensionsPlugin({ rtc: true, metadata: false }));
     t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer, this.burns, this.ruins, this.trees));
-    t.registerPlugin(new PreloadPlugin(g, () => this.preload, () => this.errorTarget));
+    t.registerPlugin(new PreloadPlugin(g, () => this.preload, () => this.errorTarget, this.camera.position, () => (this.ahead ? 0 : (2 * Math.tan(THREE.MathUtils.degToRad(Math.max(55, this.camera.getEffectiveFOV())) / 2) * this.errorTarget) / this.pixels)));
     t.lruCache.maxBytesSize = CACHE_BYTES;
     t.lruCache.minBytesSize = CACHE_BYTES * 0.8;
     // The download queue and the cache are shared by all towns.
@@ -543,7 +491,15 @@ export class Cities extends THREE.Group {
     t.setCamera(this.camera);
     t.setResolutionFromRenderer(this.camera, this.renderer);
     t.fetchOptions = { mode: 'cors' };
-    for (const ev of ['tile-visibility-change', 'load-model', 'dispose-model'] as const) t.addEventListener(ev, this.markDirty);
+    const patchIn = (scene: unknown) => (scene as THREE.Object3D | null)?.userData.patch as Patch | undefined;
+    t.addEventListener('tile-visibility-change', ({ scene, visible }) => {
+      const p = patchIn(scene);
+      if (p) this.map.show(p, visible);
+    });
+    t.addEventListener('dispose-model', ({ scene }) => {
+      const p = patchIn(scene);
+      if (p) this.map.drop(p);
+    });
     // Tiles behind the camera go to the GPU too, or turning round would send hundreds at once.
     t.addEventListener('load-model', ({ scene }) => eachMap(scene, (map) => uploadSoon(freeAfterUpload(map))));
     t.addEventListener('dispose-model', ({ scene }) => eachMap(scene, forgetUpload));
@@ -558,24 +514,19 @@ export class Cities extends THREE.Group {
     this.remove(c.tiles.group);
     c.tiles.dispose();
     c.tiles = null;
-    this.maskDirty = true;
   }
 
   /** For good: another place takes over. */
   dispose(): void {
     for (const c of this.list) this.deactivate(c);
     this.list = [];
-    for (const target of [this.mask, this.cover, this.roofTarget]) target.dispose();
-    this.coverQuad.material.dispose();
-    this.coverQuad.dispose();
-    this.roofMaterial.dispose();
+    this.map.dispose();
     this.burns.dispose();
     this.ruins.dispose();
     this.ruins.removeFromParent();
-    this.maskScene.overrideMaterial?.dispose();
     this.uniforms.uCityCount.value = 0;
-    this.uniforms.uCityMask.value = null;
-    this.uniforms.uMaskRect.value.z = 0;
+    this.uniforms.uCityCover.value = null;
+    this.uniforms.uCoverRect.value.z = 0;
   }
 
   /** Loaded and drawn towns. */
@@ -603,57 +554,27 @@ export class Cities extends THREE.Group {
     if (next?.tiles) {
       next.chosenAt = now;
       next.tiles.setResolutionFromRenderer(this.camera, this.renderer);
+      this.pixels = this.renderer.getDrawingBufferSize(size).y;
       next.tiles.update();
     }
     this.uniforms.uCityCount.value = n;
-    this.updateMask(n > 0);
-    if (n > 0) this.updateRoofs();
-  }
-
-  private updateRoofs(): void {
-    const cam = this.camera.position, now = performance.now();
-    const moved = this.roofCentre.distanceTo(new THREE.Vector2(cam.x, cam.y)) > ROOF_HALF * 0.3;
-    if (this.roofBusy || !(moved || this.roofDirty) || now - this.roofAt < (moved ? 150 : 600)) return;
-    this.roofBusy = true;
-    this.roofDirty = false;
-    this.roofAt = now;
-    const texel = (2 * ROOF_HALF) / ROOF_SIZE; // whole texels, so that old and new maps line up
-    this.roofCentre.set(Math.round(cam.x / texel) * texel, Math.round(cam.y / texel) * texel);
-    this.roofCam.position.set(this.roofCentre.x, this.roofCentre.y, 10_000);
-    this.roofCam.updateMatrixWorld();
-    const { x, y } = this.roofCentre, r = this.renderer;
-    this.drawFromAbove(this.roofCam, this.roofMaterial, this.roofTarget);
-    r.readRenderTargetPixelsAsync(this.roofTarget, 0, 0, ROOF_SIZE, ROOF_SIZE, this.roofPixels)
-      .then(() => this.keepRoofs(x, y), () => (this.roofDirty = true))
-      .finally(() => (this.roofBusy = false));
+    const rect = this.uniforms.uCoverRect.value;
+    if (!n) rect.z = 0;
+    else if (this.map.update(cam.x, cam.y)) rect.set(this.map.centre.x, this.map.centre.y, CityMap.HALF);
   }
 
   private drawFromAbove(camera: THREE.Camera, material: THREE.Material, to: THREE.WebGLRenderTarget): void {
     const r = this.renderer, parent = this.parent, target = r.getRenderTarget();
-    const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), usual = this.maskScene.overrideMaterial;
-    this.maskScene.add(this);
-    this.maskScene.overrideMaterial = material;
+    const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+    this.aboveScene.add(this);
+    this.aboveScene.overrideMaterial = material;
     r.setClearColor(0x000000, 0);
     r.setRenderTarget(to);
-    r.render(this.maskScene, camera);
+    r.render(this.aboveScene, camera);
     r.setRenderTarget(target);
     r.setClearColor(clear, alpha);
-    this.maskScene.overrideMaterial = usual;
+    this.aboveScene.overrideMaterial = null;
     parent?.add(this);
-  }
-
-  /** Tiles out of view aren't drawn: where the new map is empty, what was seen before still counts. */
-  private keepRoofs(x: number, y: number): void {
-    const old = this.roofs, px = this.roofPixels, data = new Uint8Array(ROOF_SIZE * ROOF_SIZE), texel = (2 * ROOF_HALF) / ROOF_SIZE;
-    const dx = old ? Math.round((x - old.x) / texel) : 0, dy = old ? Math.round((y - old.y) / texel) : 0;
-    for (let j = 0; j < ROOF_SIZE; j++) {
-      const oj = j + dy, keep = old && oj >= 0 && oj < ROOF_SIZE;
-      for (let i = 0; i < ROOF_SIZE; i++) {
-        const k = j * ROOF_SIZE + i, v = px[k * 4], oi = i + dx;
-        data[k] = v || (keep && oi >= 0 && oi < ROOF_SIZE ? old.data[oj * ROOF_SIZE + oi] : 0);
-      }
-    }
-    this.roofs = { data, x, y };
   }
 
   /** First point of the city along a line, and which way it faces there. */
@@ -684,87 +605,17 @@ export class Cities extends THREE.Group {
 
   /** Height of the city under a position near the camera, or null. */
   roofAtPoint(x: number, y: number): number | null {
-    const m = this.roofs;
-    if (!m) return null;
-    const i = Math.floor(((x - m.x) / (2 * ROOF_HALF) + 0.5) * ROOF_SIZE), j = Math.floor(((y - m.y) / (2 * ROOF_HALF) + 0.5) * ROOF_SIZE);
-    if (i < 0 || j < 0 || i >= ROOF_SIZE || j >= ROOF_SIZE) return null;
-    const v = m.data[j * ROOF_SIZE + i];
-    return v ? this.ruins.cut(x, y, (v / 255) * ROOF_MAX) : null;
-  }
-
-  /** Re-renders the coverage mask when tiles appear or go, or when the camera nears its edge. */
-  private updateMask(any: boolean): void {
-    const rect = this.uniforms.uMaskRect.value;
-    if (!any) {
-      rect.z = 0;
-      this.coverCentre = null;
-      return;
-    }
-    if (this.coverStale && !this.coverBusy && performance.now() - this.coverAt > 400) this.readCover();
-    const cam = this.camera.position;
-    const now = performance.now(), moved = this.maskCentre.distanceTo(new THREE.Vector2(cam.x, cam.y)) >= MASK_HALF / 4;
-    if (!moved && !(this.maskDirty && now - this.maskAt > MASK_EVERY)) return;
-    this.maskAt = now;
-    this.maskDirty = false;
-    // Snap to whole texels so a moving camera doesn't make the mask edges shimmer.
-    const texel = (2 * MASK_HALF) / MASK_SIZE;
-    this.maskCentre.set(Math.round(cam.x / texel) * texel, Math.round(cam.y / texel) * texel);
-    // Looking straight down: screen right = +x, up = +y, so texture uv maps directly onto world xy.
-    this.maskCam.position.set(this.maskCentre.x, this.maskCentre.y, 10_000);
-    this.maskCam.updateMatrixWorld();
-    const r = this.renderer;
-    const parent = this.parent;
-    const clear = r.getClearColor(new THREE.Color());
-    const alpha = r.getClearAlpha();
-    const target = r.getRenderTarget();
-    this.maskScene.add(this); // a Scene is needed for overrideMaterial; moved back below
-    r.setClearColor(0x000000, 0);
-    r.setRenderTarget(this.mask);
-    r.render(this.maskScene, this.maskCam);
-    r.setRenderTarget(target);
-    r.setClearColor(clear, alpha);
-    parent?.add(this);
-    rect.set(this.maskCentre.x, this.maskCentre.y, MASK_HALF);
-    this.coverStale = true;
-  }
-
-  private readCover(): void {
-    this.coverBusy = true;
-    this.coverStale = false;
-    this.coverAt = performance.now();
-    const centre = this.maskCentre.clone();
-    const r = this.renderer;
-    const target = r.getRenderTarget();
-    r.setRenderTarget(this.cover);
-    this.coverQuad.render(r);
-    r.setRenderTarget(target);
-    r.readRenderTargetPixelsAsync(this.cover, 0, 0, COVER_SIZE, COVER_SIZE, this.coverPixels)
-      .then(() => (this.coverCentre = centre), () => (this.coverCentre = null))
-      .finally(() => (this.coverBusy = false));
+    const z = this.map.roofAt(x, y);
+    return z === null ? null : this.ruins.cut(x, y, z);
   }
 
   /** Whether a loaded mesh stands in a world-frame rectangle or right beside it; true if in doubt. */
   touches(box: THREE.Box3): boolean {
-    const c = this.coverCentre, n = COVER_SIZE, texel = (2 * MASK_HALF) / n;
-    if (!c) return true;
-    const x0 = Math.floor((box.min.x - c.x + MASK_HALF) / texel) - 1, x1 = Math.floor((box.max.x - c.x + MASK_HALF) / texel) + 1;
-    const y0 = Math.floor((box.min.y - c.y + MASK_HALF) / texel) - 1, y1 = Math.floor((box.max.y - c.y + MASK_HALF) / texel) + 1;
-    if (x0 < 0 || y0 < 0 || x1 >= n || y1 >= n) return true;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.coverPixels[(y * n + x) * 4 + 1]) return true;
-    return false;
+    return this.map.touches(box);
   }
-
   /** Whether loaded meshes hide the ground everywhere in a world-frame rectangle. */
   covers(box: THREE.Box3): boolean {
-    const c = this.coverCentre;
-    if (!c || !this.visible) return false;
-    const texel = (2 * MASK_HALF) / COVER_SIZE;
-    const x0 = Math.floor((box.min.x - c.x + MASK_HALF) / texel), x1 = Math.floor((box.max.x - c.x + MASK_HALF) / texel);
-    const y0 = Math.floor((box.min.y - c.y + MASK_HALF) / texel), y1 = Math.floor((box.max.y - c.y + MASK_HALF) / texel);
-    if (x0 < 0 || y0 < 0 || x1 >= COVER_SIZE || y1 >= COVER_SIZE) return false;
-    for (let y = y0; y <= y1; y++)
-      for (let x = x0; x <= x1; x++) if (this.coverPixels[(y * COVER_SIZE + x) * 4] < 128) return false;
-    return true;
+    return this.visible && this.map.covers(box);
   }
 
   /** Height of the city mesh under a world position, or null if none is loaded there. */
@@ -773,11 +624,18 @@ export class Cities extends THREE.Group {
     const towns = this.list
       .filter((c) => c.tiles && Math.hypot(x - c.x, y - c.y) <= c.radius)
       .sort((a, b) => Math.hypot(x - a.x, y - a.y) / a.radius - Math.hypot(x - b.x, y - b.y) / b.radius);
-    this.raycaster.set(new THREE.Vector3(x, y, 6000), this.down);
-    this.raycaster.far = 8000;
     for (const c of towns) {
-      const hit = this.raycaster.intersectObject(c.tiles!.group, true)[0];
-      if (hit) return hit.point.z;
+      let best: number | null = null;
+      c.tiles!.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        const s = this.ball.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+        if ((x - s.center.x) ** 2 + (y - s.center.y) ** 2 > s.radius ** 2) return;
+        const z = landsAt(mesh, x, y);
+        if (z !== null && (best === null || z > best)) best = z;
+      });
+      if (best !== null) return best;
     }
     return null;
   }

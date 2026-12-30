@@ -18,10 +18,10 @@ const ROOT_Z = 7;
 export const terrainUniforms = {
   uCities: { value: Array.from({ length: 40 }, () => new THREE.Vector4()) },
   uCityCount: { value: 0 },
-  /** Top-down coverage of the loaded city meshes (cities.ts); r = 1 where a mesh is drawn. */
-  uCityMask: { value: null as THREE.Texture | null },
-  /** Mask placement: centre x, y and half-size (m); half-size 0 = no mask. */
-  uMaskRect: { value: new THREE.Vector3() },
+  /** Top-down coverage of the loaded city meshes (cities.ts); r = 1 where they hide all of the ground. */
+  uCityCover: { value: null as THREE.Texture | null },
+  /** Where that is: centre x, y and half-size (m); half-size 0 = none. */
+  uCoverRect: { value: new THREE.Vector3() },
   /** No sea this near the centre (m), only rivers. */
   ...waterUniforms,
   uInland: { value: 0 },
@@ -41,6 +41,8 @@ interface TileUniforms {
   uParentNormals: { value: THREE.Texture | null };
   /** Quadrant of the parent (0 or 1 each way). */
   uQuadrant: { value: THREE.Vector2 };
+  /** Size of its cells (m). */
+  uCell: { value: number };
   /** Depth of the skirt (m). */
   uSkirt: { value: number };
   /** 1 = no orthophoto here. */
@@ -59,7 +61,37 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
   Object.assign(shader.uniforms, floodUniforms, seaUniforms, townUniforms);
   shader.uniforms.uGridVerts = { value: (seg + 1) * (seg + 1) };
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nuniform sampler2D uWaterMap;\nuniform float uWaterOn;\nattribute float parentHeight;\nattribute vec2 lean;\nvarying vec2 vLean;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
+    .replace('#include <common>', '#include <common>\n#ifdef TERRAIN_CITY\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform sampler2D uCityCover;\nuniform vec3 uCoverRect;\nuniform float uCell;\nvarying float vBias;\n#endif\nuniform sampler2D uWaterMap;\nuniform float uWaterOn;\nattribute float parentHeight;\nattribute vec2 lean;\nvarying vec2 vLean;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
+    .replace(
+      '#include <logdepthbuf_vertex>',
+      `#include <logdepthbuf_vertex>
+      #ifdef TERRAIN_CITY
+      {
+        // Behind the 3D city: for each corner, so that the GPU still knows the depth before it paints anything.
+        float w = max(gl_Position.w, 1.0), inCity = 0.0;
+        for (int i = 0; i < 40; i++) {
+          if (i >= uCityCount) break;
+          vec4 c = uCities[i];
+          inCity = max(inCity, 1.0 - smoothstep(c.z, c.z + c.w, distance(vWorldPos.xy, c.xy)));
+        }
+        // Metres along the line of sight: enough to sink 30 m DEM bumps under the mesh,
+        // and always more than any city tile's own bias (cities.ts, ≤ 25 m + 0.004 × depth).
+        vBias = inCity * (40.0 + 0.01 * w);
+        if (uCoverRect.z > 0.0 && inCity > 0.0) {
+          // Far behind it, where all the ground up to the next corners is hidden: seen at a low angle a small bump would reach through.
+          float covered = 1.0;
+          for (int i = 0; i < 9; i++) {
+            vec2 uv = (vWorldPos.xy + vec2(i % 3 - 1, i / 3 - 1) * uCell * 1.5 - uCoverRect.xy) / (2.0 * uCoverRect.z) + 0.5;
+            covered = min(covered, any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) ? 0.0 : textureLod(uCityCover, uv, 0.0).r);
+          }
+          vBias += step(0.5, covered) * (2000.0 + 3.0 * w);
+        }
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position.z *= w / (w + vBias); // depth ≈ near / distance
+        #endif
+      }
+      #endif`,
+    )
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 0.0, 1.0); // the real one is a texture')
     .replace(
       '#include <begin_vertex>',
@@ -81,16 +113,15 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
     .replace(
       '#include <common>',
       `#include <common>
+      #ifdef TERRAIN_CITY
+        varying float vBias;
+      #endif
       varying vec3 vWorldPos;
       varying float vSkirt;
       varying float vSurfaceZ;
       varying vec2 vLean;
       ${WATER_GLSL}
       uniform float uPale;
-      uniform vec4 uCities[40];
-      uniform int uCityCount;
-      uniform sampler2D uCityMask;
-      uniform vec3 uMaskRect;
       uniform float uTime;
       uniform float uMorph;
       uniform float uNoPhoto, uInland, uSkirt;
@@ -261,38 +292,11 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       }
       #include <opaque_fragment>`,
     )
-    .replace(
-      '#include <logdepthbuf_fragment>',
-      `#ifdef TERRAIN_CITY
-      float viewDepth = 1.0 / gl_FragCoord.w;
-      float inCity = 0.0;
-      for (int i = 0; i < 40; i++) {
-        if (i >= uCityCount) break;
-        vec4 c = uCities[i];
-        inCity = max(inCity, 1.0 - smoothstep(c.z, c.z + c.w, distance(vWorldPos.xy, c.xy)));
-      }
-      // Depth bias in metres along the view axis: enough to sink 30 m DEM bumps under the mesh,
-      // and always more than any city tile's own bias (cities.ts, ≤ 25 m + 0.004 × depth).
-      float bias = inCity * (40.0 + 0.01 * viewDepth);
-      if (uMaskRect.z > 0.0 && inCity > 0.0) {
-        vec2 uv = (vWorldPos.xy - uMaskRect.xy) / (2.0 * uMaskRect.z) + 0.5;
-        if (all(greaterThan(uv, vec2(0.002))) && all(lessThan(uv, vec2(0.998)))) {
-          vec2 t = 1.5 / vec2(textureSize(uCityMask, 0));
-          float covered = min(
-            min(texture(uCityMask, uv).r, min(texture(uCityMask, uv + vec2(t.x, 0.0)).r, texture(uCityMask, uv - vec2(t.x, 0.0)).r)),
-            min(texture(uCityMask, uv + vec2(0.0, t.y)).r, texture(uCityMask, uv - vec2(0.0, t.y)).r));
-          bias += step(0.5, covered) * (2000.0 + 3.0 * viewDepth);
-        }
-      }
-      #if defined( USE_REVERSED_DEPTH_BUFFER )
-        gl_FragDepth = gl_FragCoord.z * viewDepth / (viewDepth + bias); // depth ≈ near / distance
-      #elif defined( USE_LOGARITHMIC_DEPTH_BUFFER )
-        gl_FragDepth = log2( vFragDepth + bias ) * logDepthBufFC * 0.5;
-      #endif
+    .replace('#include <logdepthbuf_fragment>', `#if defined( TERRAIN_CITY ) && defined( USE_LOGARITHMIC_DEPTH_BUFFER )
+        gl_FragDepth = log2( vFragDepth + vBias ) * logDepthBufFC * 0.5;
       #else
-      #include <logdepthbuf_fragment>
-      #endif`,
-    );
+        #include <logdepthbuf_fragment>
+      #endif`);
 }
 
 interface Tile {
@@ -351,6 +355,9 @@ const LOOKAHEAD = 3;
 /** Mountainsides: ground that climbs this much of the width of its tile. */
 const STEEP = 0.22;
 const steep = (t: Tile): boolean => t.state === 'ready' && t.box.max.z - t.box.min.z - 2 > t.sizeM * STEEP;
+/** Fields, towns and beaches: ground that climbs less than this. */
+const LEVEL = 0.07;
+const level = (t: Tile): boolean => t.state === 'ready' && t.box.max.z - t.box.min.z - 2 < t.sizeM * LEVEL;
 const SEA_MAX_Z = 15;
 /** Under the 3D city nobody sees the ground. */
 const COVERED_MAX_Z = 16;
@@ -613,7 +620,7 @@ export class Terrain extends THREE.Group {
       const dx = Math.max(t.box.min.x - c.x, 0, c.x - t.box.max.x), dy = Math.max(t.box.min.y - c.y, 0, c.y - t.box.max.y);
       city = Math.hypot(dx, dy) < c.z + c.w;
     }
-    city &&= this.hasCity(t.box); // its shader writes depth, which costs a lot
+    city &&= this.hasCity(t.box);
     const defs = (mat.defines ??= {});
     if ('TERRAIN_CITY' in defs === city) return;
     if (city) defs.TERRAIN_CITY = 1;
@@ -638,7 +645,8 @@ export class Terrain extends THREE.Group {
     try {
       // Steep ground gets all the detail there is: cells of 1.8 m near by, and slopes from heights 0.9 m apart.
       t.fine = !lite && t.z >= 16 && !!t.parent && steep(t.parent);
-      t.seg = t.z <= 15 ? 32 : t.fine && t.z === 17 ? 128 : 64;
+      // Nearly level ground needs no more corners up close than from afar: its light and shade come from the picture of the slopes.
+      t.seg = t.z <= 15 || (t.parent && level(t.parent)) ? 32 : t.fine && t.z === 17 ? 128 : 64;
       const nres = t.z <= 15 || (t.fine && t.z <= 17) ? 256 : 128;
       const [built, bitmap] = await Promise.all([this.buildMesh(t, t.seg, nres, abort.signal), loadPhoto(t.z, t.x, t.y, abort.signal)]);
       if (!bitmap && t.parent && t.z > 12 && t.parent.uniforms?.uNoPhoto.value === 0) {
@@ -715,6 +723,7 @@ export class Terrain extends THREE.Group {
       uParentNormals: { value: p?.normals ?? this.flatNormals },
       uQuadrant: { value: new THREE.Vector2(t.x & 1, t.y & 1) },
       uSkirt: { value: built.skirt },
+      uCell: { value: t.sizeM / seg },
       uNoPhoto: { value: bitmap ? 0 : 1 },
     };
 
@@ -724,6 +733,7 @@ export class Terrain extends THREE.Group {
     mat.customProgramCacheKey = () => 'terrain';
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true; // the aircraft's
+    mesh.renderOrder = 50; // after the city, which hides most of it
     mesh.position.set(built.center[0], built.center[1], 0);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();

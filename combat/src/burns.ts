@@ -33,7 +33,7 @@ export const BURN_GLSL = /* glsl */ `
   }`;
 
 interface Piece {
-  row: { value: number };
+  row: { value: number; used?: () => void };
   at: THREE.Vector3;
   radius: number;
 }
@@ -42,7 +42,7 @@ export class Burns {
   private data = new Float32Array(ACROSS * ROWS * 4);
   private texture = new THREE.DataTexture(this.data, ACROSS, ROWS, THREE.RGBAFormat, THREE.FloatType);
   readonly uniform = { value: this.texture };
-  private rows = new WeakMap<THREE.Material, { value: number }>();
+  private rows = new WeakMap<THREE.Material, { value: number; used?: () => void }>();
   private pieces = new Map<THREE.Object3D, Piece[]>();
   private free = Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i);
   private all: { at: THREE.Vector3; radius: number }[] = [];
@@ -52,7 +52,7 @@ export class Burns {
   }
 
   /** The uniform that says which row a material has. */
-  rowOf(material: THREE.Material): { value: number } {
+  rowOf(material: THREE.Material): { value: number; used?: () => void } {
     let row = this.rows.get(material);
     if (!row) this.rows.set(material, (row = { value: -1 }));
     return row;
@@ -107,6 +107,7 @@ export class Burns {
       const row = this.free.pop();
       if (row === undefined) return;
       p.row.value = row;
+      p.row.used?.();
     }
     // The largest, if there are too many.
     const list = this.all.filter((b) => this.touches(p, b)).sort((a, b) => b.radius - a.radius).slice(0, ACROSS), from = p.row.value * ACROSS * 4;

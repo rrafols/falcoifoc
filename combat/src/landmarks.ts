@@ -27,6 +27,11 @@ export const GONE_GLSL = /* glsl */ `
     return false;
   }`;
 
+/** Whether some of it may be in a box. */
+export function goneIn(box: THREE.Box3): boolean {
+  return goneUniforms.uGone.value.slice(0, goneUniforms.uGoneCount.value).some((g) => box.max.z > g.w && Math.hypot(Math.max(box.min.x - g.x, 0, g.x - box.max.x), Math.max(box.min.y - g.y, 0, g.y - box.max.y)) < g.z);
+}
+
 type P3 = readonly [number, number, number];
 /** Triangles with a colour and how much they are glass (lit from inside at night). */
 class Shape {

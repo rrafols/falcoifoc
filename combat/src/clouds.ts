@@ -234,6 +234,8 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
           float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           float inside = 0.0, last = from, through = 1.0, far = 0.0, weight = 0.0, t = from, coarse = 1.0;
           vec3 sum = vec3(0.0);
+          bool known = false;
+          float shade = 0.0;
           float m = dot(d, SUN_DIR), forward = pow(max(m, 0.0), 8.0);
           for (int i = 0; i < uSteps + 40; i++) {
             if (t >= to) break;
@@ -270,16 +272,19 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
             }
             t += dt;
             if (k <= 0.0) {
+              known = false;
               if (cloudOver(p.xy).x <= 0.0) { coarse = 1.0; t -= dt * noise; }
               else t += min(gap, 250.0);
               continue;
             }
-            float shade = 0.0, hh, reach = 45.0;
+            // The light that gets here from the sun changes slowly: worked out every other step.
+            if (!known) { shade = 0.0; float hh, reach = 45.0;
             for (int j = 0; j < ${lite ? 2 : 4}; j++) {
               shade += density(p + SUN_DIR * reach, false, hh) * reach * ${lite ? '1.2' : '0.75'};
               reach *= ${lite ? '4.0' : '2.0'};
             }
-            shade *= THICK_AIR;
+            shade *= THICK_AIR; }
+            known = !known;
             // What comes straight through, and what has bounced about inside. Thin edges glow against the sun.
             float lit = 0.75 * exp(-shade) + 0.32 * exp(-shade * 0.22);
             vec3 c = uSun * lit * (0.95 + 1.1 * forward * exp(-shade * 0.6)) + mix(uLow, uHigh, smoothstep(0.0, 0.8, h)) * (0.55 + 0.5 * h) * (1.12 - 0.5 * k * (1.0 - h));

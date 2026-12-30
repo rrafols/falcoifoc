@@ -67,6 +67,14 @@ export class SceneOutput {
     this.target.setSize(Math.max(1, Math.round(this.size.x * this._scale)), Math.max(1, Math.round(this.size.y * this._scale)));
   }
 
+  /** Compiles the shaders of all there is, also of what isn't in sight yet: the first car or lamp up close would stop the game for a moment. */
+  async warm(scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+    const was = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.target); // they depend on where they draw
+    const done = this.renderer.compileAsync(scene, camera);
+    this.renderer.setRenderTarget(was);
+    await done;
+  }
   render(scene: THREE.Scene, camera: THREE.Camera): void {
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);

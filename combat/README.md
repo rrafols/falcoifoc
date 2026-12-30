@@ -316,5 +316,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../NOTICE) i
   `public/cities/` holds only the index of tiles.
   `node scripts/build-city-index.mjs` builds it from `flightsim/`'s, with everything within 5 km of the battles (1.2 km for Tarragona) in
   it, so that the game asks for meshes only. `source` in `cities/index.json` says which server has the meshes.
-  The whole flight area loads at 1 m detail while the menu is open, 0.5 m around the aircraft, finer still in
-  view (`preload` and `CITY_ERROR` in `main.ts`); tiles take up to 1.6 GB of memory (`CACHE_BYTES` in `cities.ts`).
+  The whole flight area loads at 1 m detail while the menu is open; in flight, detail goes down with the distance all round
+  (`PreloadPlugin` in `cities.ts`, `CITY_ERROR` in `main.ts`); tiles take up to 1.6 GB of memory (`CACHE_BYTES` in `cities.ts`).
+  Nothing about the city is read back from the GPU, which would stop the game: heights of roofs and what hides the ground come from
+  `src/citymap.ts`, exact heights from `src/fall.ts`.

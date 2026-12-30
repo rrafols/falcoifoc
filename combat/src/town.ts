@@ -35,6 +35,8 @@ vec2 townLight(vec2 p, float up) {
   float flatway = max(length(SUN_DIR.xy), 1e-3), climb = max(SUN_DIR.z, 0.04) / flatway, away = 0.6 + 0.5 * dither, hidden = 0.0;
   vec2 to = SUN_DIR.xy / flatway;
   for (int i = 0; i < ${lite ? 14 : 24}; i++) {
+    // Above all the roofs, or in full shade already.
+    if (up + away * climb > ${HIGHEST.toFixed(1)} || hidden >= 1.0) break;
     hidden = max(hidden, smoothstep(0.0, 0.9 + 0.03 * away, townHeight(p + to * away, 0.6) - up - away * climb));
     away = away * ${lite ? '1.27 + 0.4' : '1.15 + 0.3'};
   }

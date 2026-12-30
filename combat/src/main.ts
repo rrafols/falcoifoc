@@ -35,6 +35,7 @@ import { Cities } from './cities';
 import { hasTown, Town } from './town';
 import { CityLights } from './citylights';
 import { Facades } from './facades';
+import { skipRepeatedUniforms } from './glsaver';
 import { Landmarks } from './landmarks';
 import { Streets } from './streets';
 import { Trees } from './trees';
@@ -170,6 +171,7 @@ installHaze();
 const clipControl = !!document.createElement('canvas').getContext('webgl2')?.getExtension('EXT_clip_control');
 const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, reversedDepthBuffer: clipControl, logarithmicDepthBuffer: !clipControl, powerPreference: 'high-performance' });
 useCompression(renderer);
+skipRepeatedUniforms(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, lite ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -466,6 +468,7 @@ async function startBattle(): Promise<void> {
   $('fly').textContent = $('to-plane').textContent = t('Loading…');
   try {
     await prepare();
+    await output.warm(scene, camera).catch(() => {}); // only a hitch later on
   } finally {
     $('menu').inert = false;
     drawFly();
@@ -1907,6 +1910,7 @@ function tick(now: number): void {
     // Photos and city tiles share the connections: the city goes first.
     terrain.concurrency = cities.stats.loading > 0 ? 6 : terrain.maxConcurrent;
     if (world?.player) cities.preload!.near.copy(world.player.pos);
+    cities.ahead = mode === 'menu';
     cities.update();
     if (mode === 'menu') {
       const k = cities.progress;
