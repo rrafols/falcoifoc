@@ -323,6 +323,8 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
 const TOWNS: Record<string, [half: number, x?: number, y?: number]> = { vilanova: [1700], nuria: [230, 30, 20], mallorca: [900, -2550, -2000], 'mallorca-today': [3450, -400, 300] };
 /** Where the numbers of a file are counted from, if not from the middle of the battle (m). */
 const SHIFT: Record<string, [number, number]> = { mallorca: [-400, 300], 'mallorca-today': [-400, 300] };
+/** Beside a battle, and not under it: where the numbers are counted from (UTM, m). They throw no shade. */
+const AT: Record<string, [number, number]> = { hospitalet: [425600, 4579100] };
 export const hasTown = (place: string): boolean => place in TOWNS;
 
 /** The houses of a place. */
@@ -331,15 +333,19 @@ export class Town extends THREE.Group {
   /** Height above sea level of the roofs near each place, by squares of 24 m. */
   private readonly cells = new Map<number, { corners: Corner[]; planes: Plane[]; ground: number }[]>();
 
-  constructor(private readonly place: string) {
+  /** `origin`: of the battle; for a town that lies at a place of its own, off to a side (AT). */
+  constructor(private readonly place: string, private readonly origin?: [number, number]) {
     super();
+    if (place in AT) return;
     const [half, x = 0, y = 0] = TOWNS[place];
     clearTown(x, y, half, true);
   }
   async load(): Promise<void> {
     const res = await fetch(`${import.meta.env.BASE_URL}towns/${this.place}.bin`);
     if (!res.ok) throw new Error(`${res.status}`);
-    const d = new Int16Array(await res.arrayBuffer()), blocks = new Map<string, Builder>(), [east, north] = SHIFT[this.place] ?? [0, 0];
+    const bytes = new Uint8Array(await res.arrayBuffer()), packed = bytes[0] === 0x1f && bytes[1] === 0x8b && this.place in AT;
+    const d = new Int16Array(packed ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : bytes.buffer);
+    const far = AT[this.place], [east, north] = far && this.origin ? [far[0] - this.origin[0], far[1] - this.origin[1]] : (SHIFT[this.place] ?? [0, 0]), blocks = new Map<string, Builder>();
     if (this.gone) return;
     for (let i = 0; i < d.length; ) {
       const [n, k, style, seed, g, tall] = d.subarray(i, i + 6), planes: Plane[] = [], corners: Corner[] = [], ground = g / 10;
@@ -349,10 +355,10 @@ export class Town extends THREE.Group {
       const key = `${Math.floor(corners[0][0] / 450)} ${Math.floor(corners[0][1] / 450)}`;
       if (!blocks.has(key)) blocks.set(key, new Builder());
       blocks.get(key)!.add(corners, planes, ground, style, seed);
-      houses.push([corners, tall / 10]);
+      if (!far) houses.push([corners, tall / 10]);
       this.note(corners, planes, ground);
     }
-    paint();
+    if (!far) paint();
     for (const b of blocks.values()) if (!b.empty) this.add(b.mesh());
   }
   private note(corners: Corner[], planes: Plane[], ground: number): void {
@@ -382,7 +388,7 @@ export class Town extends THREE.Group {
   }
   dispose(): void {
     this.gone = true;
-    clearTown();
+    if (!(this.place in AT)) clearTown();
     this.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
 }

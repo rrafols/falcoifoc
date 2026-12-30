@@ -154,9 +154,24 @@ export class CityLights extends THREE.Points {
   }
 }
 
+/** `lampSum(p)`: light of the nearest lamps at a place. Also for vertex shaders. */
+export const LAMP_SUM_GLSL = /* glsl */ `
+  uniform highp sampler2D uLamps;
+  float lampSum(vec3 p) {
+    ivec2 cell = ivec2(floor((p.xy + ${HALF.toFixed(1)}) / ${CELL.toFixed(1)}));
+    float sum = 0.0;
+    if (cell.x < 1 || cell.y < 1 || cell.x > ${SIZE - 2} || cell.y > ${SIZE - 2}) return sum;
+    for (int i = 0; i < 9; i++) {
+      vec4 l = texelFetch(uLamps, cell + ivec2(i % 3 - 1, i / 3 - 1), 0);
+      vec3 d = p - l.xyz;
+      float r2 = dot(d.xy, d.xy);
+      sum += l.w * exp(-r2 / 70.0) * smoothstep(400.0, 100.0, r2) * smoothstep(13.0, 3.0, abs(d.z));
+    }
+    return sum;
+  }`;
 /** Needs uAtm. For the 3D city, `cityGlow(p, n, …)`: light given off at p (world) by a surface with normal n. */
 export const LAMP_LIGHT_GLSL = /* glsl */ `
-  uniform highp sampler2D uLamps;
+  ${LAMP_SUM_GLSL}
   uniform vec4 uFloods[${FLOODS * 2}];
   uniform int uFloodCount;
   uniform sampler2D uFloodReach;
@@ -180,20 +195,7 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
   }
   ${TRAIN_LIGHT_GLSL}
   /** What the nearest lamps, and passing trains, throw on the street and on the walls beside it. */
-  vec3 lampLight(vec3 p) {
-    vec2 q = (p.xy + ${HALF.toFixed(1)}) / ${CELL.toFixed(1)};
-    ivec2 cell = ivec2(floor(q));
-    float sum = 0.0;
-    vec3 trains = trainLight(p);
-    if (cell.x < 1 || cell.y < 1 || cell.x > ${SIZE - 2} || cell.y > ${SIZE - 2}) return trains;
-    for (int i = 0; i < 9; i++) {
-      vec4 l = texelFetch(uLamps, cell + ivec2(i % 3 - 1, i / 3 - 1), 0);
-      vec3 d = p - l.xyz;
-      float r2 = dot(d.xy, d.xy);
-      sum += l.w * exp(-r2 / 70.0) * smoothstep(400.0, 100.0, r2) * smoothstep(13.0, 3.0, abs(d.z));
-    }
-    return trains + vec3(1.0, 0.66, 0.34) * sum * 0.3;
-  }`;
+  vec3 lampLight(vec3 p) { return trainLight(p) + vec3(1.0, 0.66, 0.34) * lampSum(p) * 0.3; }`;
 export const CITY_LIGHTS_GLSL = /* glsl */ `
   ${LAMP_LIGHT_GLSL}
   float cityHash(vec2 p) {

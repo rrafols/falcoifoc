@@ -14,6 +14,8 @@ import { RUIN_GLSL, Ruins } from './ruins';
 import { packTexture } from './citypack';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { lite } from './device';
+import { GONE_GLSL, goneUniforms } from './landmarks';
+import { TREE_FRAGMENT_GLSL, TREE_VERTEX_GLSL, treeUniforms, type Trees } from './trees';
 import { forgetUpload, freeAfterUpload, uploadSoon } from './uploads';
 
 const BASE = 'https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/';
@@ -180,12 +182,12 @@ const COVER_SIZE = 256; // ~31 m per texel
  * is pushed back further than any city tile.
  */
 export const CITY_MAX_BIAS = 25; // m; keep below the terrain's bias (terrain.ts)
-function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns, ruins: Ruins): void {
+function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: CityUniforms, geometricError: number, burns: Burns, ruins: Ruins, pressed: boolean): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCities = shared.uCities;
     shader.uniforms.uCityCount = shared.uCityCount;
     shader.uniforms.uSelf = { value: self };
-    Object.assign(shader.uniforms, floodUniforms, cloudUniforms, ruins.uniforms);
+    Object.assign(shader.uniforms, floodUniforms, cloudUniforms, ruins.uniforms, treeUniforms, goneUniforms);
     shader.uniforms.uLamps = nearLamps;
     shader.uniforms.uBurns = burns.uniform;
     shader.uniforms.uBurnRow = burns.rowOf(material);
@@ -193,8 +195,13 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;\nvarying vec3 vCity;',
+        '#include <common>\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform vec3 uSelf;\nuniform float uLodBias;\nvarying float vBias;\nvarying vec3 vCity;' + (pressed ? TREE_VERTEX_GLSL : ''),
       )
+      .replace('#include <begin_vertex>', pressed ? `#include <begin_vertex>
+        // Lumps where our own trees stand (trees.ts) go down to the street.
+        float treeless = treeNear((modelMatrix * vec4(transformed, 1.0)).xyz);
+        transformed += tree.xyz * treeless;
+        vTree = tree.w * treeless;` : '#include <begin_vertex>')
       .replace(
         '#include <logdepthbuf_vertex>',
         `#include <logdepthbuf_vertex>
@@ -222,7 +229,9 @@ function patchOwnership(material: THREE.Material, self: THREE.Vector3, shared: C
 varying float vBias;
 varying vec3 vCity;
 ${BURN_GLSL}
-${RUIN_GLSL}`)
+${RUIN_GLSL}
+${GONE_GLSL}
+${pressed ? TREE_FRAGMENT_GLSL : ''}`)
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
 ${CITY_LIGHTS_GLSL}
 ${CLOUD_MAP_GLSL}
@@ -240,6 +249,7 @@ vec3 cityFace;`)
         {
           cityFace = (vec4(normal, 0.0) * viewMatrix).xyz;
           float up = abs(cityFace.z);
+          ${pressed ? 'diffuseColor.rgb = underTree(diffuseColor.rgb, vCity, cityFace);' : ''}
           diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), uAtm[3].y * smoothstep(0.55, 0.9, up) * 0.78);
           if (uBurnRow >= 0) diffuseColor.rgb = burnt(diffuseColor.rgb);
@@ -247,13 +257,13 @@ vec3 cityFace;`)
         normal = normalize(mix(normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz), normal, ${FACE_SHADING.toFixed(2)}));`)
       .replace(
         '#include <logdepthbuf_fragment>',
-        `if (vCity.z < ${SEA_CUT.toFixed(1)} || (uBurnRow >= 0 && ruined(vCity))) discard;
+        `if (vCity.z < ${SEA_CUT.toFixed(1)} || (uBurnRow >= 0 && ruined(vCity)) || gone(vCity)) discard;
         #if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
         gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( vFragDepth + vBias ) * logDepthBufFC * 0.5;
         #endif`,
       );
   };
-  material.customProgramCacheKey = () => 'city-owner';
+  material.customProgramCacheKey = () => (pressed ? 'city-owner treeless' : 'city-owner');
 }
 
 /**
@@ -296,6 +306,7 @@ class PlacementPlugin {
     private renderer: THREE.WebGLRenderer,
     private burns: Burns,
     private ruins: Ruins,
+    private trees: Trees | null,
   ) {
     this.groupInverse = group.clone().invert();
   }
@@ -306,6 +317,20 @@ class PlacementPlugin {
     const place = placementAt(this.origin, X, Y, Z);
     scene.matrix.premultiply(this.groupInverse.clone().multiply(place));
     scene.matrixAutoUpdate = false;
+    // Its trees, where we have our own.
+    const pressed = new Set<THREE.Material>();
+    if (this.trees) {
+      await this.trees.ready;
+      scene.updateMatrixWorld(true);
+      const world = this.groupInverse.clone().invert(), at = new THREE.Matrix4();
+      scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !this.trees!.press(mesh, at.multiplyMatrices(world, mesh.matrixWorld))) return;
+        // Of its own, as others may share it.
+        mesh.material = (mesh.material as THREE.Material).clone();
+        pressed.add(mesh.material);
+      });
+    }
     const lit = new Map<THREE.Material, THREE.Material>();
     scene.traverse((o) => {
       let m = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -319,7 +344,7 @@ class PlacementPlugin {
         o.receiveShadow = true; // the aircraft's
         const map = (m as THREE.MeshBasicMaterial).map;
         if (map) map.anisotropy = 8; // streets and façades seen at low angles
-        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns, this.ruins);
+        patchOwnership(m, this.self, this.shared, tile.geometricError ?? 0, this.burns, this.ruins, pressed.has(m));
       }
     });
     const maps = new Map<THREE.Texture, Promise<THREE.Texture>>(), waiting: Promise<void>[] = [];
@@ -359,6 +384,8 @@ export class Cities extends THREE.Group {
       c.tiles?.forEachLoadedModel((scene) => setWire(scene, v));
   }
   preload: Preload | null = null;
+  /** Trees that take the place of the city's own; to be set before `load`. */
+  trees: Trees | null = null;
   private burns = new Burns();
   /** Buildings that have come down; to be added to the scene by itself, as the city is drawn from above without it. */
   readonly ruins: Ruins;
@@ -504,7 +531,7 @@ export class Cities extends THREE.Group {
     t.group.matrixWorldNeedsUpdate = true;
     // Barcelona's blocks are glTF with CESIUM_RTC centres.
     t.registerPlugin(new GLTFExtensionsPlugin({ rtc: true, metadata: false }));
-    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer, this.burns, this.ruins));
+    t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe, this.renderer, this.burns, this.ruins, this.trees));
     t.registerPlugin(new PreloadPlugin(g, () => this.preload, () => this.errorTarget));
     t.lruCache.maxBytesSize = CACHE_BYTES;
     t.lruCache.minBytesSize = CACHE_BYTES * 0.8;

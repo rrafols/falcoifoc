@@ -15,7 +15,15 @@ https://creativecommons.org/licenses/by/4.0/):
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
   - combat/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
-    buildings of Vilanova and the coast of Mallorca © Dirección General del Catastro, transformed)
+    buildings of Vilanova, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro,
+    transformed)
+  - combat/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
+    General del Catastro, transformed; heights from LiDAR territorial v3r1 and colours from the 3D
+    city model, both ICGC)
+  - combat/public/trees/  (trees of Barcelona: places and species from the Ajuntament de Barcelona,
+    Open Data BCN, CC BY 4.0, https://opendata-ajuntament.barcelona.cat/; heights, widths and the
+    ground from LiDAR territorial v3r1; transformed. All other trees, there and in Girona, Tarragona,
+    Vilanova, Núria and Montserrat, are from that LiDAR alone)
   - any COPC point clouds and elevation grids built by the scripts
     (viewer*/scripts/build-copc.sh, flightsim/scripts/build-region.sh)
 

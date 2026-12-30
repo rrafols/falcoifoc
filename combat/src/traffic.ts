@@ -343,6 +343,15 @@ export class Traffic extends THREE.Group {
     }
   }
 
+  /** The roads that come within `r` metres of a place, more or less. */
+  roadsNear(x: number, y: number, r: number): Road[] {
+    const some = new Set<Road>(), far = r + CELL * 0.71, k = Math.ceil(r / CELL), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    for (let i = cx - k; i <= cx + k; i++) for (let j = cy - k; j <= cy + k; j++) {
+      if (Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - y) > far) continue;
+      for (const { road } of this.cells.get(`${i} ${j}`) ?? []) some.add(road);
+    }
+    return [...some].filter((q) => q.x.some((_, i) => Math.hypot(q.x[i] - x, q.y[i] - y) < r + 60));
+  }
   /** Looks for the roads within reach. */
   private survey(x: number, y: number): void {
     const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), key = `${cx} ${cy} ${this.reach} ${this.cells.size}`;

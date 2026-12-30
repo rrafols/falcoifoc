@@ -4,6 +4,8 @@
   python3 scripts/build-towns.py vilanova <cadastre dir> <heights dir>
   python3 scripts/build-towns.py vilanova-works <cadastre dir> -                 only the houses beside the works, added to the others
   python3 scripts/build-towns.py nuria - <heights dir>
+  python3 scripts/build-towns.py hospitalet <hospitalet.npz> <heights dir> [covered.raw]   L'Hospitalet, seen from Barcelona's battles; the npz is
+                                                                                by cadastre.py with `parts`, and covered.raw, by scripts/city-cover.mjs, says where the 3D city is
   python3 scripts/build-towns.py mallorca <cadastre dir> <heights dir>          the houses of 1956
   python3 scripts/build-towns.py mallorca-today <cadastre dir> <heights dir>    all of today's
 
@@ -20,13 +22,13 @@ All numbers are int16: for each building [corners, planes, style, seed, ground d
 the first corner)], where the roof is the lowest of them, and its corners [x, y (dm from the middle of the battle), 1 if a
 window can be in the wall that begins there].
 """
-import glob, json, math, os, re, subprocess, sys, urllib.request
+import glob, gzip, json, math, os, re, subprocess, sys, urllib.request
 import numpy as np
 
 place, cadastre, heights = sys.argv[1:4]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 HOUSE, SLATE, STONE, SHED, MODERN = 0, 3, 4, 5, 6
-CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365)}[place.split('-')[0]]
+CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365), 'hospitalet': (41.3597, 2.1003)}[place.split('-')[0]]
 
 
 def utm(lat, lon):
@@ -38,6 +40,8 @@ def utm(lat, lon):
 
 
 X0, Y0 = utm(*CENTRE)
+# Far from the middle of the battles it is seen in: from here instead (AT in src/town.ts).
+if place == 'hospitalet': X0, Y0 = 425600, 4579100
 # The coast of Mallorca is longer than such numbers reach: counted from here instead (SHIFT in src/town.ts).
 if place.startswith('mallorca'): X0, Y0 = X0 - 400, Y0 + 300
 
@@ -181,6 +185,45 @@ elif place == 'nuria':
             planes = [(s * m[0], s * m[1], flat - s * float(np.dot(m, c - p[0]))) for m in (u / np.hypot(*u), -u / np.hypot(*u), v / np.hypot(*v), -v / np.hypot(*v))]
         log.append((p, planes)); print(i, roof, 'ground', round(g, 1), 'height', round(flat - g, 1), 'off by', round(err, 2), 'planes', len(planes))
         put(p, planes, style, g, [1] * 4, i, flat - g)
+elif place == 'hospitalet':
+    # Squares of 0.5 m (roofs) and 2 m (ground), rows from the north.
+    W, E, S, N = 423000, 429000, 4576000, 4582000
+
+    def mosaic(name, step):
+        n = round(1000 / step); big = np.full((6 * n, 6 * n), -99, np.float32)
+        for i in range(6):
+            for j in range(6):
+                f = f'{heights}/{423 + i}{581 - j}_{name}.raw'
+                if not os.path.exists(f): continue
+                a = np.fromfile(f, np.float32); m = round(len(a) ** 0.5); big[j * n:(j + 1) * n, i * n:(i + 1) * n] = a.reshape(m, m)[-n:, :n]
+        return Grid(W, N, step, big)
+    top, gnd = mosaic('top', 0.5), mosaic('gnd', 2); z = {k: v for k, v in np.load(cadastre).items()}; done = []
+    # Where the 3D city of Barcelona has them already: squares of 4 m, rows from the south.
+    city = np.fromfile(sys.argv[4], np.uint8).reshape(1500, 1500) if len(sys.argv) > 4 else np.zeros((1500, 1500), np.uint8)
+    M = np.zeros((N - S, E - W), np.float32)
+    for k in range(len(z['part_floors'])):
+        p = tidy(z['part_xy'][z['part_at'][k]:z['part_at'][k + 1]]); floors, b = int(z['part_floors'][k]), int(z['part_owner'][k]); size = abs(area(p))
+        if size < (14 if floors > 1 else 45) or len(p) < 3 or len(p) > 200: continue
+        while len(p) > 4:  # nothing that is not seen from an aircraft
+            a, c = np.roll(p, 1, 0), np.roll(p, -1, 0); d = c - a; off = np.abs((p - a)[:, 0] * d[:, 1] - (p - a)[:, 1] * d[:, 0]) / np.maximum(np.hypot(*d.T), 1e-6); i = int(np.argmin(off))
+            if off[i] > 0.7: break
+            p = np.delete(p, i, 0)
+        c = p.mean(0)
+        if city[min(max(int((c[1] - S) / 4), 0), 1499), min(max(int((c[0] - W) / 4), 0), 1499)]: continue
+        g = np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*c)); 
+        if np.isnan(g).all(): continue
+        g = float(np.nanmedian(g)); year, use = int(z['year'][b]), int(z['use'][b]); got = fit(p, top, 0.5 if size < 900 else 1.5)
+        tall = 3.0 * floors + 0.7; planes = [(0, 0, g + tall)]
+        if got and 2.2 < got[1] - g < 4.6 * floors + 6: planes, flat, _ = got; tall = flat - g
+        elif got is None and size > 60 and np.isnan(top.at(*c)): continue  # gone, or not there yet
+        done.append((p, planes, g, tall, b % 30000, SHED if use in (1, 2) else HOUSE if 0 < year < 1950 else MODERN))
+        j0, j1 = int(p[:, 0].min() - W), int(p[:, 0].max() - W) + 1; i0, i1 = int(N - p[:, 1].max()), int(N - p[:, 1].min()) + 1
+        J, I = np.meshgrid(np.arange(j0, j1 + 1), np.arange(i0, i1 + 1)); ins = inside(p, W + 0.5 + J, N - 0.5 - I); M[I[ins], J[ins]] = np.maximum(M[I[ins], J[ins]], tall)
+    H = Grid(W, N, 1, M)
+    for p, planes, g, tall, seed, style in done:
+        d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
+        put(p, planes, style, g, ~(H.at(mid[:, 0], mid[:, 1]) >= tall - 1.5), seed, tall)
+    t = np.array([q[3] for q in done]); print(len(done), 'of', len(z['part_floors']), 'parts; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'walls', sum(len(q[0]) for q in done), 'sloping', sum(len(q[1]) > 1 for q in done))
 elif place.startswith('mallorca'):
     today = place.endswith('today')
     W, E, S, N = 527500, 535000, 4375500, 4382500
@@ -327,4 +370,7 @@ else:
     t = np.array([q[3] for q in done]); print(len(done), 'kept; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'sloping', sum(len(q[1]) > 1 or q[1][0][:2] != (0, 0) for q in done))
 
 os.makedirs(f'{ROOT}/public/towns', exist_ok=True)
-a = np.array(out, np.int16); a.tofile(f'{ROOT}/public/towns/{place}.bin'); print(place, a.nbytes, 'bytes')
+a = np.array(out, np.int16); file = f'{ROOT}/public/towns/{place}.bin'
+if place == 'hospitalet': open(file, 'wb').write(gzip.compress(a.tobytes(), 9, mtime=0))
+else: a.tofile(file)
+print(place, a.nbytes, 'bytes', os.path.getsize(file))

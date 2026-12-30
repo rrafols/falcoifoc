@@ -34,6 +34,10 @@ import { enemyOf, SIDE_NAME, SPECS, type PlaneId, type Side } from './planes/spe
 import { Cities } from './cities';
 import { hasTown, Town } from './town';
 import { CityLights } from './citylights';
+import { Facades } from './facades';
+import { Landmarks } from './landmarks';
+import { Streets } from './streets';
+import { Trees } from './trees';
 import { PlaneBatch } from './planes/batch';
 import { setReflections } from './planes/coded';
 import { useCompression } from './planes/paint';
@@ -189,7 +193,7 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 1500 });
 sun.shadow.camera.up.set(0, 0, 1);
 scene.add(sun, sun.target);
-const weather = new Weather(sun, skylight);
+const weather = new Weather(sun, skylight), sunward = new THREE.Vector3();
 scene.add(weather);
 weather.onSettled = () => {
   const sky = skyReflections(renderer);
@@ -215,7 +219,7 @@ let watched = false;
 
 /** Pixels a city tile may be off before a finer one is loaded. */
 const CITY_ERROR = lite ? 5 : 1.6;
-let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, houses: Town | null = null, lamps: CityLights | null = null, share = 1;
+let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, houses: Town | null = null, lamps: CityLights | null = null, trees: Trees | null = null, fronts: Facades | null = null, streets: Streets | null = null, landmarks: Landmarks | null = null, share = 1;
 /** Detail of the ground: less when the computer can't keep up. */
 function setDetail(): void {
   terrain.lodFactor = Math.max(lite ? 0.85 : 1.2, (lite ? 2.2 : 3.2) * share);
@@ -244,6 +248,18 @@ function openGround(): void {
   lamps?.removeFromParent();
   lamps?.dispose();
   lamps = null;
+  trees?.removeFromParent();
+  trees?.dispose();
+  trees = null;
+  fronts?.removeFromParent();
+  fronts?.dispose();
+  fronts = null;
+  streets?.removeFromParent();
+  streets?.dispose();
+  streets = null;
+  landmarks?.removeFromParent();
+  landmarks?.dispose();
+  landmarks = null;
   terrain = new Terrain(renderer, origin, battle.zone, battle.centre);
   scene.add(terrain);
   // Today's streets: not over the photos of 1956.
@@ -257,13 +273,22 @@ function openGround(): void {
   const place = battle.id.replace(/^(hist|camp|quick)-|-(red|endless)$/g, '');
   // Where there are fights in both times, today's houses have a file of their own.
   const town = !battle.arcade?.old && hasTown(`${place}-today`) ? `${place}-today` : place;
-  if (hasTown(town)) {
-    scene.add((houses = new Town(town)));
+  // Beside Barcelona, whose 3D city ends at the border.
+  const beside = lit === 'barcelona' && battle.arcade?.city && !lite ? 'hospitalet' : null;
+  if (beside || hasTown(town)) {
+    scene.add((houses = beside ? new Town(beside, origin) : new Town(town)));
     void houses.load().catch((err) => console.warn('houses unavailable', err));
+  }
+  // Today's trees; those of Vilanova, where the photo of 1956 has them too.
+  const wood = place === 'vilanova' ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
+  if (wood && battle.arcade && (solid || !['barcelona', 'girona', 'tarragona'].includes(wood)) && !lite && params.get('trees') !== '0') {
+    scene.add((trees = new Trees(renderer, origin, wood, solid ? undefined : (x, y) => land.heightAt(x, y))));
   }
   const city = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
   if (city) {
     scene.add(city, city.ruins);
+    city.trees = trees;
+    if (lit === 'barcelona' && !lite && params.get('fronts') !== '0') scene.add((fronts = new Facades(origin, city.ruins)), (landmarks = new Landmarks(origin)), (streets = new Streets(city.ruins, (x, y, r) => traffic.roadsNear(x, y, r))));
     // The whole area at 1 m (4 m on phones) from the moment the menu opens, and twice as fine around the aircraft.
     const r = battle.arcade!.radius;
     city.preload = { x: 0, y: 0, radius: r + 300, detail: lite ? 4 : 1, near: new THREE.Vector3(...battle.arcade!.at, 0), nearRadius: 700, nearDetail: 0.5 };
@@ -1753,7 +1778,7 @@ function workMenu(pad: MenuPad): void {
 }
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(houses ? ['LiDAR © ICGC', '© Dirección General del Catastro'] : []), ...(lamps?.visible || traffic.visible || trains.visible ? ['© OpenStreetMap'] : [])].join(' · ');
+const credits = () => [t('Photos: {who}', { who: 'PNOA, CC BY 4.0 scne.es' }), ...(cities ? ['3D © ICGC'] : []), ...(trees?.place === 'barcelona' ? ['Open Data BCN'] : []), ...(houses || fronts ? ['LiDAR © ICGC', '© Dirección General del Catastro'] : []), ...(lamps?.visible || traffic.visible || trains.visible ? ['© OpenStreetMap'] : [])].join(' · ');
 
 // ---------- The front page ----------
 /** What was on the screen just after the player's last victory. */
@@ -1890,9 +1915,14 @@ function tick(now: number): void {
   }
   $('city').hidden = !cities;
   terrain.update(camera);
-  lamps?.update((x, y) => terrain.heightAt(x, y), camera, (x, y) => cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null, traffic.share);
-  traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
-  trains.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), cities && ((x, y) => cities!.heightAt(x, y)));
+  lamps?.update((x, y) => terrain.heightAt(x, y), camera, (x, y) => (trees?.cleared(x, y) ? null : (cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null)), traffic.share);
+  trees?.update(camera, performance.now() / 1000, traffic.share);
+  fronts?.update(camera, traffic.share);
+  const streetAt = cities && ((x: number, y: number) => (trees?.cleared(x, y) ? null : cities!.heightAt(x, y)));
+  landmarks?.update(sunward.subVectors(sun.position, sun.target.position).normalize());
+  if (streets && streetAt) streets.update(camera, dt, traffic.share, (x, y) => terrain.heightAt(x, y), streetAt);
+  traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), streetAt);
+  trains.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), streetAt);
   if (nesting !== null) {
     birds.open(!nesting ? [] : placeOf(battle) === 'delta' || (battle === daily.battle && daily.place === 'delta') ? ['flamingo', 'flamingo', 'gull'] : ['gull'], nesting);
     nesting = null;
@@ -1954,7 +1984,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
       THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, trains, birds, openPaper, clouds, sea, recorder, studio, openStudio, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
-      get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get battle() { return battle; }, get daily() { return daily; },
+      get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get trees() { return trees; }, get fronts() { return fronts; }, get streets() { return streets; }, get landmarks() { return landmarks; }, get origin() { return origin; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },
   });

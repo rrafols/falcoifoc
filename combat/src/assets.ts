@@ -221,9 +221,9 @@ function factory(i: number): THREE.Group {
     }
   });
   const intact = new THREE.Group().add(whole.mesh()), wreck = new THREE.Group().add(ruin.mesh());
-  if (i === 0) {
-    // The brick chimney: 49 metres. Its place beside the boiler house is a guess.
-    const [cx, cy] = inTown(-128, 30), stack = (to: THREE.Group, h: number) => {
+  if (i === 1) {
+    // The brick chimney of 1902: 49 metres, in the yard between the halls. Its place is from an air photo of the 1930s, matched to that of 1956.
+    const [cx, cy] = inTown(192, -466), stack = (to: THREE.Group, h: number) => {
       const b = new Builder(), ring = (r: number): Corner[] => Array.from({ length: 20 }, (_, k) => [cx - x0 + r * Math.cos((k * Math.PI) / 10), cy - y0 + r * Math.sin((k * Math.PI) / 10), 0]);
       // Narrower and narrower, on a square foot, with a collar at the top.
       for (let z = 0; z < h; z += 3.5) b.add(ring(2.35 - 0.022 * z), [[0, 0, Math.min(z + 3.5, h)]], 0, BRICK, 5, z ? z - 0.02 : -6);
