@@ -310,6 +310,21 @@ const FADE = /* glsl */ `
 const LEAVES_LIGHT = /* glsl */ `
   if (cityNight() > 0.0) totalEmissiveRadiance += cityNight() * diffuseColor.rgb * vLamp * 1.1;`;
 
+/**
+ * A crown is not lit all over alike: little of the sky gets under it and between it and its neighbours, the side of the sun
+ * stands out against the other, and leaves with the sun behind them glow yellow.
+ */
+const CROWN_LIGHT = /* glsl */ `
+  if (vWood < 0.5) {
+    vec3 sunlight = directionalLights[0].color, way = normalize(vWay);
+    float up = clamp(vHigh, 0.0, 1.0), open = mix(0.3, 1.0, up * up * (3.0 - 2.0 * up)), side = dot(normalize(vFacing), SUN_DIR);
+    float behind = pow(clamp(dot(way, SUN_DIR) * 0.5 + 0.5, 0.0, 1.0), 5.0) * smoothstep(-0.9, 0.3, side) * smoothstep(0.25, 0.95, up);
+    vec3 warm = mix(vec3(1.0), vec3(1.16, 1.05, 0.72), DAYLIGHT * (1.0 - vSnow));
+    outgoingLight = reflectedLight.directDiffuse * warm * 1.45 * mix(0.45, 1.0, up) + reflectedLight.indirectDiffuse * open * mix(0.62, 0.95, smoothstep(-0.7, 0.8, side))
+      + diffuseColor.rgb * sunlight * vec3(0.5, 0.42, 0.12) * behind * (1.0 - vSnow) + totalEmissiveRadiance;
+  }
+  #include <opaque_fragment>`;
+
 function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
   const far = level === 2, m = new THREE.MeshLambertMaterial({ map, vertexColors: !far, side: THREE.DoubleSide, alphaTest: 0.45 });
   m.alphaToCoverage = !lite;
@@ -322,8 +337,8 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
         #include <fog_pars_fragment>
         ${LAMP_SUM_GLSL}
         float cityNight() { return smoothstep(0.7, 0.4, uAtm[4].x); }
-        uniform float uTreeTime, uTreeShare; varying mediump float vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint;
-        ${far ? 'attribute vec4 place, form; varying vec3 vRound;' : ''}`)
+        uniform float uTreeTime, uTreeShare; varying mediump float vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint; varying mediump float vHigh; varying vec3 vWay, vFacing;
+        ${far ? 'attribute vec4 place, form;' : ''}`)
       .replace('#include <fog_pars_vertex>', '')
       .replace('#include <beginnormal_vertex>', far ? /* glsl */ `
         // Turned to the camera; the picture of the height that it is seen from.
@@ -350,11 +365,15 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
         vFade = smoothstep(${edge(UP_TO[level])}, ${edge(UP_TO[level] * 0.88)}, away) ${level && UP_TO[level - 1] ? `* smoothstep(${edge(UP_TO[level - 1] * 0.86)}, ${edge(UP_TO[level - 1] * 0.9)}, away)` : ''};
         vSnow = uAtm[3].y * smoothstep(0.1, 0.8, objectNormal.z);
         vLamp = cityNight() > 0.0 ? vec3(0.3, 0.2, 0.1) * lampSum(vec3(spot.xy, foot.z + (spot.z - foot.z) * 0.75)) : vec3(0.0);
-        // No two of quite the same green.
-        vTint = mix(vec3(0.86, 0.9, 0.82), vec3(1.12, 1.08, 0.98), luck);`);
+        // No two of quite the same green, nor as light.
+        vTint = mix(vec3(0.8, 0.9, 0.84), vec3(1.2, 1.08, 0.86), luck) * (0.78 + 0.44 * fract(luck * 17.31));
+        vec3 here = ${far ? '(modelMatrix * vec4(transformed, 1.0)).xyz' : 'spot'};
+        vHigh = (here.z - foot.z) / ${far ? 'form.x' : 'max(length(instanceMatrix[2].xyz) * 12.0, 1.0)'};
+        vWay = here - cameraPosition;
+        vFacing = ${far ? 'objectNormal' : 'mat3(instanceMatrix) * objectNormal'};`);
     if (far) shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying mediump float vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint;\n${ALPHA}`)
+      .replace('#include <common>', `#include <common>\nvarying mediump float vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint; varying mediump float vHigh; varying vec3 vWay, vFacing;\n${ALPHA}`)
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nfloat cityNight() { return smoothstep(0.7, 0.4, uAtm[4].x); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${FADE}`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -367,7 +386,8 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
         diffuseColor.rgb = mix(diffuseColor.rgb * vTint, vec3(0.78, 0.82, 0.88), vSnow * 0.7);`)
       // Both sides of a leaf are lit as the crown is.
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')
-      .replace('#include <emissivemap_fragment>', LEAVES_LIGHT);
+      .replace('#include <emissivemap_fragment>', LEAVES_LIGHT)
+      .replace('#include <opaque_fragment>', CROWN_LIGHT);
   };
   return m;
 }
