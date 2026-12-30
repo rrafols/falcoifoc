@@ -17,10 +17,13 @@ import { landsAt } from './fall';
 import { CityMap, type Patch, patchOf } from './citymap';
 import { GONE_GLSL, goneIn, goneUniforms } from './landmarks';
 import { TREE_FRAGMENT_GLSL, TREE_VERTEX_GLSL, treeUniforms, type Trees } from './trees';
+import type { PackedCities } from './packed/plugin';
 import { forgetUpload, freeAfterUpload, uploadSoon } from './uploads';
 
 const BASE = 'https://geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/';
 const ROOT = `${BASE}tilesetV1.0.json`;
+/** A trial: no city tiles but those of local-data/packed/. */
+const PACKED_ONLY = import.meta.env.MODE === 'packed-only';
 const ACTIVATE = 12_000; // load a town when the camera is this close to its edge (m)
 const DEACTIVATE = 16_000;
 /** Concurrent requests to ICGC: about the browser's HTTP/1.1 limit, so the nearest tiles go first. */
@@ -415,14 +418,18 @@ export class Cities extends THREE.Group {
     uniforms.uCityCover.value = this.map.texture;
   }
 
+  /** Only with `npm run dev:packed` or `dev:packed-only`. */
+  private packed: PackedCities | null = null;
+
   async load(): Promise<void> {
+    if (import.meta.env.MODE === 'packed' || PACKED_ONLY) this.packed = await (await import('./packed/plugin')).PackedCities.open();
     // Baked index (scripts/build-cities.mjs): one local JSON per town, far fewer requests.
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}cities/index.json`);
       if (res.ok) {
         const index: { id: string; source: string; file?: string; name?: string; tileset: string; sphere: [number, number, number, number] }[] =
           await res.json();
-        for (const t of index) this.addTown(t.sphere, `${import.meta.env.BASE_URL}${t.tileset}`, t.file ?? '', t.name, {
+        for (const t of index) if (!PACKED_ONLY || this.packed?.hasTown(t.id)) this.addTown(t.sphere, `${import.meta.env.BASE_URL}${t.tileset}`, t.file ?? '', t.name, {
           from: new URL(`${import.meta.env.BASE_URL}cities/${t.id}/`, location.href).href,
           to: new URL('.', t.source).href,
         });
@@ -471,6 +478,7 @@ export class Cities extends THREE.Group {
   private activate(c: City): void {
     const t = new TilesRenderer(c.source ? new URL(c.url, location.href).href : c.url);
     if (c.source) t.registerPlugin(new SourcePlugin(c.source.from, c.source.to));
+    if (this.packed) t.registerPlugin(this.packed.plugin(c.source, PACKED_ONLY));
     // Culling and LOD run in a frame linearised at the town centre; tiles are re-placed exactly.
     const [X, Y, Z] = c.ecef;
     const g = groupFrameAt(this.origin, X, Y, Z);

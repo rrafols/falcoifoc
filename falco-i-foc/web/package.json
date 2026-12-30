@@ -9,6 +9,8 @@
     "dev": "vite",
     "dev:local": "vite --mode local",
     "dev:offline": "vite --mode offline",
+    "dev:packed": "vite --mode packed",
+    "dev:packed-only": "vite --mode packed-only",
     "fetch-data": "node scripts/fetch-data.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

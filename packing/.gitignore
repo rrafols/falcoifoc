@@ -1,0 +1,5 @@
+node_modules/
+demo/
+tiles.json
+pack*.log
+check.log

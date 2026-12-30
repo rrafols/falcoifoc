@@ -1,0 +1,1 @@
+{ "name": "packing", "private": true, "type": "module", "scripts": { "demo": "node serve.mjs" }, "dependencies": { "meshoptimizer": "*", "sharp": "*" } }

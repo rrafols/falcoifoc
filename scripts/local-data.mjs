@@ -6,11 +6,11 @@
 // there is nothing there (404), which the games also need to know.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const FOLDER = process.env.LOCAL_DATA ?? path.join(import.meta.dirname, '..', 'local-data');
-const ROUTE = '/local-data/';
+const ROUTE = '/local-data/', PACKED = /^\/packed\/([\w-]+\.(?:json|bin|pack))(?:\?|$)/;
 /** What the games download, and nothing else: links in the credits are left alone. */
 const SERVERS = [
   'geoserveis.icgc.cat/servei/', 'tilemaps.icgc.cat/tileserver/', 'www.ign.es/wms/', 'www.ign.es/wms-inspire/', 'www.ign.es/wmts/', 'tiles.mapterhorn.com',
@@ -56,8 +56,8 @@ export function download(url) {
 /** From the folder or, if it isn't there, from its server. Empty: there is nothing at that address. */
 export const load = (url) => readFile(fileOf(url)).catch(() => download(url));
 
-/** `offline`: never asks other servers. */
-export function localData({ offline = false } = {}) {
+/** `offline`: never asks other servers. `packedOnly`: nor gives the tiles of the 3D cities as they came. */
+export function localData({ offline = false, packedOnly = false } = {}) {
   const missing = new Set();
   return {
     name: 'local-data',
@@ -77,7 +77,22 @@ export function localData({ offline = false } = {}) {
             const text = await readFile(path.join(server.config.publicDir, 'cities', 'index.json'), 'utf8');
             return send(200, Buffer.from(text.replace(ADDRESS, `http://${req.headers.host}${ROUTE}`)), 'application/json');
           }
+          // Trial: the cities that packing/pack-cities.mjs has packed, a piece at a time.
+          const packed = PACKED.exec(req.url);
+          if (packed) {
+            const file = path.join(FOLDER, 'packed', packed[1]), [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '') ?? [];
+            if (!existsSync(file)) return send(404, Buffer.alloc(0));
+            if (a === undefined) return send(200, await readFile(file), file.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+            const f = await open(file);
+            try {
+              const { buffer, bytesRead } = await f.read(Buffer.alloc(Math.min(b - a + 1, 1 << 24)), 0, undefined, +a);
+              return send(206, buffer.subarray(0, bytesRead), 'application/octet-stream');
+            } finally {
+              await f.close();
+            }
+          }
           if (!req.url.startsWith(ROUTE)) return next();
+          if (packedOnly && /\.b3dm(\?|$)/.test(req.url)) return send(403, Buffer.from('only packed tiles here'), 'text/plain');
           const url = `https://${req.url.slice(ROUTE.length)}`;
           if (!SERVERS.some((s) => url.startsWith(`https://${s}`))) return send(403, Buffer.from('not one of the servers of the game'), 'text/plain');
           const body = offline ? await readFile(fileOf(url)).catch(() => null) : await load(url);
