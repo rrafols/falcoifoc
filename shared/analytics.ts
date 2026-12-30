@@ -3,7 +3,7 @@
 // it on yours, put your own measurement ID and host here.
 
 /** Measurement ID of the Google Analytics property (G-…). Empty: no statistics, and nobody is asked. */
-const ID: string = '';
+const ID: string = 'G-526VBCC8JL';
 const HOSTS = ['falcoifoc.cat', 'blog.rafols.org'];
 /** Where the answer is kept: 'yes' or 'no', for both games. */
 const KEY = 'statistics';
