@@ -6,6 +6,7 @@ import { CarLamps, LAMP_GLSL } from './cars/lamps';
 import { CarPool, LONG, MODELS } from './cars/pool';
 import { AVENUE, free, type Height, LANE, level, MOTORWAY, readRoads, type Road, STREET } from './cars/roads';
 import { lite } from './device';
+import type { Effects } from './effects';
 import type { Sea } from './sea';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
 import { toUTM } from './geo';
@@ -13,6 +14,8 @@ import { toUTM } from './geo';
 const CELL = 400; // m, squares to look for roads in
 /** Cars that there is a thought for at once, and how far from the camera there are any (m): by night their lamps are seen from farther. */
 const MOST = lite ? 1200 : 5500;
+/** Wrecks at once, and how many of them burn. */
+const WRECKS = lite ? 12 : 48, BURNING = lite ? 3 : 9;
 const REACH = { day: lite ? 1200 : 2200, night: lite ? 2200 : 4200 };
 /** By kind of road (country, street, avenue, motorway): metres of road per car with a lane each way in the middle of a town, and speed (m/s). */
 const KINDS = [{ apart: 260, speed: 14 }, { apart: 62, speed: 8 }, { apart: 26, speed: 11.5 }, { apart: 60, speed: 18 }];
@@ -69,6 +72,28 @@ interface Car {
   fx: number;
   fy: number;
   up: number;
+}
+
+/** A car that an explosion has thrown over. */
+interface Wreck {
+  model: number;
+  paint: number;
+  x: number;
+  y: number;
+  z: number;
+  fx: number;
+  fy: number;
+  up: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** How it lies, how it will, and how fast it turns about the vertical. */
+  roll: number;
+  to: number;
+  turn: number;
+  /** Seconds that it still burns; whether it lies still. */
+  fire: number;
+  still: boolean;
 }
 
 /** Points with a direction, seen as two lamps: white or yellow from the front, red from behind. */
@@ -293,6 +318,12 @@ export class Traffic extends THREE.Group {
   private ahead = new THREE.Vector3();
   private reach = REACH.day;
   private night = false;
+  private wrecks: Wreck[] = [];
+  private shut = new Set<Road>();
+  /** For the smoke of wrecks. */
+  effects: Effects | null = null;
+  /** Of the houses of a town, that the ground knows nothing of. */
+  roofAt: (x: number, y: number) => number | null = () => null;
 
   constructor(private pixelHeight: () => number, private sea: Sea) {
     super();
@@ -309,6 +340,7 @@ export class Traffic extends THREE.Group {
     this.around = '';
     this.wanted = 0;
     this.cars = [];
+    this.mend();
     this.coast?.removeFromParent();
     this.coast?.dispose();
     this.coast = null;
@@ -352,6 +384,86 @@ export class Traffic extends THREE.Group {
     }
     return [...some].filter((q) => q.x.some((_, i) => Math.hypot(q.x[i] - x, q.y[i] - y) < r + 60));
   }
+  /** An explosion this big (m): cars near it are thrown over, some of them burn, and nobody drives through what is left. */
+  blast(at: THREE.Vector3, size: number): void {
+    const reach = size * 0.55 + 1.5;
+    for (const c of [...this.cars]) {
+      const dx = c.x - at.x, dy = c.y - at.y, d = Math.hypot(dx, dy);
+      if (!c.road || d > reach || Number.isNaN(c.z) || Math.abs(c.z - at.z) > size) continue;
+      const hard = 1 - d / (reach * 1.3), out = 3 + 8 * hard, n = Math.max(d, 0.5), side = dx * -c.fy + dy * c.fx > 0 ? -1 : 1;
+      if (this.wrecks.length >= WRECKS) this.wrecks.shift();
+      const w: Wreck = {
+        model: c.model, paint: c.paint, x: c.x, y: c.y, z: c.z, fx: c.fx, fy: c.fy, up: c.up, vx: (dx / n) * out + c.fx * c.speed * 0.6, vy: (dy / n) * out + c.fy * c.speed * 0.6, vz: 3 + 6 * hard * Math.random(),
+        roll: 0, to: side * (hard > 0.3 ? [0, Math.PI / 2, Math.PI, Math.PI, Math.PI * 1.5][Math.floor(Math.random() * 5)] : 0), turn: (Math.random() - 0.5) * 5 * hard, still: false,
+        fire: Math.random() < 0.6 && this.wrecks.filter((o) => o.fire > 0).length < BURNING ? 18 + Math.random() * 20 : 0,
+      };
+      this.wrecks.push(w);
+      this.leave(c);
+      this.cars.splice(this.cars.indexOf(c), 1);
+      if (w.fire) this.effects?.explosion(new THREE.Vector3(w.x, w.y, w.z + 1), 3, false);
+    }
+  }
+  /** Nobody gets through here any more: rubble or wrecks `r` metres around. */
+  block(x: number, y: number, r: number): void {
+    const roads = new Set<Road>(), i = Math.floor(x / CELL), j = Math.floor(y / CELL);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const { road } of this.cells.get(`${i + a} ${j + b}`) ?? []) roads.add(road);
+    for (const road of roads) {
+      if (road.bridge) continue;
+      let near = r + 1.5, at = -1;
+      for (let p = 1; p < road.x.length; p++) {
+        const ex = road.x[p] - road.x[p - 1], ey = road.y[p] - road.y[p - 1], l = Math.hypot(ex, ey) || 1, k = Math.min(1, Math.max(0, ((x - road.x[p - 1]) * ex + (y - road.y[p - 1]) * ey) / (l * l)));
+        const d = Math.hypot(road.x[p - 1] + ex * k - x, road.y[p - 1] + ey * k - y);
+        if (d < near) [near, at] = [d, road.at[p - 1] + l * k];
+      }
+      if (at < 0) continue;
+      (road.shut ??= []).push(at);
+      this.shut.add(road);
+    }
+  }
+  /** As before the battle. */
+  mend(): void {
+    this.wrecks.length = 0;
+    for (const r of this.shut) delete r.shut;
+    this.shut.clear();
+  }
+  private tumble(w: Wreck, dt: number, floor: (x: number, y: number) => number | null): void {
+    if (!w.still) {
+      w.vz -= 9.8 * dt;
+      const nx = w.x + w.vx * dt, ny = w.y + w.vy * dt, top = Math.max(floor(nx, ny) ?? -1e3, this.roofAt(nx, ny) ?? -1e3);
+      if (top > w.z + 1.5) {
+        // Against a wall.
+        w.vx *= -0.3;
+        w.vy *= -0.3;
+      } else {
+        w.x = nx;
+        w.y = ny;
+      }
+      w.z += w.vz * dt;
+      w.roll += (w.to - w.roll) * (1 - Math.exp(-dt * 4.5));
+      const a = w.turn * dt, c = Math.cos(a), s = Math.sin(a), g = floor(w.x, w.y);
+      [w.fx, w.fy] = [w.fx * c - w.fy * s, w.fx * s + w.fy * c];
+      if (g !== null && w.z <= g) {
+        w.z = g;
+        // It slides on, slower and slower.
+        const rub = Math.exp(-dt * 3.5);
+        w.vz = w.vz < -3 ? -w.vz * 0.25 : 0;
+        w.vx *= rub;
+        w.vy *= rub;
+        w.turn *= rub;
+        if (Math.hypot(w.vx, w.vy) < 0.25 && Math.abs(w.to - w.roll) < 0.03) {
+          w.still = true;
+          this.block(w.x, w.y, 2.5);
+        }
+      }
+    }
+    if (w.fire > 0) {
+      w.fire -= dt;
+      const { effects } = this;
+      if (effects) effects.blaze(this.ahead2.set(w.x, w.y, w.z + 1), 1.7, Math.min(1, w.fire / 12), dt * 0.7);
+    }
+  }
+  private ahead2 = new THREE.Vector3();
+
   /** Looks for the roads within reach. */
   private survey(x: number, y: number): void {
     const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), key = `${cx} ${cy} ${this.reach} ${this.cells.size}`;
@@ -451,15 +563,24 @@ export class Traffic extends THREE.Group {
   private gap(c: Car): number {
     const r = c.road!, s = c.way > 0 ? c.at : r.long - c.at;
     let gap = Infinity;
-    for (const o of r.cars as Car[]) {
+    for (const o of c.stood > 40 && !r.shut ? [] : r.cars as Car[]) {
       if (o === c || o.way !== c.way || o.lane !== c.lane) continue;
       const d = (o.way > 0 ? o.at : r.long - o.at) - s;
       if (d > 0 || (d === 0 && o.model < c.model)) gap = Math.min(gap, d - (LONG[o.model] + LONG[c.model]) / 2 - 1.6);
     }
+    for (const at of r.shut ?? []) {
+      const d = (c.way > 0 ? at : r.long - at) - s;
+      if (d > 0) gap = Math.min(gap, Math.max(0, d - LONG[c.model] / 2 - 5));
+    }
     const left = r.long - s;
     if (gap < Infinity || left > 40 || !c.next || c.next === r) return gap;
     const lane = Math.min(c.lane, c.next.lanes - 1);
-    for (const o of c.next.cars as Car[]) {
+    // Not into a street that is shut near its beginning: it waits at the corner.
+    for (const at of c.next.shut ?? []) {
+      const d = c.nextWay > 0 ? at : c.next.long - at;
+      if (d < 14) gap = Math.min(gap, Math.max(0, left + d - 14));
+    }
+    for (const o of c.stood > 40 ? [] : c.next.cars as Car[]) {
       if (o.way !== c.nextWay || o.lane !== lane) continue;
       gap = Math.min(gap, left + (o.way > 0 ? o.at : c.next.long - o.at) - (LONG[o.model] + LONG[c.model]) / 2 - 1.6);
     }
@@ -513,6 +634,12 @@ export class Traffic extends THREE.Group {
       this.pool.put(c.model, c.paint, c.dust, c.x, c.y, c.z, c.fx, c.fy, c.up, Math.min(1, Math.max(0, (this.reach - far) / (this.reach * 0.12))), far);
       if (this.night) lamps.put(c.x - eye.x, c.y - eye.y, c.z - eye.z, c.fx, c.fy, c.up, c.model);
     }
+    const floor = (x: number, y: number) => mesh?.(x, y) ?? heightAt(x, y);
+    for (const w of this.wrecks) {
+      this.tumble(w, dt, floor);
+      const far = Math.hypot(w.x - eye.x, w.y - eye.y, w.z - eye.z), lift = 0.75 * (1 - Math.cos(w.roll)) + 0.75 * Math.abs(Math.sin(w.roll));
+      this.pool.put(w.model, w.paint, 0.5, w.x, w.y, w.z + lift, w.fx, w.fy, w.up, Math.min(1, Math.max(0, (this.reach - far) / (this.reach * 0.12))), far, false, false, w.roll, w.fire > 0 || w.to !== 0);
+    }
     this.pool.end();
     if (this.night) lamps.end();
   }
@@ -564,7 +691,17 @@ export class Traffic extends THREE.Group {
     // Slower into a turn, and stopped where it is the others' go.
     const bend = c.next ? (c.turn > 0.85 ? top : c.turn > 0.4 ? 7 : c.turn > -0.6 ? 4.2 : 2) : 3;
     top = Math.min(top, Math.sqrt(bend * bend + 4 * Math.max(0, left - 4)));
-    let gap = c.stood > 40 ? Infinity : this.gap(c);
+    let gap = this.gap(c);
+    // Whoever has waited long enough at the rubble turns round.
+    if (r.shut && !r.oneway && c.stood > 5 && gap < 1.5 && r.shut.some((at) => { const d = (at - c.at) * c.way; return d > 0 && d < 40; }) && Math.random() < dt * 0.4) {
+      const [x0, y0] = this.lane(c);
+      this.enter(c, r, -c.way, c.at);
+      const [x1, y1] = this.lane(c);
+      c.ox += x0 - x1;
+      c.oy += y0 - y1;
+      c.stood = 0;
+      gap = this.gap(c);
+    }
     const crossing = r.crossings[c.way > 0 ? 1 : 0], line = left - 7;
     if (crossing && line > -1 && line < 60 && r.crossings[c.way > 0 ? 0 : 1] !== crossing) {
       const p = c.way > 0 ? r.x.length - 1 : 1, long = r.at[p] - r.at[p - 1] || 1;

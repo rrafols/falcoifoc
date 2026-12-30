@@ -2884,9 +2884,23 @@ export class ArcadeWorld extends World {
       } else if (this.rules.assets === 'yards') {
         /* the buildings of the city itself */
       } else if (this.rules.assets === 'bridges' || this.rules.assets === 'suspension') {
-        // The middle of it gone.
-        const bays = a.object.children, n = bays.length;
-        bays.forEach((bay, i) => (bay.visible = a.hp > 0 || Math.abs(i - n / 2) > n * (this.rules.assets === 'suspension' ? 0.4 : 0.17)));
+        // The middle of it falls, bay after bay from where it broke.
+        const bays = a.object.children, n = bays.length, reach = n * (this.rules.assets === 'suspension' ? 0.4 : 0.17);
+        bays.forEach((bay, i) => {
+          const off = Math.abs(i - n / 2), t = a.hp > 0 || off > reach ? 0 : Math.max(0, sunk - off * (this.rules.assets === 'suspension' ? 0.16 : 0.3));
+          bay.visible = t < 4;
+          if (!t) {
+            bay.position.set(0, 0, 0);
+            bay.rotation.set(0, 0, 0);
+            return;
+          }
+          // About its own middle, wherever that is in the drawing of the bridge.
+          const c = (bay.userData.middle ??= new THREE.Box3().setFromObject(bay).getCenter(new THREE.Vector3()).applyMatrix4(a.object.matrixWorld.clone().invert())) as THREE.Vector3, lean = Math.min(1.1, t * 0.7);
+          bay.rotation.set(lean * Math.sin(i * 7.3), lean * 0.7 * Math.sin(i * 3.1 + 1), 0);
+          bay.position.copy(c).sub(normal.copy(c).applyEuler(bay.rotation));
+          bay.position.z -= 4.9 * t * t;
+          if (t < 1.6 && Math.random() < dt * 9) this.effects.puff(tmp.copy(c).setZ(c.z - 4.9 * t * t).applyMatrix4(a.object.matrixWorld), null, { size: 3, grow: 4, life: 2.5, color: [0.24, 0.21, 0.17], alpha: 0.6, drag: 1.2 }, 2, 2);
+        });
       } else if (this.rules.assets === 'factory') {
         // As it stood or in ruins, with the shadow that goes with it.
         const u = a.object.userData, up = a.hp > 0;

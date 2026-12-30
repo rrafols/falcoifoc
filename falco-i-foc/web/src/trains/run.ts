@@ -40,6 +40,8 @@ interface Track {
   ends: [boolean, boolean];
   /** Others that run over the same rails somewhere. */
   shares: Set<Track>;
+  /** Where bombs have broken it, m along it. */
+  cuts?: number[];
 }
 interface Train {
   track: Track;
@@ -62,6 +64,8 @@ interface Train {
   puff: number;
   /** Has got to the end of the line. */
   done: boolean;
+  /** Off the rails: from which of its cars on, since when (s), and how each of them ends up: m to the left, turned, tilted. */
+  off: { from: number; age: number; how: { left: number; turn: number; roll: number; fire: boolean }[] } | null;
 }
 const index = (id: string) => VEHICLES.findIndex((v) => v.id === id);
 const ENGINE = index('engine'), COACHES = [index('coach'), index('small')];
@@ -180,6 +184,7 @@ export class Trains extends THREE.Group {
   private send(begun = false): void {
     if (this.trains.length >= Math.max(1, Math.round(MOST * this.share))) return;
     const track = pick(this.tracks), { long, kind, ends } = track;
+    if (track.cuts?.length || this.trains.some((t) => t.off && track.shares.has(t.track))) return;
     if (this.trains.some((t) => track.shares.has(t.track) || (t.track === track && !track.oneway))) return;
     const way = track.oneway || Math.random() < 0.5 ? 1 : -1, calls = kind !== 0 || Math.random() < 0.6;
     const ids: [string, number][] = kind !== 0 ? [['electric', 0]] : [['engine', 0], ['tender', 0]];
@@ -205,7 +210,7 @@ export class Trains extends THREE.Group {
     const at = way > 0 ? gone : long - gone, i = Math.min(track.x.length - 1, Math.max(0, Math.round(at / EVERY)));
     if (!begun && track.what[i] !== TUNNEL && Math.hypot(track.x[i] - this.eye.x, track.y[i] - this.eye.y) < UNSEEN) return;
     if (this.trains.some((t) => t.track === track && Math.abs(t.at - at) < APART + total)) return;
-    const top = kind === 2 ? 5 : kind === 1 ? 11 : calls ? 19 : 12.5, train: Train = { track, way, at, top, speed: fromEnd && !begun ? 0 : Math.min(top, track.fast[i]), long: total, cars, calls, stop: null, wait: 0, puff: 0, done: false, rails: new Float32Array(0), first: 0, again: 0 };
+    const top = kind === 2 ? 5 : kind === 1 ? 11 : calls ? 19 : 12.5, train: Train = { track, way, at, off: null, top, speed: fromEnd && !begun ? 0 : Math.min(top, track.fast[i]), long: total, cars, calls, stop: null, wait: 0, puff: 0, done: false, rails: new Float32Array(0), first: 0, again: 0 };
     this.next(train);
     this.trains.push(train);
   }
@@ -219,6 +224,12 @@ export class Trains extends THREE.Group {
 
   private drive(t: Train, dt: number): void {
     const { track, way } = t, last = way > 0 ? track.long : 0;
+    if (t.off) {
+      // Ploughing through the ballast.
+      t.speed = Math.max(0, t.speed - (2.2 + t.speed * 0.12) * dt);
+      t.at += t.speed * dt * way;
+      return;
+    }
     if (t.wait > 0) {
       t.wait -= dt;
       if (t.wait <= 0 && !t.done) this.next(t);
@@ -235,13 +246,65 @@ export class Trains extends THREE.Group {
     if (t.stop !== null) within((t.stop - t.at) * way);
     if (track.ends[way > 0 ? 1 : 0]) within((last - t.at) * way - 12);
     for (const o of this.trains) if (o !== t && o.track === track && (o.at - t.at) * way > 0) within((o.at - t.at) * way - o.long - 250);
-    t.speed += Math.max(-0.6 * dt, Math.min(0.22 * dt, v - t.speed));
+    // Rails gone: whoever sees it in time stops.
+    let hard = 0.6;
+    for (const cut of track.cuts ?? []) {
+      const far = (cut - t.at) * way;
+      if (far > 0 && far < 450) (within(far - 25), (hard = 1.1));
+    }
+    t.speed += Math.max(-hard * dt, Math.min(0.22 * dt, v - t.speed));
     if (t.speed < 0.12 && v < 0.4) {
       t.speed = 0;
       if (t.stop !== null && Math.abs(t.stop - t.at) < 4) t.wait = 25 + Math.random() * 20;
       else if (track.ends[way > 0 ? 1 : 0] && (last - t.at) * way < 16) (t.done = true), (t.wait = 40);
     }
+    const was = t.at;
     t.at += t.speed * dt * way * (this.under(t) ? 8 : 1);
+    if (track.cuts?.some((cut) => (cut - was) * way >= 0 && (cut - t.at) * way < 0)) this.derail(t, 0, false);
+  }
+  /** Off the rails from one of its cars on: the ones behind run into it, this way and that. */
+  private derail(t: Train, from: number, struck: boolean): void {
+    if (t.off) return void (t.off.from = Math.min(t.off.from, from));
+    const quick = Math.min(1, 0.25 + t.speed / 14), side = Math.random() < 0.5 ? 1 : -1;
+    t.off = {
+      from, age: 0,
+      how: t.cars.map((_, k) => {
+        const much = k < from ? 0 : quick * Math.exp(-(k - from) * 0.28) * (0.7 + Math.random() * 0.5), s = side * ((k - from) % 2 ? -1 : 1);
+        // The struck one is thrown on its side; others lean.
+        return { left: s * much * 4.2, turn: s * much * 0.62, roll: -s * (k === from && (struck || t.speed > 9) ? 1.45 : much > 0.5 ? 0.35 + Math.random() * 1.1 : much * 0.5), fire: k >= from && k - from < 3 && (struck ? k === from || Math.random() < 0.4 : Math.random() < 0.3) };
+      }),
+    };
+  }
+  /** An explosion this big (m): throws a train off its rails, or breaks them. */
+  blast(at: THREE.Vector3, size: number): void {
+    for (const t of this.trains) {
+      let hit = -1, near = size * 0.42 + 2;
+      t.cars.forEach((c, k) => {
+        if (Number.isNaN(c.z) || Math.abs(c.z - at.z) > size) return;
+        const d = Math.hypot(c.x - at.x, c.y - at.y) - VEHICLES[c.model].long * 0.4;
+        if (d < near) [hit, near] = [k, d];
+      });
+      if (hit < 0) continue;
+      this.derail(t, hit, true);
+      if (VEHICLES[t.cars[hit].model].smoke) {
+        // The boiler bursts.
+        for (let i = 0; i < 40; i++) this.effects.puff(this.spot.set(t.cars[hit].x, t.cars[hit].y, t.cars[hit].z + 2), this.drift.set(0, 0, 9), { size: 2.5, grow: 5, life: 3 + Math.random() * 4, color: [0.75, 0.75, 0.76], to: [0.6, 0.6, 0.62], alpha: 0.6, drag: 1.3, rise: 1 }, 1.5, 9);
+      }
+      this.effects.explosion(this.spot.set(t.cars[hit].x, t.cars[hit].y, t.cars[hit].z + 1.5).clone(), VEHICLES[t.cars[hit].model].smoke ? 11 : 7, false);
+    }
+    const reach = Math.max(4, size * 0.3);
+    for (const track of this.tracks) for (let i = 0; i < track.x.length - 1; i++) {
+      if (Math.abs(track.x[i] - at.x) > reach + EVERY || Math.abs(track.y[i] - at.y) > reach + EVERY || track.what[i] === TUNNEL) continue;
+      const ex = track.x[i + 1] - track.x[i], ey = track.y[i + 1] - track.y[i], k = Math.min(1, Math.max(0, ((at.x - track.x[i]) * ex + (at.y - track.y[i]) * ey) / (ex * ex + ey * ey || 1)));
+      if (Math.hypot(track.x[i] + ex * k - at.x, track.y[i] + ey * k - at.y) > reach) continue;
+      (track.cuts ??= []).push((i + k) * EVERY);
+      break;
+    }
+  }
+  /** As before the battle. */
+  mend(): void {
+    this.trains = this.trains.filter((t) => !t.off);
+    for (const t of this.tracks) delete t.cuts;
   }
   /** Deep in a long tunnel, with nothing near ahead: nobody will miss it, and it is out again sooner. */
   private under({ track, at, way, long, stop }: Train): boolean {
@@ -322,12 +385,13 @@ export class Trains extends THREE.Group {
     for (let i = trains.length - 1; i >= 0; i--) {
       const t = trains[i], { track, way } = t;
       this.drive(t, dt);
+      if (t.off) t.off.age += dt;
       // Gone past the end of what is followed, or waiting at the end of the line until nobody looks.
       const tail = t.at - way * t.long, j = Math.min(track.x.length - 1, Math.max(0, Math.round(t.at / EVERY))), dx = track.x[j] - eye.x, dy = track.y[j] - eye.y;
       if (way > 0 ? tail > track.long : tail < 0) { trains.splice(i, 1); continue; }
       if (t.done && t.wait <= 0 && (Math.hypot(dx, dy) > UNSEEN || (dx * this.ahead.x + dy * this.ahead.y < 0 && Math.hypot(dx, dy) > 600))) { trains.splice(i, 1); continue; }
       const away = Math.max(0, Math.hypot(dx, dy) - t.long);
-      if ((t.again -= dt) <= 0) {
+      if ((t.again -= dt) <= 0 && !(t.off && t.speed === 0 && t.off.age > 20)) {
         t.again = (away < 1500 ? 1 : 4) * (0.8 + 0.4 * Math.random());
         const ends = t.cars.map((c) => [1, -1].map((e) => (!Number.isNaN(c.z) && this.point(t, t.at - way * (c.from - e * VEHICLES[c.model].long * 0.34), front) ? front.z : NaN)));
         this.measure(t, away, ground, mesh);
@@ -338,25 +402,46 @@ export class Trains extends THREE.Group {
         }));
       }
       const calm = Math.exp(-dt * 2.5), shine: (typeof lit)[number] = { far: Infinity, cars: [] };
+      // How far what is off the rails has got, and how much shorter the train is where it has folded.
+      const gone = t.off ? 1 - Math.exp(-t.off.age * 1.3) : 0;
+      let folded = 0;
       t.cars.forEach((c, k) => {
-        const v = VEHICLES[c.model], middle = t.at - way * c.from, half = v.long * 0.34, m = Math.round(middle / EVERY);
+        const how = t.off?.how[k];
+        if (how) folded += VEHICLES[c.model].long * (1 - Math.cos(how.turn * gone)) * 0.5;
+        const v = VEHICLES[c.model], middle = t.at - way * (c.from - folded), half = v.long * 0.34, m = Math.round(middle / EVERY);
         if (track.what[m] === TUNNEL || !this.point(t, middle + way * half, front) || !this.point(t, middle - way * half, back)) return void (c.z = NaN);
         front.z += c.off[0] *= calm;
         back.z += c.off[1] *= calm;
-        const x = (front.x + back.x) / 2, y = (front.y + back.y) / 2, flat = Math.hypot(front.x - back.x, front.y - back.y) || 1, fx = (front.x - back.x) / flat, fy = (front.y - back.y) / flat, up = (front.z - back.z) / flat;
+        if (how) folded += VEHICLES[c.model].long * (1 - Math.cos(how.turn * gone)) * 0.5;
+        let x = (front.x + back.x) / 2, y = (front.y + back.y) / 2, roll = 0;
+        const flat = Math.hypot(front.x - back.x, front.y - back.y) || 1, up = (front.z - back.z) / flat;
+        let fx = (front.x - back.x) / flat, fy = (front.y - back.y) / flat;
+        c.z = (front.z + back.z) / 2;
+        if (how && t.off) {
+          const left = how.left * gone, a = how.turn * gone, co = Math.cos(a), si = Math.sin(a);
+          x -= fy * left;
+          y += fx * left;
+          [fx, fy] = [fx * co - fy * si, fx * si + fy * co];
+          roll = how.roll * gone;
+          // Down the bank, or off the bridge.
+          const g = ground(x, y), aside = Math.min(1, Math.max(0, (Math.abs(left) - 1) / 2.2));
+          if (g !== null && g < c.z) c.z += (g - c.z) * aside * (1 - Math.exp(-t.off.age * 0.9));
+          c.z += 1.35 * Math.abs(Math.sin(roll));
+          if (dt > 0 && t.speed > 1 && k >= t.off.from && Math.random() < dt * 14) this.effects.puff(this.spot.set(x, y, c.z), this.drift.set(0, 0, 2), { size: 3, grow: 3.5, life: 2.5, color: [0.2, 0.17, 0.13], alpha: 0.6, drag: 1.2 }, 2.5, 2);
+          if (how.fire && t.off.age < 70) this.effects.blaze(this.spot.set(x, y, c.z + 1.6), 2.6, Math.min(1, (70 - t.off.age) / 30), dt);
+        }
         c.x = x;
         c.y = y;
-        c.z = (front.z + back.z) / 2;
         const far = Math.hypot(x - eye.x, y - eye.y, c.z - eye.z), size = Math.min(1, Math.max(0, (REACH - far) / (REACH * 0.12))), people = COACHES.includes(c.model);
-        pool.put(c.model, c.paint, c.dust, x, y, c.z, fx, fy, up, size, far, !k || people, !k);
+        pool.put(c.model, c.paint, c.dust, x, y, c.z, fx, fy, up, size, far, (!k || people) && !t.off, !k && !t.off, roll, !!how?.fire && gone > 0.75);
         // The windows, and the fire between engine and tender; nothing that is far behind the camera.
-        if (night && (people || c.model === ENGINE) && far < LIT && (x - eye.x) * this.ahead.x + (y - eye.y) * this.ahead.y > -60) {
+        if (night && !t.off && (people || c.model === ENGINE) && far < LIT && (x - eye.x) * this.ahead.x + (y - eye.y) * this.ahead.y > -60) {
           const bright = Math.min(1, (LIT - far) / 500), back = people ? 0 : 4.2, small = c.model !== COACHES[0];
           shine.cars.push({ x: x - fx * back, y: y - fy * back, z: c.z - up * back, fx, fy, half: people ? (small ? 5 : 7.4) : 0, wide: small ? 1.2 : 1.53, bright: bright * (people ? 0.52 : 0.55 + 0.12 * Math.sin(t.at * 1.7) + 0.08 * Math.sin(t.at * 4.1)) });
           shine.far = Math.min(shine.far, far);
         }
-        if (night && (!k || k === t.cars.length - 1)) lamps.put(x - eye.x, y - eye.y, c.z - eye.z, fx, fy, up, c.model);
-        if (c.model === ENGINE && far < REACH * 0.8) this.smoke(t, dt, x + fx * CHIMNEY[0], y + fy * CHIMNEY[0], c.z + CHIMNEY[2] + up * CHIMNEY[0], fx, fy, far);
+        if (night && !t.off && (!k || k === t.cars.length - 1)) lamps.put(x - eye.x, y - eye.y, c.z - eye.z, fx, fy, up, c.model);
+        if (c.model === ENGINE && !t.off && far < REACH * 0.8) this.smoke(t, dt, x + fx * CHIMNEY[0], y + fy * CHIMNEY[0], c.z + CHIMNEY[2] + up * CHIMNEY[0], fx, fy, far);
       });
       if (shine.cars.length) lit.push(shine);
     }

@@ -366,7 +366,8 @@ function surfaceAt(x: number, y: number): number | null {
 const effects = new Effects(() => output.height);
 scene.add(effects);
 /** What the battle leaves on the city. */
-const marks = new Marks(effects, () => cities, (x, y) => terrain.heightAt(x, y), camera.position);
+const marks = new Marks(effects, () => cities, (x, y) => terrain.heightAt(x, y), camera.position, () => houses, weather.wind);
+marks.trees = () => trees;
 scene.add(marks);
 const clouds = new Clouds(), sea = new Sea(surfaceAt, effects);
 effects.sea = sea;
@@ -374,6 +375,10 @@ scene.add(clouds, sea);
 const traffic = new Traffic(() => output.height, sea);
 scene.add(traffic);
 const trains = new Trains(() => output.height, effects);
+traffic.effects = effects;
+traffic.roofAt = (x, y) => houses?.roofAt(x, y) ?? null;
+marks.traffic = traffic;
+marks.trains = trains;
 scene.add(trains);
 const birds = new Birds();
 scene.add(birds);
@@ -2006,6 +2011,7 @@ function tick(now: number): void {
   $('city').hidden = !cities;
   terrain.update(camera);
   lamps?.update((x, y) => terrain.heightAt(x, y), camera, (x, y) => (trees?.cleared(x, y) ? null : (cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null)), traffic.share);
+  houses?.step(mode === 'paused' ? 0 : dt * slow, renderer);
   trees?.update(camera, performance.now() / 1000, traffic.share);
   fronts?.update(camera, traffic.share);
   const streetAt = cities && ((x: number, y: number) => (trees?.cleared(x, y) ? null : cities!.heightAt(x, y)));
@@ -2078,7 +2084,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
       THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, trains, birds, openPaper, clouds, sea, recorder, studio, openStudio, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
-      get terrain() { return terrain; }, get cities() { return cities; }, get lamps() { return lamps; }, get trees() { return trees; }, get fronts() { return fronts; }, get streets() { return streets; }, get landmarks() { return landmarks; }, get origin() { return origin; }, get battle() { return battle; }, get daily() { return daily; },
+      get terrain() { return terrain; }, get cities() { return cities; }, get houses() { return houses; }, get lamps() { return lamps; }, get trees() { return trees; }, get fronts() { return fronts; }, get streets() { return streets; }, get landmarks() { return landmarks; }, get origin() { return origin; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },
   });

@@ -55,10 +55,11 @@ The centre of Porto Cristo (tile 528500 4377500) is done. For more, optional:
 
 ## Cars (2026-12-28)
 - [ ] In the game since 2026-12-29, on all roads. After changing `src/cars/models.ts`, run `node scripts/build-cars.mjs` (lighter versions, `public/cars/cars.bin`).
-- [ ] They can't be hit, and drive through craters and ruins. None in places with photos of 1956, nor in tunnels.
+- [ ] None in places with photos of 1956, nor in tunnels.
 - [ ] The parked modern cars in ICGC's 3D cities are still there. Not tried on a real phone, nor on iOS.
 
 ## To check
+- [ ] Destruction (2026-12-30): houses, trains, cars, fires and bridges, by a person and on a real phone. Not on iOS. No sound of its own yet for falling houses and trains. A replay shows what has fallen as already fallen.
 - [ ] Trains (2026-12-29): how many, their smoke and speed in a real battle; on a real phone; not on iOS. Wheels don't turn in the game. The network is today's: in Barcelona much of it is under the ground. One square of the French Pyrenees is missing (its server refused).
 - [ ] Worn planes, flames, glow and rain (2026-12-28) on a real phone; not on airships nor iOS.
 - [ ] Tarragona and Girona (2026-12-28) played by a person: how hard the convoys, the cruiser and the airfield are, and whether torpedoes feel right. Only a robot has flown them.
@@ -73,7 +74,7 @@ The centre of Porto Cristo (tile 528500 4377500) is done. For more, optional:
 ## Optional
 
 - [ ] **Hundreds of bombers overhead** (medium): a huge formation with vapour trails; the distant ones simplified.
-- [ ] **Forest fires and firefighting aircraft** (medium to large): fire spreads with the wind; scoop water from the sea or a reservoir.
+- [ ] **Firefighting aircraft** (medium): fires in the woods are there since 2026-12-30; scoop water from the sea or a reservoir.
 - [ ] **Bullet time** (small): fill a meter with good flying, then slow everything down.
 - [ ] **Climb onto the zeppelin** (large): land on it, run along it, plant a charge and jump back.
 - [ ] **A giant boss that uses the landscape** (medium to large): an armoured train in the valleys, or a fortress that hides behind the peaks.

@@ -76,7 +76,8 @@ export class Effects extends THREE.Points {
             vTop = encoded(seen * 1.18 * air + glow); // lit from above
             vBottom = encoded(seen * 0.82 * air + glow);
             vec4 mvPosition = viewMatrix * vec4(position, 1.0);
-            gl_Position = projectionMatrix * mvPosition;
+            // Large ones as near as their front, or the ground would cut them along a straight line.
+            gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.5, max(0.0, size - 1.2) * 0.95 / max(-mvPosition.z, 0.1))), 1.0);
             float px = size * uScale / max(-mvPosition.z, 0.1);
             gl_PointSize = clamp(px, 1.5, 700.0);
             vAlpha = look.a * min(1.0, px / 1.5) * cloudVeil(gl_Position, -mvPosition.z);

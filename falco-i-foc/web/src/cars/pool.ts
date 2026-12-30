@@ -143,14 +143,14 @@ export class CarPool extends THREE.Group {
             vPaint = texelFetch(uPaints, ivec2(int(stuff + 0.5), int(paint.x + 0.5)), 0).rgb;
             vPaint *= vPaint * (0.3 * vPaint + 0.7); // from sRGB
             vLook = texelFetch(uLooks, ivec2(int(stuff + 0.5), 0), 0);
-            vDust = paint.y * (0.35 + 0.65 * smoothstep(1.3, 0.2, position.z));
+            vDust = paint.y < 0.0 ? -1.0 : paint.y * (0.35 + 0.65 * smoothstep(1.3, 0.2, position.z));
             ${kinds.coaches ? 'vIn = position; vSeed = paint.y; vSight = transpose(mat3(instanceMatrix)) * (instanceMatrix * vec4(position, 1.0)).xyz;' : ''}
             if (vLook.w > 0.5 || vLook.z > 0.1) vLook.zw *= paint.z; // lamps on`);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying mediump vec3 vPaint; varying mediump vec4 vLook; varying mediump float vDust;' + (kinds.coaches ? `\nvarying vec3 vIn, vSight; varying mediump float vSeed;\n${CARRIAGE_GLSL}` : ''))
-          .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, vec3(0.2, 0.17, 0.125), vDust);')
-          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vLook.x, 0.95, vDust);')
-          .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y * (1.0 - vDust);')
+          .replace('#include <color_fragment>', 'bool burnt = vDust < 0.0; float dusty = max(vDust, 0.0); diffuseColor.rgb = burnt ? vPaint * 0.06 + vec3(0.02, 0.016, 0.013) : mix(vPaint, vec3(0.2, 0.17, 0.125), dusty);')
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = burnt ? 0.95 : mix(vLook.x, 0.95, dusty);')
+          .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = burnt ? 0.0 : vLook.y * (1.0 - dusty);')
           .replace('#include <emissivemap_fragment>', `${kinds.coaches ? 'float pixel = length(fwidth(vIn)); if (vLook.z > 0.1 && vLook.z < 0.6) totalEmissiveRadiance += carriage(vIn, normalize(vSight), vSeed, pixel); else' : ''}
             totalEmissiveRadiance += vLook.z * vec3(2.6, 2.2, 1.5);
             totalEmissiveRadiance += vLook.w * vec3(1.6, 0.06, 0.03);`);
@@ -225,7 +225,7 @@ export class CarPool extends THREE.Group {
     return this.batches.length > 0;
   }
   /** A car with its middle on the road at x, y, z, facing fx, fy and climbing `up` per metre. `lit`: its lamps, by night; `beam`: they light the way. */
-  put(model: number, paint: number, dust: number, x: number, y: number, z: number, fx: number, fy: number, up: number, size: number, far: number, lit = true, beam = true): void {
+  put(model: number, paint: number, dust: number, x: number, y: number, z: number, fx: number, fy: number, up: number, size: number, far: number, lit = true, beam = true, roll = 0, burnt = false): void {
     const levels = this.batches[model];
     if (!levels || size <= 0) return;
     const { eye } = this, { upTo, wide } = this.kinds, long = this.kinds.models[model].long;
@@ -236,14 +236,17 @@ export class CarPool extends THREE.Group {
     if (i === mesh.instanceMatrix.count) this.room(mesh, i * 2);
     // Relative to the camera: 32 bits are not enough far from the origin. The z axis stands on the slope.
     const l = Math.hypot(1, up), ax = fx / l, ay = fy / l, az = up / l, dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
-    const set = (to: Float32Array, at: number, a: number, b: number, h: number, ahead: number, lift: number) => {
+    const co = Math.cos(roll), si = Math.sin(roll);
+    const set = (to: Float32Array, at: number, a: number, b: number, h: number, ahead: number, lift: number, c = 1, s = 0) => {
+      // Its left side and what is up for it, turned about the way it faces.
+      const ux = -az * fx, uy = -az * fy, uz = 1 / l;
       to[at] = ax * a; to[at + 1] = ay * a; to[at + 2] = az * a; to[at + 3] = 0;
-      to[at + 4] = -fy * b; to[at + 5] = fx * b; to[at + 6] = 0; to[at + 7] = 0;
-      to[at + 8] = -az * fx * h; to[at + 9] = -az * fy * h; to[at + 10] = h / l; to[at + 11] = 0;
+      to[at + 4] = (-fy * c + ux * s) * b; to[at + 5] = (fx * c + uy * s) * b; to[at + 6] = uz * s * b; to[at + 7] = 0;
+      to[at + 8] = (ux * c + fy * s) * h; to[at + 9] = (uy * c - fx * s) * h; to[at + 10] = uz * c * h; to[at + 11] = 0;
       to[at + 12] = dx + ax * ahead; to[at + 13] = dy + ay * ahead; to[at + 14] = dz + az * ahead + lift; to[at + 15] = 1;
     };
-    set(mesh.instanceMatrix.array as Float32Array, i * 16, size, size, size, 0, 0);
-    (mesh.paint.array as Float32Array).set([this.rows[model] + paint, dust, this.night && lit ? 1 : 0], i * 3);
+    set(mesh.instanceMatrix.array as Float32Array, i * 16, size, size, size, 0, 0, co, si);
+    (mesh.paint.array as Float32Array).set([this.rows[model] + paint, burnt ? -1 : dust, this.night && lit ? 1 : 0], i * 3);
     mesh.count = i + 1;
     const flat = this.night ? this.beams : this.shadows;
     if ((beam || !this.night) && seen < (this.night ? 1500 : 900) && flat.count < flat.instanceMatrix.count) set(flat.instanceMatrix.array as Float32Array, flat.count++ * 16, this.night ? 17 : long * 1.25, this.night ? 7 : wide, 1, this.night ? long / 2 + 8 : 0, 0.12);

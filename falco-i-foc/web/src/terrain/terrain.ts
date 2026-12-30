@@ -1,5 +1,6 @@
 import { WATER_GLSL, waterUniforms } from '../water';
 import * as THREE from 'three';
+import { SCORCH_GLSL, scorchUniforms } from '../scorch';
 import { floodUniforms, LAMP_LIGHT_GLSL, nearLamps } from '../citylights';
 import { lite } from '../device';
 import { latToTileY, lonToTileX, toUTM, tileLat, tileLon, fromUTM } from '../geo';
@@ -58,7 +59,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
   Object.assign(shader.uniforms, terrainUniforms, tile);
   shader.uniforms.uTime = skyTime;
   shader.uniforms.uLamps = nearLamps;
-  Object.assign(shader.uniforms, floodUniforms, seaUniforms, townUniforms);
+  Object.assign(shader.uniforms, floodUniforms, seaUniforms, townUniforms, scorchUniforms);
   shader.uniforms.uGridVerts = { value: (seg + 1) * (seg + 1) };
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\n#ifdef TERRAIN_CITY\nuniform vec4 uCities[40];\nuniform int uCityCount;\nuniform sampler2D uCityCover;\nuniform vec3 uCoverRect;\nuniform float uCell;\nvarying float vBias;\n#endif\nuniform sampler2D uWaterMap;\nuniform float uWaterOn;\nattribute float parentHeight;\nattribute vec2 lean;\nvarying vec2 vLean;\nvarying vec3 vWorldPos;\nvarying float vSkirt;\nvarying float vSurfaceZ;\nuniform float uSkirt;\nuniform int uGridVerts;\nuniform float uMorph;')
@@ -132,6 +133,7 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       ${ATMOSPHERE_GLSL}
       ${LAMP_LIGHT_GLSL}
       ${TOWN_GLSL}
+      ${SCORCH_GLSL}
 
       /** The outer samples of a normal grid lie on the tile's edges, not half a texel inside. */
       vec2 normalXY(sampler2D grid, vec2 uv) {
@@ -206,6 +208,14 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
         float grainy = fwidth(vWorldPos.x) + fwidth(vWorldPos.y), blur = float(textureSize(map, 0).x) * length(fwidth(vMapUv));
         float grain = 0.6 * rockNoise(vec3(vWorldPos.xy * 0.9, 0.0)) + 0.4 * rockNoise(vec3(vWorldPos.xy * 3.7, 5.0));
         photo.rgb *= 1.0 + 0.55 * (grain - 0.5) * smoothstep(0.8, 0.15, blur) * smoothstep(0.6, 0.15, grainy);
+      }
+      if (uScorches > 0) {
+        float burnt = scorched(vWorldPos.xy, 0.0);
+        if (burnt > 0.0) {
+          float grain = rockNoise(vec3(vWorldPos.xy * 0.35, 2.0)) * 0.6 + rockNoise(vec3(vWorldPos.xy * 1.9, 8.0)) * 0.4;
+          burnt = scorched(vWorldPos.xy, (grain - 0.35) * 0.7);
+          photo.rgb = mix(photo.rgb, vec3(0.018, 0.016, 0.014) + 0.03 * grain, burnt);
+        }
       }
       vec3 mapped = mappedWater(vWorldPos.xy);
       // The photo of the water that lies on the rock beside it: rock instead.

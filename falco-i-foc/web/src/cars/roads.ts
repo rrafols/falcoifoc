@@ -35,6 +35,8 @@ export interface Road {
   sure: 0 | 1 | 2;
   /** When its heights were last looked for (s). */
   seen: number;
+  /** Where it can't be passed, m along it: rubble and wrecks. */
+  shut?: number[];
   /** The cars on it (src/traffic.ts). */
   cars: unknown[];
 }

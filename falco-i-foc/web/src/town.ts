@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { LAMP_LIGHT_GLSL, floodUniforms, nearLamps } from './citylights';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
+import { FALL_GLSL, pieces } from './collapse';
 import { lite } from './device';
 
 export const HOUSE = 0, BRICK = 1, WORKS = 2, SLATE = 3, STONE = 4, SHED = 5, MODERN = 6;
@@ -64,6 +65,36 @@ function paint(): void {
   pen.globalCompositeOperation = 'lighten';
   if (townUniforms.uTownRect.value.w) for (const list of [houses, ...others.values()]) for (const [c, h] of list) draw(c, h);
   picture.needsUpdate = true;
+}
+const patch = document.createElement('canvas'), scrap = patch.getContext('2d')!;
+/** Paints again the part of the picture round one building, and sends only that part. */
+function reshade(corners: readonly Corner[], renderer: THREE.WebGLRenderer): void {
+  const { x, y, z } = townUniforms.uTownRect.value, k = SIZE / (2 * z), px = (v: number) => (v + z) * k;
+  const left = max(0, Math.floor(px(min(...corners.map((c) => c[0])) - x)) - 2), low = max(0, Math.floor(px(min(...corners.map((c) => c[1])) - y)) - 2);
+  const w = min(SIZE, Math.ceil(px(max(...corners.map((c) => c[0])) - x)) + 2) - left, h = min(SIZE, Math.ceil(px(max(...corners.map((c) => c[1])) - y)) + 2) - low;
+  if (w <= 0 || h <= 0) return;
+  pen.save();
+  pen.beginPath();
+  pen.rect(left, low, w, h);
+  pen.clip();
+  pen.globalCompositeOperation = 'source-over';
+  pen.fillStyle = '#000';
+  pen.fillRect(left, low, w, h);
+  pen.globalCompositeOperation = 'lighten';
+  const inside = (c: Corner) => px(c[0] - x) > left - 80 && px(c[0] - x) < left + w + 80 && px(c[1] - y) > low - 80 && px(c[1] - y) < low + h + 80;
+  for (const list of [houses, ...others.values()]) for (const [c, tall] of list) if (list !== houses || c.some(inside)) draw(c, tall);
+  pen.restore();
+  patch.width = w;
+  patch.height = h;
+  scrap.drawImage(canvas, left, low, w, h, 0, 0, w, h);
+  const piece = new THREE.CanvasTexture(patch);
+  piece.colorSpace = THREE.NoColorSpace;
+  piece.flipY = false;
+  piece.format = THREE.RedFormat;
+  piece.generateMipmaps = false;
+  piece.minFilter = THREE.LinearFilter;
+  renderer.copyTextureToTexture(piece, picture, null, new THREE.Vector2(left, low));
+  piece.dispose();
 }
 /** Buildings with a name, instead of those that had it. */
 export function shadeOf(name: string, list: [readonly Corner[], number][]): void {
@@ -134,6 +165,10 @@ export class Builder {
     });
     return this;
   }
+  /** Corners so far. */
+  get count(): number {
+    return this.at.length / 3;
+  }
   get empty(): boolean {
     return !this.at.length;
   }
@@ -173,7 +208,11 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
       float style = burnt ? vKind.x - 10.0 : vKind.x, seed = vKind.y, dice = tHash(vec2(seed, 3.0)), dice2 = tHash(vec2(seed, 7.0));
       float blotch = tNoise(vTown.xy * 0.23 + vTown.z * 0.31 + seed) * 0.6 + tNoise(vTown.xy * 1.3 + vTown.z * 1.1) * 0.4;
       vec3 c;
-      if (vKind.z > 2.5) {
+      if (vKind.z > 4.5) {
+        // Broken masonry: brick, stone, plaster and dust.
+        float bit = tHash(floor(vTown.xy * 6.1) + floor(vTown.z * 7.3) * 7.0 + seed), near = smoothstep(0.35, 0.08, max(fwidth(vTown.x), fwidth(vTown.y)));
+        c = mix(vec3(0.33, 0.275, 0.215), bit < 0.25 ? vec3(0.27, 0.15, 0.1) : bit < 0.75 ? vec3(0.4, 0.355, 0.29) : vec3(0.22, 0.185, 0.15), 0.6 * near) * (0.55 + 0.7 * blotch);
+      } else if (vKind.z > 2.5) {
         bool sloping = vKind.z > 3.5;
         vec2 down = sloping ? normalize(vWall.xy) : vec2(1.0, 0.0);
         float along = dot(vTown.xy, vec2(-down.y, down.x)), fall = dot(vTown.xy, down) * sqrt(1.0 + dot(vWall.xy, vWall.xy));
@@ -321,6 +360,46 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
       #include <opaque_fragment>`);
 };
 
+/** The same, for the pieces of houses that come down. */
+const clock = { value: 0 }, fallingMaterial = townMaterial.clone();
+fallingMaterial.side = THREE.DoubleSide;
+fallingMaterial.onBeforeCompile = (shader, renderer) => {
+  townMaterial.onBeforeCompile(shader, renderer);
+  shader.uniforms.uClock = clock;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${FALL_GLSL}`)
+    .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, moved = position;\nfalling(moved, objectNormal);')
+    .replace('#include <begin_vertex>', 'vec3 transformed = moved;')
+    .replace('vTown = (modelMatrix * vec4(position, 1.0)).xyz;', 'vTown = (modelMatrix * vec4(moved, 1.0)).xyz;')
+    .replace('vFace = mat3(modelMatrix) * normal;', 'vFace = mat3(modelMatrix) * objectNormal;');
+};
+fallingMaterial.customProgramCacheKey = () => 'falling';
+
+/** A house: what it is like, where its corners are in the mesh of its block, and how it is. */
+export interface House {
+  corners: Corner[];
+  planes: Plane[];
+  ground: number;
+  style: number;
+  seed: number;
+  tall: number;
+  /** Middle and m² of ground. */
+  x: number;
+  y: number;
+  size: number;
+  mesh?: THREE.Mesh;
+  from: number;
+  count: number;
+  /** 1 = whole, 0 = down. */
+  hp: number;
+  burnt: boolean;
+  /** As drawn before anything happened to it. */
+  was?: { at: Float32Array; kind: Float32Array };
+  shadow?: [readonly Corner[], number];
+}
+/** Houses that can be down at once; from then on they only burn. */
+const MOST_DOWN = lite ? 16 : 60;
+
 /** Where there is a file, and half the side of the ground that it covers (m). */
 const TOWNS: Record<string, [half: number, x?: number, y?: number]> = { vilanova: [1700], nuria: [230, 30, 20], mallorca: [900, -2550, -2000], 'mallorca-today': [3450, -400, 300] };
 /** Where the numbers of a file are counted from, if not from the middle of the battle (m). */
@@ -333,7 +412,11 @@ export const hasTown = (place: string): boolean => place in TOWNS;
 export class Town extends THREE.Group {
   private gone = false;
   /** Height above sea level of the roofs near each place, by squares of 24 m. */
-  private readonly cells = new Map<number, { corners: Corner[]; planes: Plane[]; ground: number }[]>();
+  private readonly cells = new Map<number, House[]>();
+  private readonly hurt = new Set<House>();
+  private readonly heaps: THREE.Mesh[] = [];
+  /** Those that are coming down, for their dust. */
+  readonly falling: { house: House; age: number }[] = [];
 
   /** `origin`: of the battle; for a town that lies at a place of its own, off to a side (AT). */
   constructor(private readonly place: string, private readonly origin?: [number, number]) {
@@ -347,7 +430,7 @@ export class Town extends THREE.Group {
     if (!res.ok) throw new Error(`${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer()), packed = bytes[0] === 0x1f && bytes[1] === 0x8b && this.place in AT;
     const d = new Int16Array(packed ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : bytes.buffer);
-    const far = AT[this.place], [east, north] = far && this.origin ? [far[0] - this.origin[0], far[1] - this.origin[1]] : (SHIFT[this.place] ?? [0, 0]), blocks = new Map<string, Builder>();
+    const far = AT[this.place], [east, north] = far && this.origin ? [far[0] - this.origin[0], far[1] - this.origin[1]] : (SHIFT[this.place] ?? [0, 0]), blocks = new Map<string, Builder>(), members = new Map<Builder, House[]>();
     if (this.gone) return;
     for (let i = 0; i < d.length; ) {
       const [n, k, style, seed, g, tall] = d.subarray(i, i + 6), planes: Plane[] = [], corners: Corner[] = [], ground = g / 10;
@@ -356,15 +439,27 @@ export class Town extends THREE.Group {
       for (let j = 0; j < n; j++, i += 3) corners.push([d[i] / 10 + east, d[i + 1] / 10 + north, d[i + 2]]);
       const key = `${Math.floor(corners[0][0] / 450)} ${Math.floor(corners[0][1] / 450)}`;
       if (!blocks.has(key)) blocks.set(key, new Builder());
-      blocks.get(key)!.add(corners, planes, ground, style, seed);
-      if (!far) houses.push([corners, tall / 10]);
-      this.note(corners, planes, ground);
+      const block = blocks.get(key)!, from = block.count, m = corners.length;
+      block.add(corners, planes, ground, style, seed);
+      const house: House = {
+        corners, planes, ground, style, seed, tall: tall / 10, from, count: block.count - from, hp: 1, burnt: false,
+        x: corners.reduce((s, c) => s + c[0], 0) / m, y: corners.reduce((s, c) => s + c[1], 0) / m,
+        size: Math.abs(corners.reduce((s, a, j) => s + a[0] * corners[(j + 1) % m][1] - corners[(j + 1) % m][0] * a[1], 0)) / 2,
+      };
+      if (!far) houses.push((house.shadow = [corners, tall / 10]));
+      this.note(house);
+      members.set(block, [...(members.get(block) ?? []), house]);
     }
     if (!far) paint();
-    for (const b of blocks.values()) if (!b.empty) this.add(b.mesh());
+    for (const b of blocks.values()) {
+      if (b.empty) continue;
+      const mesh = b.mesh();
+      for (const h of members.get(b)!) h.mesh = mesh;
+      this.add(mesh);
+    }
   }
-  private note(corners: Corner[], planes: Plane[], ground: number): void {
-    const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]), one = { corners, planes, ground };
+  private note(one: House): void {
+    const xs = one.corners.map((c) => c[0]), ys = one.corners.map((c) => c[1]);
     for (let i = Math.floor(min(...xs) / 24); i <= Math.floor(max(...xs) / 24); i++) for (let j = Math.floor(min(...ys) / 24); j <= Math.floor(max(...ys) / 24); j++) {
       const key = i * 4096 + j;
       if (!this.cells.has(key)) this.cells.set(key, []);
@@ -375,22 +470,136 @@ export class Town extends THREE.Group {
   feet(): [x: number, y: number, ground: number][] {
     return [...new Set([...this.cells.values()].flat())].map(({ corners, ground }) => [corners[0][0], corners[0][1], ground]);
   }
-  /** Height of the roof over a place, if there is any. */
-  roofAt(x: number, y: number): number | null {
-    let best: number | null = null;
-    for (const { corners, planes, ground } of this.cells.get(Math.floor(x / 24) * 4096 + Math.floor(y / 24)) ?? []) {
+  /** The highest house over a place. */
+  houseAt(x: number, y: number): House | null {
+    let best: House | null = null, high = -Infinity;
+    for (const h of this.cells.get(Math.floor(x / 24) * 4096 + Math.floor(y / 24)) ?? []) {
+      const { corners } = h;
       let within = false;
       for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
         const [x1, y1] = corners[i], [x2, y2] = corners[j];
         if (y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) within = !within;
       }
-      if (within) best = max(best ?? -Infinity, ground + min(...planes.map((p) => p[0] * (x - corners[0][0]) + p[1] * (y - corners[0][1]) + p[2])));
+      const z = within ? this.topOf(h, x, y) : -Infinity;
+      if (z > high) [best, high] = [h, z];
     }
     return best;
+  }
+  private topOf({ ground, planes, corners, hp }: House, x: number, y: number): number {
+    return ground + (hp > 0 ? min(...planes.map((p) => p[0] * (x - corners[0][0]) + p[1] * (y - corners[0][1]) + p[2])) : 1.4);
+  }
+  /** Height of the roof over a place, if there is any; of the rubble, where a house has come down. */
+  roofAt(x: number, y: number): number | null {
+    const h = this.houseAt(x, y);
+    return h && this.topOf(h, x, y);
+  }
+  /** Houses with their middle this near, the nearest first. */
+  around(x: number, y: number, reach: number): House[] {
+    const found = new Set<House>();
+    for (let i = Math.floor((x - reach) / 24); i <= Math.floor((x + reach) / 24); i++) for (let j = Math.floor((y - reach) / 24); j <= Math.floor((y + reach) / 24); j++) for (const h of this.cells.get(i * 4096 + j) ?? []) found.add(h);
+    const d = (h: House) => Math.hypot(h.x - x, h.y - y);
+    return [...found].filter((h) => d(h) < reach).sort((a, b) => d(a) - d(b));
+  }
+
+  // ---- Damage ----
+  private keep(h: House): THREE.BufferAttribute[] {
+    const { position, aKind } = h.mesh!.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    h.was ??= { at: (position.array as Float32Array).slice(h.from * 3, (h.from + h.count) * 3), kind: (aKind.array as Float32Array).slice(h.from * 3, (h.from + h.count) * 3) };
+    this.hurt.add(h);
+    return [position, aKind] as THREE.BufferAttribute[];
+  }
+  private send(a: THREE.BufferAttribute, h: House): void {
+    a.addUpdateRange(h.from * 3, h.count * 3);
+    a.needsUpdate = true;
+  }
+  /** Burnt out: black, with holes for windows. */
+  char(h: House): void {
+    if (h.burnt || h.hp <= 0 || !h.mesh) return;
+    h.burnt = true;
+    const [, kind] = this.keep(h);
+    for (let i = h.from; i < h.from + h.count; i++) kind.setX(i, h.style + RUINED);
+    this.send(kind, h);
+  }
+  /** Down it comes, from the side of the explosion. */
+  collapse(h: House, blow: THREE.Vector3): boolean {
+    if (h.hp <= 0 || !h.mesh || h.tall < 2.5) return false;
+    if (this.heaps.length >= MOST_DOWN) return this.char(h), false;
+    h.hp = 0;
+    const [at] = this.keep(h);
+    // Its place in the mesh of the block shrinks to nothing.
+    for (let i = h.from; i < h.from + h.count; i++) at.setXYZ(i, h.x, h.y, h.ground - 50);
+    this.send(at, h);
+    const heap = pieces(h.corners, h.planes, h.ground, h.style, h.seed, blow, clock.value, fallingMaterial);
+    this.heaps.push(heap);
+    this.add(heap);
+    this.falling.push({ house: h, age: 0 });
+    if (h.shadow) h.shadow[1] = 1.5;
+    return true;
+  }
+  /** An explosion this big (m) at a place: hurts the house there, or the nearest wall. The house, if there is one. */
+  blast(at: THREE.Vector3, size: number): House | null {
+    const h = this.houseAt(at.x, at.y) ?? this.around(at.x, at.y, 14).find((o) => o.hp > 0 && Math.hypot(o.x - at.x, o.y - at.y) < Math.sqrt(o.size) * 0.5 + 4) ?? null;
+    if (!h || h.hp <= 0) return h;
+    // Large buildings take more.
+    h.hp -= (size / 15) ** 2 / Math.max(1, Math.min(4, h.size / 260));
+    if (h.hp <= 0.02) {
+      h.hp = 1;
+      this.collapse(h, at);
+    }
+    // The nearest ones lose their glass and their colour.
+    if (size >= 15) for (const o of this.around(at.x, at.y, size * 0.9)) if (o !== h && Math.random() < 0.35) this.char(o);
+    return h;
+  }
+  private warm = false;
+  /** One corner of a heap, out of sight under the ground: so the GPU has the program ready before the first house falls. */
+  private warmUp(): void {
+    for (const list of this.cells.values()) for (const h of list) {
+      if (!h.mesh || h.tall < 2.5) continue;
+      const bit = pieces(h.corners, h.planes, h.ground, h.style, h.seed, new THREE.Vector3(h.x, h.y, h.ground), 0, fallingMaterial);
+      bit.geometry.setDrawRange(0, 3);
+      bit.position.z -= 3000;
+      bit.frustumCulled = false;
+      this.add(bit);
+      this.warm = true;
+      return;
+    }
+  }
+  step(dt: number, renderer: THREE.WebGLRenderer): void {
+    clock.value += dt;
+    if (!this.warm) this.warmUp();
+    for (const f of [...this.falling]) {
+      const before = f.age;
+      f.age += dt;
+      // Its shadow goes with the roof.
+      if (before < 1 && f.age >= 1 && f.house.shadow) reshade(f.house.corners, renderer);
+      if (f.age > 7) this.falling.splice(this.falling.indexOf(f), 1);
+    }
+  }
+  /** Whole again, for the next game. */
+  mend(): void {
+    this.falling.length = 0;
+    for (const m of this.heaps.splice(0)) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    if (!this.hurt.size) return;
+    for (const h of this.hurt) {
+      const { position, aKind } = h.mesh!.geometry.attributes as Record<string, THREE.BufferAttribute>;
+      position.array.set(h.was!.at, h.from * 3);
+      aKind.array.set(h.was!.kind, h.from * 3);
+      this.send(position, h);
+      this.send(aKind, h);
+      h.hp = 1;
+      h.burnt = false;
+      if (h.shadow) h.shadow[1] = h.tall;
+    }
+    this.hurt.clear();
+    paint();
   }
   dispose(): void {
     this.gone = true;
     if (!(this.place in AT)) clearTown();
+    this.falling.length = 0;
     this.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
 }

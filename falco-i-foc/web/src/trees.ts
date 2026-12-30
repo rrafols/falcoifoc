@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { LAMP_SUM_GLSL, nearLamps } from './citylights';
 import { lite } from './device';
+import { SCORCH_GLSL, scorchUniforms } from './scorch';
 
 /** How far each version is used (m). */
 const UP_TO = lite ? [0, 90, 450] : [75, 230, 900];
@@ -330,14 +331,15 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
   m.alphaToCoverage = !lite;
   m.customProgramCacheKey = () => `tree ${level}`;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uLamps: nearLamps, uTreeTime: uTime, uTreeShare: uShare });
+    Object.assign(shader.uniforms, scorchUniforms, { uLamps: nearLamps, uTreeTime: uTime, uTreeShare: uShare });
     const edge = (v: number) => `(${v.toFixed(1)} * uTreeShare)`;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         #include <fog_pars_fragment>
         ${LAMP_SUM_GLSL}
+        ${SCORCH_GLSL}
         float cityNight() { return smoothstep(0.7, 0.4, uAtm[4].x); }
-        uniform float uTreeTime, uTreeShare; varying mediump float vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint; varying mediump float vHigh; varying vec3 vWay, vFacing;
+        uniform float uTreeTime, uTreeShare; varying mediump float vBurnt, vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint; varying mediump float vHigh; varying vec3 vWay, vFacing;
         ${far ? 'attribute vec4 place, form;' : ''}`)
       .replace('#include <fog_pars_vertex>', '')
       .replace('#include <beginnormal_vertex>', far ? /* glsl */ `
@@ -364,6 +366,7 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
         float away = distance(foot + vec3(0.0, 0.0, 8.0), cameraPosition);
         vFade = smoothstep(${edge(UP_TO[level])}, ${edge(UP_TO[level] * 0.88)}, away) ${level && UP_TO[level - 1] ? `* smoothstep(${edge(UP_TO[level - 1] * 0.86)}, ${edge(UP_TO[level - 1] * 0.9)}, away)` : ''};
         vSnow = uAtm[3].y * smoothstep(0.1, 0.8, objectNormal.z);
+        vBurnt = uScorches > 0 ? smoothstep(0.2, 0.7, scorched(foot.xy, 0.25 * (luck - 0.5))) : 0.0;
         vLamp = cityNight() > 0.0 ? vec3(0.3, 0.2, 0.1) * lampSum(vec3(spot.xy, foot.z + (spot.z - foot.z) * 0.75)) : vec3(0.0);
         // No two of quite the same green, nor as light.
         vTint = mix(vec3(0.8, 0.9, 0.84), vec3(1.2, 1.08, 0.86), luck) * (0.78 + 0.44 * fract(luck * 17.31));
@@ -373,7 +376,7 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
         vFacing = ${far ? 'objectNormal' : 'mat3(instanceMatrix) * objectNormal'};`);
     if (far) shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying mediump float vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint; varying mediump float vHigh; varying vec3 vWay, vFacing;\n${ALPHA}`)
+      .replace('#include <common>', `#include <common>\nvarying mediump float vBurnt, vFade, vWood, vSnow; varying mediump vec3 vLamp, vTint; varying mediump float vHigh; varying vec3 vWay, vFacing;\n${ALPHA}`)
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nfloat cityNight() { return smoothstep(0.7, 0.4, uAtm[4].x); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${FADE}`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -381,9 +384,12 @@ function dress(level: number, map: THREE.Texture): THREE.MeshLambertMaterial {
           vec4 leaf = texture2D(map, vMapUv);
           ${far ? 'leaf.rgb *= leaf.rgb;' : ''}
           leaf.a = treeAlpha(leaf.a, vMapUv, ${far ? (PICTURE * VIEWS).toFixed(1) : 'float(textureSize(map, 0).x)'});
+          // Fire leaves few leaves, all of them black.
+          leaf.a *= 1.0 - 0.45 * vBurnt * step(0.35, fract(sin(dot(floor(vMapUv * 90.0), vec2(12.9898, 78.233))) * 43758.5453));
           diffuseColor *= leaf;
         }
-        diffuseColor.rgb = mix(diffuseColor.rgb * vTint, vec3(0.78, 0.82, 0.88), vSnow * 0.7);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb * vTint, vec3(0.78, 0.82, 0.88), vSnow * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.018, 0.015), vBurnt * 0.93);`)
       // Both sides of a leaf are lit as the crown is.
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', LEAVES_LIGHT)
@@ -503,6 +509,17 @@ export class Trees extends THREE.Group {
     }
     this.earth.set(k, park);
     return park;
+  }
+  /** The trees within `r` metres of a place: x, y, foot, height. */
+  within(x: number, y: number, r: number): [number, number, number, number][] {
+    const out: [number, number, number, number][] = [];
+    if (!this.far) return out;
+    for (let i = Math.floor((x - r) / SQUARE); i <= Math.floor((x + r) / SQUARE); i++) for (let j = Math.floor((y - r) / SQUARE); j <= Math.floor((y + r) / SQUARE); j++) for (const t of this.squares.get(this.key(i, j)) ?? []) {
+      const px = this.at[t * 5], py = this.at[t * 5 + 1];
+      if ((px - x) ** 2 + (py - y) ** 2 > r * r || this.seen[t] === -900) continue;
+      out.push([px, py, this.seen[t] > -1e3 ? this.seen[t] : this.heightAt ? (this.heightAt(px, py) ?? this.at[t * 5 + 2]) : this.at[t * 5 + 2], this.at[t * 5 + 3]]);
+    }
+    return out;
   }
   /** Where the lumps of the 3D city have gone: what stands there is a tree of ours. */
   cleared(x: number, y: number): boolean {

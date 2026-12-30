@@ -146,7 +146,12 @@ where you look, their shells bursting near whoever is close to the line of sight
 emblem and a number; emblems and patterns open with medals. The rest of the squadron wears it too, without the number.
 
 **Buildings come down** (`src/ruins.ts`) in 3D Barcelona under large bombs and falling aircraft: the floors sink in dust and leave
-a gap with the rooms showing. Up to twelve at a time; you can fly through what is left.
+a gap with the rooms showing. Up to 24 at a time (12 on phones); you can fly through what is left.
+
+**Everything else breaks too.** Houses in Vilanova, Núria, Mallorca and L'Hospitalet fall to pieces, wall by wall, and leave a heap
+(`src/collapse.ts`; 60 at a time, 16 on phones). Fire jumps from house to house with the wind, and eats its way through the woods in
+a black circle that grows. Bombs throw trains off the rails, or break the rails before them, and turn cars over; traffic stops at the
+rubble and turns round. Bridges fall bay by bay. The next game starts with all of it whole.
 
 **Time of day**, also in the menu: dawn, day, dusk or night (some missions have their own; the daily challenge is always by day).
 With *Time goes by during the battle*, each lasts five minutes and leads to the next.
@@ -251,7 +256,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/searchlights.ts`, `src/citylights.ts` | Beams that follow the enemy at night; the lights of the city |
 | `src/lampposts.ts` | The posts under those lights, seen from nearby: four models in three versions each, down to a pole that fades away at 700 m (200 m on phones). Which way each points is in `public/lamps/` |
 | `src/campaign.ts` | The campaign: stages, aircraft, pilots and what has been done |
-| `src/post.ts`, `src/ruins.ts`, `src/marks.ts` | The battery on the ground; buildings that fall; burns and craters |
+| `src/post.ts`, `src/ruins.ts`, `src/marks.ts` | The battery on the ground; buildings that fall; burns, craters and fires that spread |
+| `src/collapse.ts`, `src/scorch.ts` | A house of a town in pieces; burnt ground and trees |
 | `src/torpedoes.ts` | Torpedoes: how they fall and run, and where to aim them |
 | `src/missiles.ts`, `src/assets.ts` | Homing missiles; the ships, camp, airfield and radars to protect |
 | `src/fleet.ts` | Which aircraft models are in memory: those of this wave and the next |
