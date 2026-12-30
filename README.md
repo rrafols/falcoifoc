@@ -1,19 +1,15 @@
-# Catalonia LiDAR: point-cloud viewers and flight sim
+# Flying over Catalonia: a flight sim and an air combat game
 
-Two different games and a tool share this repository:
+Two different games share this repository:
 
 - **Flight sim** (`flightsim/`): explore Catalonia at your own pace. No fighting.
 - **Falcó & Foc** (`falco-i-foc/`): an arcade air combat game, for the browser (`web/`) and for iPhone and iPad (`ios/`).
-- **LiDAR viewer** (`viewer/`, and two copies of it for other data).
 
 Browser apps (three.js, WebGL2, TypeScript, Vite) built around the ICGC's open LiDAR data for
 Catalonia. Each web app is a separate npm project with its own README.
 
 | App | Port | What it is |
 |---|---|---|
-| [`viewer/`](viewer/README.md) | 5173 | COPC point-cloud viewer: streams a COPC file with HTTP Range requests and decodes LAZ in Web Workers (laz-perf). LOD streaming, eye-dome lighting, colour modes, picking, measuring. Data: 12 tiles around Pedraforca (228.6 M points). |
-| [`viewer2/`](viewer2/README.md) | 5175 | Copy of the viewer for a single tile (393563, Vilanova i la Geltrú, 16.1 M points). |
-| [`viewer3/`](viewer3/README.md) | 5176 | Copy of the viewer for 64 older ICGC "lidarcat v01" 2 km tiles (2015, no RGB). |
 | [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap, weather and time of day. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
 | [`falco-i-foc/web/`](falco-i-foc/web/README.md) | 5177 | Falcó & Foc in the browser. Arcade air combat between two fictional squadrons over 1956–57 aerial photos and the 3D city of Barcelona: missions, endless waves, and quick fights with up to 150 aircraft. |
 | [`falco-i-foc/ios/`](falco-i-foc/ios/README.md) | – | The same game for iPhone and iPad, in Swift and Metal. |
@@ -32,13 +28,13 @@ The web build of the flight sim has the 3D cities and the Pedraforca LiDAR eleva
 ## Quick start
 
 ```sh
-cd flightsim          # or falco-i-foc/web, viewer, viewer2, viewer3
+cd flightsim          # or falco-i-foc/web
 npm install
 npm run dev
 ```
 
 The flight sim and the combat work straight after cloning: elevation, imagery and 3D cities stream from public
-servers. The sim's LiDAR detail regions and the viewers need local data (see below).
+servers. The sim's LiDAR detail regions need local data (see below).
 
 Requirements: Node 20+ and a WebGL2 browser. Building data also needs PDAL and GDAL
 (`brew install pdal gdal`).
@@ -73,7 +69,6 @@ LiDAR tiles and everything derived from them are several GB, so `.gitignore` kee
 | Missing after a clone | Rebuild with |
 |---|---|
 | ICGC LiDAR tiles `*.laz` in the repository root (Pedraforca) and in `vilanova/` | Download from ICGC (`datacloud.icgc.cat`), or `flightsim/scripts/build-region.sh … --download` |
-| `viewer/public/data/cloud.copc.laz` (and viewer2/viewer3) | `npm run build:copc` in each viewer |
 | `flightsim/public/regions/*.copc.laz`, `*.dem.bin` | `flightsim/scripts/build-region.sh` (commands in flightsim's README) |
 | `flightsim/.cache/` | Recreated by `build-region.sh` |
 
@@ -90,10 +85,6 @@ Coordinates throughout are ETRS89 / UTM zone 31N (EPSG:25831), the CRS of the IC
 ├── docs/                 GitHub Pages: flightsim/ and combat/ (Falcó & Foc), made by build:pages
 ├── *.laz                 ICGC LiDAR tiles, Pedraforca (ignored)
 ├── vilanova/             ICGC LiDAR tiles, Vilanova i la Geltrú (ignored)
-├── viewer/  viewer2/  viewer3/
-│   ├── src/              COPC reader, decoder worker, LOD, shaders, UI
-│   ├── scripts/          build-copc.sh (PDAL)
-│   └── public/data/      cloud.copc.laz (ignored)
 ├── flightsim/
 │   ├── src/              terrain, LiDAR regions, 3D cities, aircraft, routes, minimap
 │   ├── scripts/          build-region.sh (LiDAR regions), build-cities.mjs (3D city index)
@@ -116,7 +107,7 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 
 | Data | Source | Used by |
 |---|---|---|
-| LiDAR territorial v3r1 (2021–2023), lidarcat v01 (2015) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | viewers; flightsim LiDAR regions; heights of trees, roofs and façades in combat |
+| LiDAR territorial v3r1 (2021–2023) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | flightsim LiDAR regions; heights of trees, roofs and façades in combat |
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
 | Streets, stadiums, monuments, airports (lights at night); in combat also roads, railways and shorelines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); extract by Geofabrik (flightsim), Overpass API (combat) | flightsim, combat, ios |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |

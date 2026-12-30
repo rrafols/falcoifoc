@@ -1,4 +1,4 @@
-Catalonia LiDAR: point-cloud viewers and flight sim
+Flying over Catalonia: a flight sim and an air combat game
 Copyright 2026 Raimon Ràfols Montané
 
 The source code in this repository is licensed under the Apache License,
@@ -27,7 +27,7 @@ https://creativecommons.org/licenses/by/4.0/):
   - docs/flightsim/regions/pedraforca.dem.bin  (elevation grid of Pedraforca, from
     LiDAR territorial v3r1)
   - any other COPC point clouds and elevation grids built by the scripts
-    (viewer*/scripts/build-copc.sh, flightsim/scripts/build-region.sh)
+    (flightsim/scripts/build-region.sh)
 
 Credit: LiDAR territorial v3r1, Orthophoto of Catalonia and 3D city models of
 the Institut Cartogràfic i Geològic de Catalunya (ICGC), used under a CC BY 4.0

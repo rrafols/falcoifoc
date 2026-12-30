@@ -39,7 +39,7 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
    - a LiDAR elevation model replaces the 5 m elevation there. Built with `--surface` (both bundled regions), it is the highest return per cell, so buildings, trees and palms have real height in the textured terrain; a 3×3 median removes masts and wires;
    - cells with no returns (open sea) fall back to the global elevation;
    - terrain tiles over them use 64×64 grids at every close zoom level.
-3. **LiDAR points:** vegetation and buildings from the region's COPC file, streamed with the viewer's LOD code. Ground and noise classes are hidden. Points fade out after ~0.9 km so the photo texture takes over.
+3. **LiDAR points:** vegetation and buildings from the region's COPC file, streamed with level of detail (`src/lidar/`). Ground and noise classes are hidden. Points fade out after ~0.9 km so the photo texture takes over.
 
 4. **3D city models** (streamed live): ICGC's photo-textured meshes
    (`geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles/v1/tilesetV1.0.json`, 3D Tiles) for 29 towns,
@@ -100,7 +100,7 @@ The three files come from `falco-i-foc/web/` and have changed since; fixes have 
 ```sh
 scripts/build-region.sh <name> <minE_km> <minN_km> <maxE_km> <maxN_km> [--download] [--copc existing.copc.laz] [--surface] [--res m]
 # the bundled ones:
-scripts/build-region.sh pedraforca 391 4675 395 4678 --surface --res 2 --copc ../viewer/public/data/cloud.copc.laz
+scripts/build-region.sh pedraforca 391 4675 395 4678 --surface --res 2
 LAZ_DIR=~/Downloads/laz/vilanova scripts/build-region.sh vilanova 391 4562 396 4567 --surface --res 1
 ```
 

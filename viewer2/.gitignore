@@ -1,5 +1,0 @@
-node_modules
-dist
-public/data/*.laz
-source/*.laz
-source/*.part
