@@ -113,9 +113,15 @@ async function loadRegions() {
   } catch {
     /* no regions: global terrain only */
   }
-  const dems: DemRegion[] = [];
+  const dems: DemRegion[] = [], there: RegionManifest[] = [];
   for (const r of manifest) {
     const buf = await (await fetch(`${import.meta.env.BASE_URL}${r.dem.url}`)).arrayBuffer();
+    // Not in the repository: until it is built (scripts/build-region.sh) the answer is an error or the page itself.
+    if (buf.byteLength !== r.dem.width * r.dem.height * 4) {
+      console.info(`Region ${r.name}: not built, so the 5 m elevation is used there`);
+      continue;
+    }
+    there.push(r);
     dems.push({ name: r.name, ...r.dem, data: new Float32Array(buf) });
     if (!r.copc) continue;
     try {
@@ -139,7 +145,7 @@ async function loadRegions() {
     }
   }
   terrain.setRegions(dems);
-  regionNames = manifest.map((r) => ({ name: r.name, b: r.bounds }));
+  regionNames = there.map((r) => ({ name: r.name, b: r.bounds }));
   minimap.regions = regionNames;
 }
 let regionNames: { name: string; b: [number, number, number, number] }[] = [];
