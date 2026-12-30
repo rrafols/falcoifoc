@@ -7,6 +7,9 @@
   "scripts": {
     "trailer": "node trailer/make.mjs",
     "dev": "vite",
+    "dev:local": "vite --mode local",
+    "dev:offline": "vite --mode offline",
+    "fetch-data": "node scripts/fetch-data.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:pages": "tsc --noEmit && vite build --base ./ --outDir ../../docs/combat --emptyOutDir",

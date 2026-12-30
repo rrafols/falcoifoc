@@ -9,6 +9,7 @@ terrain engine of [`flightsim/`](../../flightsim) (copied, so that neither proje
 ```sh
 npm install
 npm run dev     # http://localhost:5177
+npm run dev:offline   # without internet, after `npm run fetch-data` (guides/data.md)
 npm run build   # dist/
 npm run build:pages   # static build for GitHub Pages → ../../docs/combat
 npm run check:lang    # every text translated to Catalan and Spanish?

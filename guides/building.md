@@ -20,6 +20,8 @@ npm run build         # checks the types and builds into dist/
 npm run build:pages   # the same for the published site: docs/flightsim or docs/combat
 ```
 
+To play the combat game without internet, or without asking the public servers each time: [data guide](data.md#playing-from-your-own-disk).
+
 Useful addresses of the combat game while developing:
 
 - `/?battle=barcelona&unlock=all`: that battle chosen, with everything open.

@@ -10,3 +10,6 @@ dist/
 *.tif
 flightsim/.cache/
 flightsim/public/regions/*.bin
+
+# Copies of the photos, heights and 3D cities that the games download (npm run fetch-data)
+/local-data/

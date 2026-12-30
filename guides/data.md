@@ -91,6 +91,24 @@ Run in `falco-i-foc/web/`. All of it is in the repository.
 
 `facade-colours.mjs` and `city-cover.mjs` also need the game running (`npm run dev`).
 
+## Playing from your own disk
+
+The combat game can take its photos, heights and 3D cities from a folder instead of other servers. In `falco-i-foc/web/`:
+
+| Command | |
+|---|---|
+| `npm run fetch-data` | Downloads what every battle in the menus needs into `local-data/`, at the root of the repository, which git ignores. It shows what is done and what is left, and goes on where it was if you stop it |
+| `npm run fetch-data -- girona nuria` | Only those places |
+| `npm run fetch-data -- --count` | Only counts what is missing. For the cities it needs their indexes, and downloads those |
+| `npm run dev:local` | The game with that folder; what isn't there is downloaded and kept |
+| `npm run dev:offline` | The game with that folder and nothing else. The terminal names what is missing |
+
+Everything is about 60 GB (543,000 files). `LOCAL_DATA=/another/folder` puts it elsewhere. Google Chrome is needed to download, as it reads the heights to
+find the steep ground, which has more detail.
+
+`npm run dev` and the published site don't change: they ask the servers. In photo mode the camera can come closer than what is downloaded: offline it
+shows less detail there. The licences of the data are the same on your disk: see above.
+
 ## iPhone and iPad app
 
 Its data is exported from the web game by the scripts in `falco-i-foc/ios/scripts/`, which write over the files in the packages.
