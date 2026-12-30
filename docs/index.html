@@ -105,6 +105,7 @@
         document.documentElement.lang = lang;
         document.title = TEXTS[lang].title;
         document.querySelector('.links a').href = `privacy.html#${lang}`;
+        document.querySelector('.play').href = `combat/?lang=${lang}`;
         for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
       }
       for (const b of document.querySelectorAll('nav button')) b.onclick = () => { speak(b.dataset.lang); history.replaceState(null, '', `#${b.dataset.lang}`); };

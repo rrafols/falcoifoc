@@ -71,6 +71,15 @@ try {
 } catch {
   /* defaults */
 }
+{
+  // The start page says which language was chosen there (?lang=ca). Out of the address then, so that a change made in the game stays.
+  const url = new URL(location.href), asked = LANGS.find((l) => l.id === url.searchParams.get('lang'));
+  if (asked) settings.lang = asked.id;
+  if (url.searchParams.has('lang')) {
+    url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+  }
+}
 if (!LANGS.some((l) => l.id === settings.lang)) settings.lang = 'en';
 if (settings.weather !== 'changing' && !WEATHERS.includes(settings.weather)) settings.weather = 'sunny';
 if (!TIMES.includes(settings.time)) settings.time = 'day';
@@ -94,6 +103,7 @@ const save = () => {
     /* private window */
   }
 };
+save(); // the language may come from the start page
 const params = new URLSearchParams(location.search);
 // The first historical battles (battles.ts), with a flight model closer to the real one, are off the menu; ?battle=madrid etc. still opens them.
 /** ?wave=10 starts at that wave (arcade); such games set no record. */
