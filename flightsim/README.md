@@ -101,11 +101,11 @@ The three files come from `falco-i-foc/web/` and have changed since; fixes have 
 scripts/build-region.sh <name> <minE_km> <minN_km> <maxE_km> <maxN_km> [--download] [--copc existing.copc.laz] [--surface] [--res m]
 # the bundled ones:
 scripts/build-region.sh pedraforca 391 4675 395 4678 --surface --res 2
-LAZ_DIR=~/Downloads/laz/vilanova scripts/build-region.sh vilanova 391 4562 396 4567 --surface --res 1
+LAZ_DIR=../vilanova scripts/build-region.sh vilanova 391 4562 396 4567 --surface --res 1
 ```
 
 How the script works:
-- It finds the 1 km tiles in ICGC's index and looks for them in `$LAZ_DIR` (default `~/Downloads/laz`). It lists any that are missing; `--download` fetches them from `datacloud.icgc.cat` (~370 MB per km²).
+- It finds the 1 km tiles in ICGC's index and looks for them in `$LAZ_DIR` (default: the root of the repository). It lists any that are missing; `--download` fetches them from `datacloud.icgc.cat` (~370 MB per km²).
 - It builds the DEM and COPC files with PDAL and GDAL, and registers the region in `public/regions/regions.json`.
 
 ICGC server layout, for reference:

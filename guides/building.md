@@ -1,0 +1,69 @@
+# Building and publishing
+
+## What you need
+
+| For | Tools |
+|---|---|
+| Either web game | Node 22.18 or newer (`.nvmrc` has the version of the automatic checks) and a browser with WebGL2 |
+| Some of the combat scripts (bench, pictures, trailer) | Google Chrome too |
+| Making the data again | See the [data guide](data.md). Not needed to run or change the games |
+| The iPhone and iPad app | A Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen): [its README](../falco-i-foc/ios/README.md) |
+
+## Commands
+
+Each web game is an npm project of its own. In `flightsim/` or in `falco-i-foc/web/`:
+
+```sh
+npm install
+npm run dev           # http://localhost:5174 (flight sim) or http://localhost:5177 (combat)
+npm run build         # checks the types and builds into dist/
+npm run build:pages   # the same for the published site: docs/flightsim or docs/combat
+```
+
+Useful addresses of the combat game while developing:
+
+- `/?battle=barcelona&unlock=all`: that battle chosen, with everything open.
+- `/hangar.html`: aircraft, cars, trains, ships, buildings and objects, one by one.
+
+## Builds
+
+- **Version**: `major.minor.yymmddhhmmssSSS`. The first two come from `version` in `package.json`, the rest is the time of the build.
+  It is printed when building, and shown in the credits of the combat menu and in the flight sim's help (`H`).
+- **Size**: Vite minifies the code, and `scripts/small-shaders.mjs` takes comments and indentation out of the shaders marked
+  `/* glsl */`. Nothing is obfuscated.
+- **Paths** are relative, so `docs/` works in any folder of any server.
+- **LiDAR**: the flight sim's published build has elevation models of less than 50 MB and no point clouds, which are too large for
+  GitHub Pages. Without `flightsim/public/regions/` it is built without the finer elevation of Pedraforca, so see what changes in
+  `docs/flightsim/regions/` before you commit.
+
+## The published site
+
+GitHub Pages serves the folder `docs/` of the branch `main` at https://falcoifoc.cat: **what is pushed there is live in a minute or so**.
+
+| | |
+|---|---|
+| `docs/index.html`, `docs/home/` | The start page and its pictures, written by hand |
+| `docs/privacy.html` | The privacy page, written by hand |
+| `docs/flightsim/`, `docs/combat/` | Builds, by `npm run build:pages` |
+| `docs/CNAME` | The domain |
+
+### Your own copy
+
+1. Delete `docs/CNAME`, or put your domain in it.
+2. In `shared/analytics.ts`, empty `ID`, or use your own and put your address in `HOSTS`.
+3. Change `docs/privacy.html`, which says who runs the site and how to contact them.
+4. Build both games with `npm run build:pages` and commit `docs/`.
+5. On GitHub: **Settings → Pages → Deploy from a branch → `main`, `/docs`**.
+
+Keep the credits of the data on screen: their licences ask for them.
+
+## Visit statistics
+
+`shared/analytics.ts` counts visits, and which battles, places and routes are played, with Google Analytics. Nothing is loaded from
+Google until the player accepts, and it can be turned off in the settings. It works only on the addresses in `HOSTS`, so never while
+developing. With an empty `ID` nobody is asked.
+
+## Automatic checks
+
+`.github/workflows/checks.yml` builds both web games and checks the translations at each push to `main` and in each pull request.
+The iOS app isn't among them: run its tests on a Mac.

@@ -9,7 +9,7 @@
 #
 # Usage: scripts/build-region.sh <name> <minE_km> <minN_km> <maxE_km> <maxN_km> [--download] [--copc <existing.copc.laz>] [--surface] [--res <m>]
 #   Bounds are in km, EPSG:25831 (ETRS89 / UTM 31N); max is exclusive.
-#   Tiles are read from $LAZ_DIR (default ~/Downloads/laz). With --download, missing tiles are
+#   Tiles are read from $LAZ_DIR (default: the root of the repository). With --download, missing tiles are
 #   fetched from datacloud.icgc.cat (avg ~370 MB per km²!). Without it, missing tiles are listed.
 set -euo pipefail
 
@@ -29,9 +29,10 @@ done
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/public/regions"
 CACHE="$ROOT/.cache"
-LAZ_DIR="${LAZ_DIR:-$HOME/Downloads/laz}"
+LAZ_DIR="${LAZ_DIR:-$ROOT/..}"
 BASE="https://datacloud.icgc.cat/datacloud/lidar-territorial"
-mkdir -p "$OUT" "$CACHE"
+mkdir -p "$OUT" "$CACHE" "$LAZ_DIR"
+LAZ_DIR="$(cd "$LAZ_DIR" && pwd)"
 
 INDEX="$CACHE/icgc-lidar-index.json"
 [ -f "$INDEX" ] || curl -sf -o "$INDEX" "$BASE/json_EPSG25831/lidar-territorial-v3r1-tall-2021-2023.json"

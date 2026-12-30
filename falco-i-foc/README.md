@@ -14,7 +14,8 @@ npm install
 npm run dev     # http://localhost:5177
 ```
 
-After changing aircraft, battles or texts in `web/`, bring them to the app with the export scripts in `ios/scripts/`.
+The scripts in `ios/scripts/` bring aircraft, battles and texts from `web/` to the app. Before you run them, see what fails now in the
+[data guide](../guides/data.md#iphone-and-ipad-app).
 
 One link to the flight sim remains: `web/scripts/build-city-index.mjs` starts from the index of 3D cities in
 `flightsim/public/cities/`. It is only needed to make that index again.

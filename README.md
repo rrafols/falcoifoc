@@ -1,145 +1,58 @@
-# Flying over Catalonia: a flight sim and an air combat game
+# Falcó & Foc, and a flight sim over Catalonia
 
-Two different games share this repository:
+![Falcó & Foc: a dogfight at sunset over the mountains of Catalonia](docs/home/share.jpg)
 
-- **Flight sim** (`flightsim/`): explore Catalonia at your own pace. No fighting.
-- **Falcó & Foc** (`falco-i-foc/`): an arcade air combat game, for the browser (`web/`) and for iPhone and iPad (`ios/`).
+Two games in the browser over the real Catalonia, made from open data. Free, open source and without ads.
 
-Browser apps (three.js, WebGL2, TypeScript, Vite) built around the ICGC's open LiDAR data for
-Catalonia. Each web app is a separate npm project with its own README.
+**Play at [falcoifoc.cat](https://falcoifoc.cat)**: [Falcó & Foc](https://falcoifoc.cat/combat/) · [flight sim](https://falcoifoc.cat/flightsim/)
 
-| App | Port | What it is |
-|---|---|---|
-| [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap, weather and time of day. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
-| [`falco-i-foc/web/`](falco-i-foc/web/README.md) | 5177 | Falcó & Foc in the browser. Arcade air combat between two fictional squadrons over 1956–57 aerial photos and the 3D city of Barcelona: missions, endless waves, and quick fights with up to 150 aircraft. |
-| [`falco-i-foc/ios/`](falco-i-foc/ios/README.md) | – | The same game for iPhone and iPad, in Swift and Metal. |
+- **Falcó & Foc** ([`falco-i-foc/`](falco-i-foc/README.md)): arcade air combat between two fictional squadrons. Missions, a campaign,
+  endless waves and quick fights with up to 150 aircraft, over Barcelona in 3D, Montserrat, the Costa Brava and more.
+  There is also an [app for iPhone and iPad](falco-i-foc/ios/README.md), to build yourself.
+- **Flight sim** ([`flightsim/`](flightsim/README.md)): all of Catalonia to explore at your own pace, with 3D towns, mountains
+  measured by laser and a guided route. No enemies and no crashes.
 
-## Live demo
+Both are written in TypeScript with three.js (WebGL2) and Vite; the iOS app, in Swift and Metal.
 
-The flight sim and the air combat are published with GitHub Pages from the `docs/` folder, at
-**https://falcoifoc.cat** (`docs/CNAME`; a copy of the site elsewhere needs its own address there, or none):
+## Run it
 
-- **https://falcoifoc.cat/flightsim/**
-- **https://falcoifoc.cat/combat/**
-
-The web build of the flight sim has the 3D cities and the Pedraforca LiDAR elevation model, but no LiDAR point clouds
-(too large for GitHub Pages).
-
-## Quick start
+You need [Node](https://nodejs.org) 22.18 or newer, and a browser with WebGL2.
 
 ```sh
-cd flightsim          # or falco-i-foc/web
+git clone https://github.com/rrafols/falcoifoc.git
+cd falcoifoc/falco-i-foc/web      # or falcoifoc/flightsim
 npm install
-npm run dev
+npm run dev                       # http://localhost:5177 (the flight sim: 5174)
 ```
 
-The flight sim and the combat work straight after cloning: elevation, imagery and 3D cities stream from public
-servers. The sim's LiDAR detail regions need local data (see below).
+There is nothing else to download: elevation, photos and 3D cities come from public servers while you fly.
 
-Requirements: Node 20+ and a WebGL2 browser. Building data also needs PDAL and GDAL
-(`brew install pdal gdal`).
+## What is where
 
-### GitHub Pages
-
-`docs/` has a build of each app in its own folder and a start page (`docs/index.html`, written by hand, with its pictures in `docs/home/`),
-committed so GitHub Pages can serve them. Rebuild an app after changing it:
-
-```sh
-cd flightsim && npm run build:pages    # → ../docs/flightsim
-cd falco-i-foc/web && npm run build:pages   # → ../../docs/combat
-```
-
-Every build (`build` or `build:pages`) has a version, `major.minor.yymmddhhmmssSSS`: the last part is the time of
-the build, to the millisecond, and the first two come from `version` in the app's `package.json`. It is printed when
-building and shown in the credits of the combat menu and in the flight sim's help (`H`).
-
-Production builds are minified by Vite, and `scripts/small-shaders.mjs` takes the comments and indentation out of the
-shaders marked `/* glsl */`. Nothing is obfuscated.
-
-The builds use relative paths. The flight sim's copies the 3D city index, and keeps only LiDAR elevation models
-under 50 MB (point clouds are left out). To publish: repository **Settings → Pages → Build and
-deployment → Deploy from a branch → `main` / `/docs`**.
-
-### Visit statistics
-
-`shared/analytics.ts` can count visits with Google Analytics on the published site, and which battles, places and
-routes are played. With an empty `ID` it is off. Nothing is loaded from Google until the player accepts, and it
-can be turned off in the settings. It only works on the addresses in `HOSTS`: if you publish your own copy, use your own
-ID and address, or leave it empty, and change `docs/privacy.html`, which says who runs the site and how to contact them.
-
-## Data that is not in the repository
-
-LiDAR tiles and everything derived from them are several GB, so `.gitignore` keeps them out:
-
-| Missing after a clone | Rebuild with |
+| Folder | What it holds |
 |---|---|
-| ICGC LiDAR tiles `*.laz` in the repository root (Pedraforca) and in `vilanova/` | Download from ICGC (`datacloud.icgc.cat`), or `flightsim/scripts/build-region.sh … --download` |
-| `flightsim/public/regions/*.copc.laz`, `*.dem.bin` | `flightsim/scripts/build-region.sh` (commands in flightsim's README) |
-| `flightsim/.cache/` | Recreated by `build-region.sh` |
+| [`falco-i-foc/web/`](falco-i-foc/web/README.md) | The combat game, and the scripts that make its data |
+| [`falco-i-foc/ios/`](falco-i-foc/ios/README.md) | The same game for iPhone and iPad |
+| [`flightsim/`](flightsim/README.md) | The flight sim |
+| `shared/` | Code used by both web games (visit statistics) |
+| `scripts/` | Vite plugins used by both builds |
+| `guides/` | [Building and publishing](guides/building.md) · [Data: sources, licences and how to make it again](guides/data.md) |
+| `docs/` | The published site. `docs/flightsim/` and `docs/combat/` are builds: don't edit them by hand |
 
-`flightsim/public/cities/` (the baked index of ICGC's 3D city tilesets) is committed; regenerate it
-with `node flightsim/scripts/build-cities.mjs` if ICGC updates the models.
+## Taking part
 
-Coordinates throughout are ETRS89 / UTM zone 31N (EPSG:25831), the CRS of the ICGC LiDAR.
+Problems, ideas and changes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Repository layout
+## Licence
 
-```
-.
-├── README.md, LICENSE, NOTICE, .gitignore
-├── docs/                 GitHub Pages: flightsim/ and combat/ (Falcó & Foc), made by build:pages
-├── *.laz                 ICGC LiDAR tiles, Pedraforca (ignored)
-├── vilanova/             ICGC LiDAR tiles, Vilanova i la Geltrú (ignored)
-├── flightsim/
-│   ├── src/              terrain, LiDAR regions, 3D cities, aircraft, routes, minimap
-│   ├── scripts/          build-region.sh (LiDAR regions), build-cities.mjs (3D city index)
-│   └── public/           regions/ (ignored data + regions.json), cities/ (baked index)
-├── falco-i-foc/          arcade air combat
-│   ├── web/              browser game: terrain, aircraft models, flight, computer pilots, battles
-│   └── ios/              iPhone and iPad app, with data exported from web/
-├── shared/               code used by both web apps (visit statistics)
-└── scripts/              Vite plugins shared by flightsim/ and falco-i-foc/web/
-```
+The code is under the [Apache License 2.0](LICENSE). Some data in the repository has other licences, which ask for credit:
+CC BY 4.0 for what comes from the ICGC and others, and ODbL 1.0 for what comes from OpenStreetMap.
+[NOTICE](NOTICE) lists the files, and the [data guide](guides/data.md) the sources.
 
-## Data sources, licences and attribution
+Data: © Institut Cartogràfic i Geològic de Catalunya (ICGC) · PNOA and historical photos, CC BY 4.0 scne.es (IGN Spain) ·
+© IGN France · © Mapterhorn · © OpenStreetMap contributors · © Dirección General del Catastro · Ajuntament de Barcelona, Open Data BCN
 
-ICGC states that its geoinformation is licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), "with some exceptions, such as the orthophotos
-of American flights, certain topographic maps 1:1,000, etc."
-([Re-use of the information](https://www.icgc.cat/en/ICGC/Public-Information/Transparency/Re-use-information)).
-CC BY 4.0 allows any use, including commercial, if you credit the source, link the licence and say
-what you changed. ICGC's page does not mention the 3D city models specifically, nor terms for its
-web services beyond warning that exceptionally heavy use may be slowed or blocked.
+## Thanks
 
-| Data | Source | Used by |
-|---|---|---|
-| LiDAR territorial v3r1 (2021–2023) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | flightsim LiDAR regions; heights of trees, roofs and façades in combat |
-| Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
-| Streets, stadiums, monuments, airports (lights at night); in combat also roads, railways and shorelines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); extract by Geofabrik (flightsim), Overpass API (combat) | flightsim, combat, ios |
-| Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim |
-| Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain |
-| Orthophotos of France | IGN France, [Géoplateforme](https://geoservices.ign.fr/), Licence Ouverte 2.0 | flightsim terrain in France |
-| Elevation outside Catalonia, and in the combat sim | [Mapterhorn](https://mapterhorn.com/attribution): IGN Spain MDT (CC BY 4.0 scne.es), IGN France RGE ALTI and LiDAR HD (Licence Ouverte 2.0), Copernicus GLO-30 | flightsim, combat |
-| Aerial photos of 1956–57 and PNOA orthophotos | IGN Spain, CC BY 4.0 scne.es, [WMS](https://www.ign.es/wms/pnoa-historico) and WMTS | combat |
-| Simplified borders | [Natural Earth](https://www.naturalearthdata.com/), public domain | flightsim (`src/terrain/borders.ts`) |
-| Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim and combat terrain (fallback) |
-
-Credit lines, following the format on ICGC's page:
-
-> LiDAR territorial v3r1, Elevation model of Catalonia, Orthophoto of Catalonia and 3D city models of the Institut Cartogràfic i
-> Geològic de Catalunya (ICGC), used under a CC BY 4.0 license. Point clouds converted to COPC;
-> 3D city tileset indexes merged; meshes reprojected to ETRS89 / UTM 31N in the browser.
-
-The derived data (`flightsim/public/cities/` in this repository, and the COPC files and DEM grids the
-scripts build) needs the same credit. The 3D city models are assumed to fall under ICGC's general
-CC BY 4.0 terms; ICGC does not state this for them explicitly, so confirm with ICGC before publishing. For the Terrain Tiles, follow
-the attribution listed on the AWS registry page. The apps show © ICGC on screen.
-
-## License
-
-The code is licensed under the [Apache License 2.0](LICENSE). The ICGC-derived data
-(the city indexes in `flightsim/public/cities/` and `falco-i-foc/web/public/cities/`, the LiDAR heights in `falco-i-foc/web/public/trees/`,
-`towns/` and `facades/`, and anything else the scripts build from ICGC LiDAR) stays under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and needs the credit above.
-The data derived from OpenStreetMap (roads, railways, lamps and shorelines) is under the
-[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [NOTICE](NOTICE) lists the files.
+To [Volta](https://github.com/jcllobet/volta), where the idea of planting Barcelona's real street trees from the city's open list comes from.
+None of its code or files are used here.
