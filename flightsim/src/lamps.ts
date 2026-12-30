@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import { lite } from './device';
 import { ATMOSPHERE_GLSL, skyTime, uAtm } from './sky';
 
-/** Side of a file's square (m), and one in how many lamps stands for them all from far away. */
-const SQUARE = 16384, SAMPLE = 8;
+/** Side of a file's square (m). */
+const SQUARE = 16384;
+/** From far away one lamp in 8 stands for them all, this much brighter. Not 8 times: each would outshine those of the town below. */
+const SAMPLE = 1.3;
 /** All the lamps are drawn up to here (m); from FADE to it, the sample takes over. */
 const DETAIL = lite ? 8000 : 12000, FADE = DETAIL * 0.75;
 /** Height (m) and size of each kind; the order is that of the script. */
@@ -131,7 +133,7 @@ export class Lamps extends THREE.Group {
           gl_PointSize = clamp(px, 2.0, vSoft > 0.5 ? 420.0 : 40.0);
           // Too small to fill its pixels: dimmer, though less than it should be, as the eye sees them.
           float all = k == 7 || k > 11 ? 1.0 : ${SAMPLE.toFixed(1)}, taken = smoothstep(${FADE.toFixed(1)}, ${DETAIL.toFixed(1)}, d);
-          vColor = c * air * smoothstep(0.7, 0.4, DAYLIGHT) * pow(min(1.0, px / 2.0), k > 11 ? 0.3 : k > 3 ? 0.5 : 0.9) * ${far ? 'all * taken' : '(1.0 - taken)'};
+          vColor = c * air * smoothstep(0.75, 0.5, DAYLIGHT) * pow(min(1.0, px / 2.0), k > 3 && k < 12 ? 0.5 : 0.3) * ${far ? 'all * taken' : '(1.0 - taken)'};
           if (vSoft > 0.5) vColor *= 0.2 * smoothstep(900.0, 300.0, px); // not from inside it
           vColor = min(vColor, vec3(1.5));
           if (max(vColor.r, max(vColor.g, vColor.b)) < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
