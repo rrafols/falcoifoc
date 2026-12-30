@@ -59,7 +59,7 @@ import { runUploads } from './uploads';
 import { TouchControls, wholeScreen } from './touch';
 import { elongation, phaseIcon } from './moon';
 import * as statistics from '../../../shared/analytics';
-import { TIMES, Weather, WEATHERS, type TimeId, type WeatherId } from './weather';
+import { CHANGING, MIST, TIMES, Weather, WEATHERS, type TimeId, type WeatherId } from './weather';
 import { World, type WorldEvents } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -159,7 +159,9 @@ const moonAhead = (): number => (params.has('moon') ? (((Number(params.get('moon
 const opened = new Date();
 /** What the player's side flies: their aircraft, and in attacks the bombers of this wave and the next, and the gunner's escort. */
 const blues = (n = firstWave): PlaneId[] => [...new Set<PlaneId>([myPlane(), ...(battle.arcade?.strike ? [...strikeType(battle.arcade, n), ...strikeType(battle.arcade, n + 1)] : []), ...(myPlane() === 'sb2' && !battle.arcade?.post ? ['i16' as const] : [])])];
-const myWeather = () => (isDaily() ? daily.weather : settings.weather);
+/** Where one has to find something on the ground, or to shoot from it, there is no thick fog. */
+const noFog = () => { const a = battle.arcade; return !!a && !!(a.strike || a.road || a.base || a.bombs || a.torpedoes || a.post); };
+const myWeather = () => (isDaily() ? daily.weather : settings.weather === 'fog' && noFog() ? 'mist' : settings.weather);
 const mySkill = () => (isDaily() ? '0.5' : settings.skill);
 /** Flight and guns by the laws of physics; the older historical battles always are. */
 const realistic = () => arcade && settings.realistic;
@@ -216,7 +218,7 @@ weather.onSettled = () => {
 weather.onThunder = (at, delay) => audio.thunder(at.distanceTo(camera.position), delay);
 /** Any other weather than the current one. */
 const otherWeather = (): WeatherId => {
-  const rest = WEATHERS.filter((w) => w !== weather.kind);
+  const rest = CHANGING.filter((w) => w !== weather.kind);
   return rest[Math.floor(Math.random() * rest.length)];
 };
 /** The one chosen in the menu, at once or little by little. */
@@ -315,7 +317,26 @@ function openGround(): void {
 }
 /** How far from the middle there may be birds; 0 = none, inland. They are put there once, when the ground has changed. */
 let nesting: number | null = null;
-const cloudBase = ({ arcade: a }: Battle) => (a ? a.level + 0.5 * (a.ceiling - a.level) : 1900);
+/** How low the clouds hang: 0 as usual, 1 at the height of the fight. In a battle they get there little by little. */
+let hanging = 0;
+const cloudBase = ({ arcade: a }: Battle) => (a ? THREE.MathUtils.lerp(a.level + 0.5 * (a.ceiling - a.level), a.level - 40, THREE.MathUtils.smoothstep(hanging, 0, 1)) : 1900);
+/** Heights of the ground around, measured one after another: the fog fills the lowest. */
+const lie = new Array<number | null>(24).fill(null);
+let nextLie = 0;
+function layFog(dt: number): void {
+  const eye = world?.player?.pos ?? camera.position;
+  for (let k = 0; k < (mode === 'flying' ? 1 : 4); k++) {
+    const i = nextLie++ % lie.length, a = i * 2.4, r = 5000 * Math.sqrt((i + 0.5) / lie.length);
+    lie[i] = terrain.heightAt((world ? eye.x * 0.3 : 0) + Math.cos(a) * r, (world ? eye.y * 0.3 : 0) + Math.sin(a) * r);
+  }
+  const known = lie.filter((h) => h !== null).map((h) => Math.max(0, h)).sort((a, b) => a - b), { now } = weather;
+  if (known.length > 5) {
+    const top = known[Math.floor(known.length * 0.3)] + (weather.kind === 'mist' ? 260 : 120), by = top - weather.mistTop;
+    weather.mistTop += !world || now.mist < 0.02 ? by : THREE.MathUtils.clamp(by, -5 * dt, 5 * dt);
+  }
+  clouds.fog.top = weather.mistTop;
+  clouds.fog.thick = now.mist * MIST;
+}
 const groundOf = (b: Battle) => `${b.zone} ${b.centre} ${b.arcade?.city} ${!!b.arcade && !b.arcade.old}`;
 let ground = '';
 /** Chooses a battle; only a different place has to be loaded. */
@@ -694,7 +715,7 @@ const goTo = (b: Battle) => {
 let veiled = 0;
 /** Targets on the ground in a quick fight. */
 const GROUND = [0, 6, 14];
-const SKIES: [WeatherId | 'changing', string][] = [['sunny', '☀️'], ['cloudy', '☁️'], ['rain', '🌧️'], ['storm', '⛈️'], ['snow', '❄️'], ['changing', '🔀']];
+const SKIES: [WeatherId | 'changing', string][] = [['sunny', '☀️'], ['cloudy', '☁️'], ['low', '🌥️'], ['mist', '🌁'], ['fog', '🌫️'], ['showers', '🌦️'], ['rain', '🌧️'], ['storm', '⛈️'], ['snow', '❄️'], ['changing', '🔀']];
 
 /** A button to choose something; `html` is what it shows. */
 function option(html: string, on: boolean, pick: () => void, className = ''): HTMLButtonElement {
@@ -1042,6 +1063,10 @@ function drawMenu(): void {
   const about: Record<WeatherId | 'changing', [string, string]> = {
     sunny: [t('Sunny'), t('Clear air and a calm flight.')],
     cloudy: [t('Cloudy'), t('Softer light, some haze and light gusts.')],
+    low: [t('Low clouds'), t('Clouds at the height of the fight: hide in them, and mind who comes out.')],
+    mist: [t('Mist'), t('A thin haze over the low ground. You see some 3 km through it.')],
+    fog: [t('Fog'), t('Thick fog on the ground: nobody sees farther than 500 m in it, neither you nor them.')],
+    showers: [t('Sunny showers'), t('Rain and sunshine at once. Look for the rainbow, opposite the sun.')],
     rain: [t('Rain'), realistic() ? t('You see less than 3 km and there are gusts.') : gunsOnly() ? t('You see less than 3 km and there are gusts, but guns cool faster.') : t('You see less than 3 km and there are gusts. Missiles lock from closer, but guns cool faster.')],
     storm: [t('Thunderstorm'), t('Strong gusts and about 2 km of sight. Lightning strikes those who fly high.')],
     snow: [t('Snow'), t('Less than 2 km of sight. Ice builds up and makes you slow and clumsy: boost to melt it.')],
@@ -1058,12 +1083,12 @@ function drawMenu(): void {
   $<HTMLInputElement>('passing').checked = settings.passing;
   $('hours-text').textContent = battle.arcade?.passes ? (battle.arcade.time === 'dusk' ? t('Night falls as you fight.') : t('The battle starts in the dark, and day breaks as you fight.')) : myTime() === 'night' ? `${t('You see little more than 1 km.')}${battle.arcade?.strike ? '' : ` ${battle.arcade?.base || battle.arcade?.torpedoes ? t('The searchlights are the enemy’s, and look for you.') : t('Searchlights look for the enemy.')}`}` : '';
   if (isDaily()) $('b-daily').innerHTML = [`✈️ <b>${SPECS[daily.plane].name}</b>`, `${SKIES.find(([id]) => id === daily.weather)![1]} <b>${about[daily.weather][0]}</b>`, ...(career.streak ? [`📅 ${t('Days in a row: {n}', { n: career.streak })}`] : [])].join(' &nbsp; ');
-  fill('skies', SKIES.map(([id, icon]) => option(`<i aria-hidden="true">${icon}</i>${about[id][0]}`, settings.weather === id, changed(() => {
+  fill('skies', SKIES.filter(([id]) => id !== 'fog' || !noFog()).map(([id, icon]) => option(`<i aria-hidden="true">${icon}</i>${about[id][0]}`, myWeather() === id, changed(() => {
     settings.weather = id;
     shuffled = false;
     setWeather(true);
   }), id)));
-  $('sky-text').textContent = about[settings.weather][1];
+  $('sky-text').textContent = about[myWeather()][1];
   const skills: [string, string][] = [['0.2', t('Novice')], ['0.5', t('Trained')], ['0.85', t('Veteran')]];
   fill('skills', skills.map(([v, name]) => option(name, settings.skill === v, changed(() => (settings.skill = v)))));
   $('flight').hidden = !arcade;
@@ -1851,7 +1876,7 @@ function pressPhoto(dt: number): void {
 function openPaper(): void {
   if (!(world instanceof ArcadeWorld)) return;
   const w = world, sober = isReal(), left = w.assets.filter((a) => a.hp > 0).length, crew = w.crew ?? [];
-  const kinds: Record<WeatherId, string> = { sunny: t('Sunny'), cloudy: t('Cloudy'), rain: t('Rain'), storm: t('Thunderstorm'), snow: t('Snow') };
+  const kinds: Record<WeatherId, string> = { sunny: t('Sunny'), cloudy: t('Cloudy'), low: t('Low clouds'), mist: t('Mist'), fog: t('Fog'), showers: t('Sunny showers'), rain: t('Rain'), storm: t('Thunderstorm'), snow: t('Snow') };
   const story: Story = {
     side: w.faction, attack: !!w.rules.strike, errand: w.quick ? undefined : w.rules.torpedoes ? 'convoy' : w.rules.base && 'raid', place: placeName(placeOf(battle)), won: w.outcome === 'won', sober, night: w.dark, kills: w.playerKills, downs: w.ownLosses, giants: w.felled.size,
     date: sober ? t(battle.date).split(' · ')[0] : new Date().toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
@@ -1977,7 +2002,10 @@ function tick(now: number): void {
   updateSun();
   weather.preview = !world;
   watched = mode === 'menu' && !title;
+  const wantedLow = weather.kind === 'low' ? 1 : 0;
+  hanging = world ? hanging + THREE.MathUtils.clamp(wantedLow - hanging, -dt / 25, dt / 25) : wantedLow;
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
+  layFog(mode === 'paused' ? 0 : dt * slow);
   if (!title) {
     // In the menu they hang over the camera: they never hide the place, and the weather is seen in them.
     const low = cloudBase(battle), wanted = world ? low : Math.max(low, (terrain.heightAt(0, 0) ?? 600) + orbit.height + 380);

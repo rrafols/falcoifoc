@@ -3,7 +3,7 @@
 import { ARCADE_PLANES, ARENAS } from './arcade';
 import type { ArcadeRules, Battle, Wave } from './battles';
 import type { PlaneId } from './planes/specs';
-import { WEATHERS, type WeatherId } from './weather';
+import { DAILY, type WeatherId } from './weather';
 
 export const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -34,7 +34,7 @@ export interface Daily {
 export function dailyFor(day: string): Daily {
   const r = dice(day), pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
   const place = pick(ARENAS.filter((b) => b.arcade!.mode === 'mission' && !b.arcade!.post && b.arcade!.assets !== 'none'));
-  const plane = pick(ARCADE_PLANES), weather = pick(WEATHERS);
+  const plane = pick(ARCADE_PLANES), weather = pick(DAILY);
   const waves = TIERS.map((tier, i): Wave => {
     const a = pick(tier), b = pick(tier.filter((p) => p !== a)), n = 7 + i + Math.floor(r() * 3), last = i === TIERS.length - 1;
     return {

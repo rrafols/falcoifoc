@@ -371,6 +371,14 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
   }
 
   // ---------- For the battle ----------
+  /** The fog on the ground: its top, m, and how thick it is, 1/m. main.ts keeps it as it is drawn. */
+  readonly fog = { top: 0, thick: 0 };
+  /** One can't see from one point to the other for the fog. */
+  fogged(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    const { top, thick } = this.fog, low = Math.min(a.z, b.z), high = Math.max(a.z, b.z);
+    if (thick <= 0 || low >= top) return false;
+    return thick * a.distanceTo(b) * (high <= top ? 1 : (top - low) / (high - low)) > 2.4;
+  }
   private over(x: number, y: number): [amount: number, tall: number] {
     const u = uCloud.value, at = (v: number) => ((v / PERIOD) * SIZE - 0.5 + SIZE * 8) % SIZE;
     const fx = at(x - u[4]), fy = at(y - u[5]), i = Math.floor(fx), j = Math.floor(fy), kx = fx - i, ky = fy - j;
@@ -389,8 +397,9 @@ export class Clouds extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMateria
     const cover = m * THREE.MathUtils.smoothstep(h, 0, 0.08) * (1 - h * h);
     return THREE.MathUtils.clamp(((cover - 0.42) / Math.max(cover, 0.1)) * 2, 0, 1);
   }
-  /** One can't see from one point to the other for the clouds. */
+  /** One can't see from one point to the other for the clouds or the fog. */
   between(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    if (this.fogged(a, b)) return true;
     const u = uCloud.value;
     if (u[3] < 0.5 || Math.max(a.z, b.z) < u[0] || Math.min(a.z, b.z) > u[0] + u[1]) return false;
     const d = a.distanceTo(b), n = Math.min(12, Math.ceil(d / 90));

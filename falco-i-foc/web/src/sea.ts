@@ -181,7 +181,7 @@ export class Sea extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> 
       vertexShader: /* glsl */ `
         #include <common>
         #include <logdepthbuf_pars_vertex>
-        uniform vec4 uAtm[6]; uniform float uTime; uniform sampler2D uMask; uniform vec2 uCorner;
+        uniform vec4 uAtm[8]; uniform float uTime; uniform sampler2D uMask; uniform vec2 uCorner;
         varying vec2 vSea; varying vec3 vAt; varying float vSwell;
         ${SWELL_GLSL}
         void main() {

@@ -1850,7 +1850,7 @@ export class ArcadeWorld extends World {
     let best: Plane | null = null, near = range;
     for (const p of this.enemiesOf(q.side)) {
       const d = p.alive ? p.pos.distanceTo(q.pos) * (p === this.player ? 0.8 : 1) : Infinity;
-      if (d < near) [best, near] = [p, d];
+      if (d < near && !(d > 250 && this.choice.clouds.fogged(q.pos, p.pos))) [best, near] = [p, d];
     }
     return best && { p: best, d: near };
   }

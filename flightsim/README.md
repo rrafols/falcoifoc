@@ -84,7 +84,7 @@ The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. 
 - `src/weather.ts` blends the look of the air, the light and the ground. Above the clouds the sky is always clear, whatever
   falls below them. Rain darkens the ground; snow lies where it is flat; storms have lightning.
 - Fog lies over the lowest ground around, some 130 m deep; hills and towers stick out of it, and over it the sky is clear.
-  It is part of the haze in `src/sky.ts`, worked out along each line of sight, and so are the rainbows: opposite the sun in
+  Mist is the same, thinner and deeper. It is part of the haze in `src/sky.ts`, worked out along each line of sight, and so are the rainbows: opposite the sun in
   sunny showers, and for a minute and a half when the sun comes out after rain. By day the sun is so high that they are seen
   only looking down; at dawn and dusk they stand in the sky.
 - `src/clouds.ts` draws clouds with a volume, at low resolution. Their height follows the average height of the land

@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { DAY_SUN, HORIZON, SUN_DIR, uAtm, ZENITH } from './sky';
 
 /** Clear: hardly a cloud, as in the photos. */
-export type WeatherId = 'clear' | 'sunny' | 'cloudy' | 'low' | 'fog' | 'showers' | 'rain' | 'storm' | 'snow';
-export const WEATHERS: WeatherId[] = ['clear', 'sunny', 'cloudy', 'low', 'fog', 'showers', 'rain', 'storm', 'snow'];
+export type WeatherId = 'clear' | 'sunny' | 'cloudy' | 'low' | 'mist' | 'fog' | 'showers' | 'rain' | 'storm' | 'snow';
+export const WEATHERS: WeatherId[] = ['clear', 'sunny', 'cloudy', 'low', 'mist', 'fog', 'showers', 'rain', 'storm', 'snow'];
 
 /** Time of day. */
 export type TimeId = 'day' | 'dawn' | 'dusk' | 'night';
@@ -50,6 +50,7 @@ const LOOKS: Record<WeatherId, Look> = {
   sunny: { ...CLEAR, heaps: 0.4 },
   cloudy: { ...CLEAR, horizon: '#b7c1cb', zenith: '#8296ab', cloud: '#a7b0ba', fog: 3e-5, sun: 0.35, cover: 0.8, heaps: 0.66, light: 0.5, ambient: 0.98, waves: 1.15, wind: 6, gust: 0.15 },
   low: { ...CLEAR, horizon: '#aeb7bf', zenith: '#8b97a3', cloud: '#939ca5', fog: 9e-5, sun: 0.1, cover: 1, heaps: 0.8, light: 0.25, ambient: 0.92, waves: 1.1, wind: 4, gust: 0.1 },
+  mist: { ...CLEAR, horizon: '#c0cad3', zenith: '#6f93b8', fog: 2e-5, sun: 0.6, light: 0.68, ambient: 0.95, waves: 0.8, wind: 1.5, mist: 0.22 },
   // Only what it is like inside: over it the sky is clear.
   fog: { ...CLEAR, horizon: '#bcc4ca', zenith: '#a9b3bc', sun: 0.15, light: 0.25, ambient: 0.95, wet: 0.25, waves: 0.6, wind: 1.5, mist: 1 },
   // Rain and sunshine at once.
@@ -59,7 +60,7 @@ const LOOKS: Record<WeatherId, Look> = {
   snow: { ...CLEAR, horizon: '#c0c7ce', zenith: '#a3acb5', cloud: '#aab2ba', fog: 2.2e-4, sun: 0.05, cover: 1, heaps: 0.78, light: 0.2, ambient: 0.95, snow: 1, waves: 1.1, fall: 1, flakes: 1, wind: 7, gust: 0.35 },
 };
 /** Height of the clouds over the land around, m. */
-export const CLOUD_HEIGHT: Record<WeatherId, number> = { clear: 1400, sunny: 1400, cloudy: 1200, low: 200, fog: 1400, showers: 1100, rain: 950, storm: 950, snow: 950 };
+export const CLOUD_HEIGHT: Record<WeatherId, number> = { clear: 1400, sunny: 1400, cloudy: 1200, low: 200, mist: 1400, fog: 1400, showers: 1100, rain: 950, storm: 950, snow: 950 };
 /** What stays of a weather above its clouds: they and the ground are as they are, the rest is a clear sky. */
 const above = (l: Look): Look => ({ ...CLEAR, heaps: l.heaps, snow: l.snow, wet: l.wet, waves: l.waves, wind: l.wind, gust: l.gust, lightning: l.lightning, fog: l.fog * 0.1, mist: l.mist });
 const COLOURS = ['horizon', 'zenith', 'cloud', 'glow', 'beam'] as const;
@@ -175,7 +176,7 @@ export class Weather extends THREE.Group {
     blend(this.low, this.from[0], this.to[0], k);
     blend(this.high, this.from[1], this.to[1], k);
     // Out of the fog the sky is clear at once; out of the clouds, little by little.
-    blend(now, this.low, this.high, THREE.MathUtils.lerp(THREE.MathUtils.smoothstep(z, 350, 1250), THREE.MathUtils.smoothstep(camera.position.z - this.mistTop, -70, 50), Math.min(1, this.low.mist * 2)));
+    blend(now, this.low, this.high, THREE.MathUtils.lerp(THREE.MathUtils.smoothstep(z, 350, 1250), THREE.MathUtils.smoothstep(camera.position.z - this.mistTop, -70, 50), Math.min(1, this.low.mist * 5)));
     this.after = Math.max(0, this.after - dt);
     now.bow = Math.max(now.bow, THREE.MathUtils.smoothstep(this.after, 0, LINGER * 0.6) * k * (1 - THREE.MathUtils.smoothstep(z, 100, 900)));
     this.drift = (this.drift + now.wind * dt) % 1e5;

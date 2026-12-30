@@ -246,7 +246,7 @@ function updateWeather(dt: number, frame: number) {
     const land = known.reduce((s, h) => s + Math.max(0, h), 0) / known.length;
     const wanted = THREE.MathUtils.clamp(land + CLOUD_HEIGHT[weather.kind], weather.kind === 'low' ? 200 : 1000, 3700), most = settling > 0 ? Infinity : (8 + aircraft.speed * 0.05) * (changing > 0 ? 12 : 1) * dt;
     // The fog fills the low ground: the hills around stick out of it.
-    const low = known.map((h) => Math.max(0, h)).sort((a, b) => a - b)[Math.floor(known.length * 0.3)] + 130;
+    const low = known.map((h) => Math.max(0, h)).sort((a, b) => a - b)[Math.floor(known.length * 0.3)] + (weather.kind === 'mist' ? 280 : 130);
     weather.mistTop += settling > 0 || weather.now.mist < 0.02 ? low - weather.mistTop : THREE.MathUtils.clamp(low - weather.mistTop, -6 * dt, 6 * dt);
     changing -= dt;
     weather.land = land;

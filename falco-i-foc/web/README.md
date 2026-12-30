@@ -94,9 +94,18 @@ mouse, keys 1 to 3 or gamepad, while the battle waits. They last until the game 
 |---|---|---|
 | Sunny | everything | none |
 | Cloudy | 6 km | light gusts |
+| Low clouds | 5 km | the clouds hang at the height of the fight |
+| Mist | 7 km, some 3 km through it | a thin layer over the lowest ground |
+| Fog | 12 km, some 500 m in it | a thick layer, some 120 m deep; missiles lock from 15% closer |
+| Sunny showers | 6 km | light gusts, guns cool a little faster; a rainbow opposite the sun |
 | Rain | 2.7 km | gusts, missiles lock from 20% closer, guns cool faster |
 | Thunderstorm | 2.1 km | strong gusts, missiles lock from 35% closer, lightning hits those near the ceiling |
 | Snow | 1.7 km | gusts, missiles lock from 30% closer, ice that slows you until you boost |
+
+Fog hides everyone alike: enemy pilots lose you in it, and guns on the ground don't aim through it (`fogged` in
+`src/clouds.ts`). It isn't offered where there is something to attack on the ground or a battery to man (`noFog` in
+`src/main.ts`), which get mist instead, and doesn't come by itself when the weather changes. The daily challenge keeps its
+five weathers, so that no day's changes. A rainbow also stays for a minute when the sun comes out after rain.
 
 Enemies farther away than that have no marker, but bombers do and the map still shows everyone. Gusts shake all
 aircraft and spoil the enemy's aim too.

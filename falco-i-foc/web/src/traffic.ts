@@ -171,7 +171,7 @@ class Coast extends THREE.Group {
     fragmentShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_fragment>
-      uniform vec4 uAtm[6];
+      uniform vec4 uAtm[8];
       varying vec3 vN, vV; varying float vAlong;
       void main() {
         #include <logdepthbuf_fragment>

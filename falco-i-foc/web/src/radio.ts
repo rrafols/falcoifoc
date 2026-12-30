@@ -81,7 +81,7 @@ export class Radio {
   }
 
   weather(id: WeatherId): void {
-    const text = { sunny: 'The sky is clearing.', cloudy: 'Clouds coming in.', rain: 'Rain on its way. You will see them later than usual.', storm: 'Thunderstorm! Stay low, lightning strikes high up.', snow: 'Snow. Boost now and then to melt the ice.' }[id];
+    const text = { sunny: 'The sky is clearing.', cloudy: 'Clouds coming in.', low: 'Low clouds coming in. Watch who hides in them.', mist: 'Mist settling over the low ground.', fog: 'Fog on the ground. They won’t see you in it.', showers: 'Showers, with the sun still out.', rain: 'Rain on its way. You will see them later than usual.', storm: 'Thunderstorm! Stay low, lightning strikes high up.', snow: 'Snow. Boost now and then to melt the ice.' }[id];
     this.say('weather', t(text), 2);
   }
 
