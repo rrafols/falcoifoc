@@ -41,7 +41,7 @@ Requirements: Node 20+ and a WebGL2 browser. Building data also needs PDAL and G
 
 ### GitHub Pages
 
-`docs/` has a build of each app in its own folder and a start page (`docs/index.html`, written by hand),
+`docs/` has a build of each app in its own folder and a start page (`docs/index.html`, written by hand, with its pictures in `docs/home/`),
 committed so GitHub Pages can serve them. Rebuild an app after changing it:
 
 ```sh

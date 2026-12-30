@@ -24,6 +24,9 @@ https://creativecommons.org/licenses/by/4.0/):
     Open Data BCN, CC BY 4.0, https://opendata-ajuntament.barcelona.cat/; heights, widths and the
     ground from LiDAR territorial v3r1; transformed. All other trees, there and in Girona, Tarragona,
     Vilanova, Núria and Montserrat, are from that LiDAR alone)
+  - docs/home/  (pictures of both games on the start page: ground photos PNOA, CC BY 4.0
+    scne.es (IGN Spain), and ICGC; 3D cities and elevation ICGC; elevation Mapterhorn; streets
+    and railways © OpenStreetMap contributors)
   - docs/flightsim/regions/pedraforca.dem.bin  (elevation grid of Pedraforca, from
     LiDAR territorial v3r1)
   - any other COPC point clouds and elevation grids built by the scripts

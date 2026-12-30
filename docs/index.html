@@ -2,22 +2,116 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Flying over Catalonia</title>
-    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Falcó &amp; Foc · Air combat over Catalonia</title>
+    <meta name="description" content="Falcó &amp; Foc: an arcade air combat game over the real mountains, coast and cities of Catalonia. Free, in the browser. With a flight sim to explore them in peace." />
+    <meta name="theme-color" content="#15111a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Falcó &amp; Foc" />
+    <meta property="og:description" content="Air combat over Catalonia. Free, in your browser." />
+    <meta property="og:url" content="https://falcoifoc.cat/" />
+    <meta property="og:image" content="https://falcoifoc.cat/home/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2c1 6 8 9 8 17a8 8 0 0 1-16 0c0-4 2-6 3-9 1 2 2 3 3 3 1-3 0-7 2-11z' fill='%23e8542a'/%3E%3C/svg%3E" />
+    <link rel="preload" as="image" href="home/hero.webp" media="(min-width: 701px)" />
+    <link rel="preload" as="image" href="home/hero-small.webp" media="(max-width: 700px)" />
     <style>
-      body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 16px; padding: 24px; box-sizing: border-box; background: #10181f; color: #dfe7ee; font: 16px/1.5 system-ui, sans-serif; }
-      h1 { margin: 0; font-size: 26px; }
-      a { display: block; max-width: 460px; padding: 16px 20px; border: 1px solid #35495a; border-radius: 8px; background: #1b2833; color: inherit; text-decoration: none; }
-      a:hover, a:focus-visible { border-color: #ffd166; }
-      a.plain { display: inline; padding: 0; border: 0; background: none; color: #8ecbff; }
-      b { display: block; font-size: 18px; color: #ffd166; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #15111a; color: #f1e9e2; font: 17px/1.6 system-ui, -apple-system, sans-serif; }
+      a { color: inherit; } img { display: block; max-width: 100%; height: auto; }
+      :focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
+      .wrap { width: min(1160px, 100% - 40px); margin: 0 auto; }
+      .hero { position: relative; min-height: min(100svh, 980px); display: flex; flex-direction: column; background: #15111a url(home/hero.webp) 50% 60% / cover; }
+      .hero::after { content: ''; position: absolute; inset: 0 0 -1px; background: linear-gradient(#15111a99, #15111a00 22%, #15111a00 40%, #15111acc 82%, #15111a 99%); }
+      .hero > * { position: relative; z-index: 1; }
+      nav { display: flex; justify-content: flex-end; gap: 4px; padding: 14px 0; }
+      nav button { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: #fff; font: inherit; font-size: 15px; cursor: pointer; text-shadow: 0 1px 6px #0009; }
+      nav button[aria-pressed=true] { border-color: #ffd166; }
+      .first { margin-top: auto; padding-bottom: clamp(32px, 7vh, 72px); }
+      h1 { margin: 0; } h1 img { width: min(700px, 100%); height: auto; filter: drop-shadow(0 3px 14px #000a); }
+      .lead { max-width: 34em; margin: 18px 0 26px; font-size: clamp(18px, 2vw, 22px); line-height: 1.5; text-shadow: 0 1px 8px #000b; }
+      .play { display: inline-block; padding: 15px 44px; border-radius: 6px; background: #b9281f; color: #fff; font-size: 20px; font-weight: 650; text-decoration: none; }
+      .play:hover { background: #d1352a; }
+      .note { margin: 14px 0 0; color: #dccfc6; font-size: 15px; }
+      .shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin: 28px auto 0; padding: 0; list-style: none; }
+      .shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
+      .shots b { display: block; margin-top: 12px; color: #ffd166; font-weight: 600; } .shots span { display: block; color: #cfc4bd; font-size: 15px; line-height: 1.5; }
+      .sim { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(24px, 4vw, 56px); align-items: center; margin-top: clamp(64px, 10vw, 120px); }
+      .sim img { width: 100%; border-radius: 6px; }
+      h2 { margin: 0 0 8px; font-size: clamp(24px, 3vw, 32px); line-height: 1.2; } .sim p { margin: 0 0 22px; color: #cfc4bd; }
+      .explore { display: inline-block; padding: 11px 26px; border: 1px solid #8ecbff; border-radius: 6px; color: #8ecbff; font-weight: 600; text-decoration: none; } .explore:hover { background: #8ecbff; color: #10181f; }
+      footer.wrap { margin-top: clamp(64px, 10vw, 120px); padding: 24px 0 40px; border-top: 1px solid #ffffff1f; color: #a99d97; font-size: 13px; } footer p { margin: 0 0 8px; } .links { font-size: 15px; } .links a { margin-right: 18px; color: #dccfc6; }
+      @media (max-width: 900px) { .shots { grid-template-columns: 1fr 1fr; } .sim { grid-template-columns: 1fr; } }
+      @media (max-width: 700px) { .hero { background-image: url(home/hero-small.webp); } .play { display: block; text-align: center; } }
+      @media (max-width: 460px) { .shots { grid-template-columns: 1fr; } }
     </style>
   </head>
   <body>
-    <h1>Flying over Catalonia</h1>
-    <a href="flightsim/"><b>Flight sim</b>Explore the country at your own pace, with 3D towns and guided routes.</a>
-    <a href="combat/"><b>Air combat</b>An arcade fight between two squadrons, over Barcelona and the mountains.</a>
-    <small><a class="plain" href="privacy.html">Privacy</a> · <a class="plain" href="https://github.com/rrafols/cat_flight_sim">GitHub</a></small>
+    <header class="hero">
+      <nav class="wrap" aria-label="Language">
+        <button type="button" data-lang="ca" lang="ca">Català</button>
+        <button type="button" data-lang="es" lang="es">Español</button>
+        <button type="button" data-lang="en" lang="en">English</button>
+      </nav>
+      <div class="wrap first">
+        <h1><img src="home/logo.webp" width="1400" height="223" alt="Falcó &amp; Foc" /></h1>
+        <p class="lead" data-t="lead">Air combat over the real Catalonia: Pedraforca, Montserrat, the Costa Brava and the rooftops of Barcelona in 3D.</p>
+        <a class="play" href="combat/" data-t="play">Play</a>
+        <p class="note" data-t="note">Free, in your browser. Nothing to install, no ads.</p>
+      </div>
+    </header>
+    <main>
+      <ul class="shots wrap">
+        <li><img src="home/bombers.webp" width="900" height="506" loading="lazy" alt="" /><b data-t="a">Stop the bombers</b><span data-t="a2">Missions, a campaign, endless waves, and fights with up to 150 aircraft.</span></li>
+        <li><img src="home/gorge.webp" width="900" height="506" loading="lazy" alt="" /><b data-t="b">Twenty aircraft</b><span data-t="b2">From the biplanes of 1936 to the first jets. Arcade or realistic flight.</span></li>
+        <li><img src="home/ship.webp" width="900" height="506" loading="lazy" alt="" /><b data-t="c">Falcó or Foc</b><span data-t="c2">Choose your side: attack the convoys and airfields, or defend them.</span></li>
+        <li><img src="home/train.webp" width="900" height="506" loading="lazy" alt="" /><b data-t="d">Any sky</b><span data-t="d2">Sun, rain, storms and snow, from dawn to a night of lit streets.</span></li>
+      </ul>
+      <section class="wrap sim">
+        <a href="flightsim/" tabindex="-1" aria-hidden="true"><img src="home/flightsim.webp" width="1400" height="788" loading="lazy" alt="" /></a>
+        <div>
+          <h2 data-t="sim">Rather just fly?</h2>
+          <p data-t="sim2">The flight sim has no enemies and no crashes: all of Catalonia to explore at your own pace, with 3D towns, mountains measured by laser and a guided route.</p>
+          <a class="explore" href="flightsim/" data-t="explore">Open the flight sim</a>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <p class="links"><a href="privacy.html" data-t="privacy">Privacy</a><a href="https://github.com/rrafols/cat_flight_sim">GitHub</a></p>
+      <p data-t="credits">Pictures made with the games’ own engines. Ground photos: PNOA, CC BY 4.0 scne.es (IGN Spain), and © ICGC. 3D cities: © ICGC. Elevation: © ICGC, © Mapterhorn. Streets and railways: © OpenStreetMap contributors.</p>
+    </footer>
+    <script>
+      const TEXTS = {
+        ca: {
+          lead: 'Combat aeri sobre la Catalunya real: el Pedraforca, Montserrat, la Costa Brava i les teulades de Barcelona en 3D.', play: 'Juga', note: 'Gratis, al navegador. Sense instal·lar res i sense anuncis.',
+          a: 'Atura els bombarders', a2: 'Missions, una campanya, onades sense fi i combats de fins a 150 avions.', b: 'Vint avions', b2: 'Dels biplans de 1936 als primers reactors. Vol arcade o realista.',
+          c: 'Falcó o Foc', c2: 'Tria bàndol: ataca els combois i els aeròdroms, o defensa’ls.', d: 'Qualsevol cel', d2: 'Sol, pluja, tempestes i neu, de l’alba a una nit de carrers il·luminats.',
+          sim: 'Prefereixes només volar?', sim2: 'El simulador de vol no té enemics ni accidents: tota Catalunya per explorar al teu ritme, amb pobles en 3D, muntanyes mesurades amb làser i una ruta guiada.', explore: 'Obre el simulador de vol', privacy: 'Privacitat',
+          credits: 'Imatges fetes amb els motors dels mateixos jocs. Fotos del terreny: PNOA, CC BY 4.0 scne.es (IGN), i © ICGC. Ciutats en 3D: © ICGC. Relleu: © ICGC, © Mapterhorn. Carrers i vies: © col·laboradors d’OpenStreetMap.', title: 'Falcó & Foc · Combat aeri sobre Catalunya',
+        },
+        es: {
+          lead: 'Combate aéreo sobre la Cataluña real: el Pedraforca, Montserrat, la Costa Brava y los tejados de Barcelona en 3D.', play: 'Jugar', note: 'Gratis, en el navegador. Sin instalar nada y sin anuncios.',
+          a: 'Detén a los bombarderos', a2: 'Misiones, una campaña, oleadas sin fin y combates de hasta 150 aviones.', b: 'Veinte aviones', b2: 'De los biplanos de 1936 a los primeros reactores. Vuelo arcade o realista.',
+          c: 'Falcó o Foc', c2: 'Elige bando: ataca los convoyes y los aeródromos, o defiéndelos.', d: 'Cualquier cielo', d2: 'Sol, lluvia, tormentas y nieve, del alba a una noche de calles iluminadas.',
+          sim: '¿Prefieres solo volar?', sim2: 'El simulador de vuelo no tiene enemigos ni accidentes: toda Cataluña para explorar a tu ritmo, con pueblos en 3D, montañas medidas con láser y una ruta guiada.', explore: 'Abrir el simulador de vuelo', privacy: 'Privacidad',
+          credits: 'Imágenes hechas con los motores de los propios juegos. Fotos del terreno: PNOA, CC BY 4.0 scne.es (IGN), y © ICGC. Ciudades en 3D: © ICGC. Relieve: © ICGC, © Mapterhorn. Calles y vías: © colaboradores de OpenStreetMap.', title: 'Falcó & Foc · Combate aéreo sobre Cataluña',
+        },
+        en: { title: document.title },
+      };
+      const parts = [...document.querySelectorAll('[data-t]')];
+      for (const el of parts) TEXTS.en[el.dataset.t] = el.textContent;
+      function speak(lang) {
+        for (const el of parts) el.textContent = TEXTS[lang][el.dataset.t];
+        document.documentElement.lang = lang;
+        document.title = TEXTS[lang].title;
+        document.querySelector('.links a').href = `privacy.html#${lang}`;
+        for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+      }
+      for (const b of document.querySelectorAll('nav button')) b.onclick = () => { speak(b.dataset.lang); history.replaceState(null, '', `#${b.dataset.lang}`); };
+      // The language in the address, the one chosen in the combat game, or the browser's.
+      let chosen;
+      try { chosen = JSON.parse(localStorage.getItem('combat')).lang; } catch { /* never played */ }
+      speak([location.hash.slice(1), chosen, ...(navigator.languages ?? []).map((l) => l.slice(0, 2)), 'en'].find((l) => Object.hasOwn(TEXTS, l ?? '')));
+    </script>
   </body>
 </html>
