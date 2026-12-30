@@ -15,6 +15,7 @@ import { CLOUD_HEIGHT, TIMES, Weather, WEATHERS, type TimeId, type WeatherId } f
 import { AutoQuality, SceneOutput } from './output';
 import { Minimap } from './minimap';
 import { WORLD_ORIGIN, fromUTM, toUTM } from './geo';
+import * as statistics from '../../shared/analytics';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -183,6 +184,19 @@ $<HTMLInputElement>('invert').addEventListener('change', (e) => {
   input.invertPitch = (e.target as HTMLInputElement).checked;
 });
 
+// ---------- Visit statistics ----------
+statistics.ask({
+  question: 'May we count visits with Google Analytics? It uses cookies, and tells Google which places and routes are flown, on what kind of device and roughly from where. There are no ads, and the flight sim is the same without it.',
+  yes: 'Accept', no: 'No, thanks', more: 'How Google uses the data',
+});
+$('statistics-row').hidden = !statistics.available;
+{
+  const box = $<HTMLInputElement>('statistics');
+  box.checked = statistics.counting();
+  box.addEventListener('change', () => statistics.allow(box.checked));
+  statistics.changed(() => (box.checked = statistics.counting()));
+}
+
 // ---------- Weather and time of day ----------
 const weatherSel = $<HTMLSelectElement>('weather'), timeSel = $<HTMLSelectElement>('time');
 function setWeather(id: WeatherId, time: TimeId, gradually = true) {
@@ -259,6 +273,7 @@ function startRoute(i: number) {
   camInit = false;
   routeSel.value = String(i);
   minimap.route = guide.points;
+  statistics.count('route_start', { route: r.name });
   toast(`<b>${r.name}</b><br>${r.waypoints[0].name} → <b>${r.waypoints[1].name}</b><br><small>Follow the arrow · N skips a waypoint · Space toggles turbo ×32</small>`, 5000);
 }
 function stopRoute() {
@@ -270,11 +285,15 @@ function stopRoute() {
 guide.onReach = (wp, next) => {
   const st = guide.current;
   if (next) toast(`✓ <b>${wp.name}</b><br>Next: <b>${next.name}</b>`);
-  else toast(`🏁 <b>${guide.route!.name}</b> complete<br>${wp.name} · ${st ? fmtTime(st.elapsed) : ''}`, 8000);
+  else {
+    statistics.count('route_end', { route: guide.route!.name });
+    toast(`🏁 <b>${guide.route!.name}</b> complete<br>${wp.name} · ${st ? fmtTime(st.elapsed) : ''}`, 8000);
+  }
 };
 
-function goTo(i: number) {
+function goTo(i: number, chosen = true) {
   const p = PLACES[i];
+  if (chosen) statistics.count('place_visit', { place: p.name });
   const [E, N] = toUTM(p.lat, p.lon);
   aircraft.reset(new THREE.Vector3(E - WORLD_ORIGIN[0], N - WORLD_ORIGIN[1], p.alt), p.heading, 60);
   resetClouds();
@@ -493,7 +512,7 @@ function tick(now: number) {
   updateMinimap();
 }
 
-goTo(0);
+goTo(0, false);
 requestAnimationFrame(tick);
 void loadRegions();
 

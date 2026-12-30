@@ -20,6 +20,7 @@
       #menu { bottom: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 230px; }
       #menu label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       #menu select, #menu input[type=range] { width: 150px; }
+      #statistics-row[hidden] { display: none !important; }
       #help { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 460px; line-height: 1.7; }
       #help kbd { background: #1e2a36; border: 1px solid #3a4a5a; border-radius: 3px; padding: 0 5px; }
       #help h3 { margin: 0 0 6px; }
@@ -76,6 +77,7 @@
       <label>LiDAR trees &amp; buildings <input id="points" type="checkbox" checked /></label>
       <label>3D cities (ICGC) <input id="cities" type="checkbox" checked /></label>
       <label>Invert pitch <input id="invert" type="checkbox" /></label>
+      <label id="statistics-row" hidden>Visit statistics <input id="statistics" type="checkbox" title="Google Analytics" /></label>
     </div>
     <div id="help" class="panel">
       <h3>Catalonia flight · exploration mode</h3>

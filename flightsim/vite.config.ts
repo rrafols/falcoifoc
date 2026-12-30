@@ -6,5 +6,5 @@ export default defineConfig({
   plugins: [smallShaders(parseSync), version({ root: import.meta.dirname, name: 'Flight sim' })],
   worker: { format: 'es', plugins: () => [smallShaders(parseSync)] },
   optimizeDeps: { include: ['laz-perf/lib/worker/laz-perf.js'] },
-  server: { port: 5174 },
+  server: { port: 5174, fs: { allow: ['.', '../shared'] } },
 });

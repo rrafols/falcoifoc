@@ -9,6 +9,7 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #c3d3e2; color: #eef3f8; font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; }
       #app canvas { display: block; outline: none; }
       [hidden] { display: none !important; }
+      body.flying #statistics-question, #title:not([hidden]) ~ #statistics-question { display: none; }
       .screen { position: fixed; inset: 0; background: rgba(12, 17, 22, 0.55); overflow: auto; }
       .sheet { max-width: 1080px; margin: 4vh auto; background: rgba(18, 25, 32, 0.93); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 22px 26px; }
       h1 { font-size: 24px; margin: 0 0 2px; } h2 { font-size: 19px; margin: 0; } h3 { font-size: 14px; margin: 16px 0 6px; color: #ffd166; }
@@ -299,6 +300,10 @@
           <label><span data-t>Graphics quality</span> <button id="quality" type="button"></button></label>
           <button id="fullscreen" data-t>Full screen</button>
           <p id="q-now" class="dim small"></p>
+        </div>
+        <div id="s-statistics" hidden>
+          <h3 data-t>Privacy</h3>
+          <div class="grid"><label><span data-t>Visit statistics (Google Analytics)</span> <input id="statistics" type="checkbox" /></label></div>
         </div>
         <h3 class="no-touch" data-t>Keys</h3>
         <div id="keys" class="no-touch"></div>

@@ -58,6 +58,7 @@ import { paleRock, Terrain, terrainUniforms } from './terrain/terrain';
 import { runUploads } from './uploads';
 import { TouchControls, wholeScreen } from './touch';
 import { elongation, phaseIcon } from './moon';
+import * as statistics from '../../../shared/analytics';
 import { TIMES, Weather, WEATHERS, type TimeId, type WeatherId } from './weather';
 import { World, type WorldEvents } from './world';
 
@@ -526,6 +527,13 @@ async function startBattle(): Promise<void> {
   face(world.player!);
   if (!quick) hud.announce(`${tb(battle.name)}\n${tb(battle.orders[mySide()])}`, arcade ? 3 : 9);
   show('flying');
+  statistics.count('battle_start', aboutBattle());
+}
+
+/** For the statistics. */
+const aboutBattle = () => ({ battle: isDaily() ? 'daily' : battle.id, flight: realistic() ? 'realistic' : 'arcade', aircraft: myPlane(), quality: auto.mode });
+function countEnd(result: string): void {
+  if (world) statistics.count('battle_end', { ...aboutBattle(), result, seconds: Math.round(world.time), ...(world instanceof ArcadeWorld ? { wave: world.wave } : {}) });
 }
 
 /** Looks where the aircraft is going; a gunner, at what comes from behind. */
@@ -578,7 +586,10 @@ function tally(): void {
 
 function show(m: Mode): void {
   mode = m;
-  if (m === 'over') tally();
+  if (m === 'over') {
+    tally();
+    countEnd(world!.outcome === 'won' ? 'won' : 'lost');
+  }
   $('choice').hidden = m !== 'flying' || !choosing;
   if (m !== 'flying') radio.hush();
   $('menu').hidden = m !== 'menu';
@@ -1160,11 +1171,20 @@ function speakIn(lang: Lang): void {
   screenPad?.label();
   markLanguage();
   drawMenu();
+  askStatistics();
   if (mode === 'paused') show('paused');
 }
 markLanguage();
+const askStatistics = () => statistics.ask({
+  question: t('May we count visits with Google Analytics? It uses cookies, and tells Google which battles are played, on what kind of device and roughly from where. There are no ads, and the game is the same without it.'),
+  yes: t('Accept'), no: t('No, thanks'), more: t('How Google uses the data'),
+});
+askStatistics();
+$('s-statistics').hidden = !statistics.available;
+$('statistics').onchange = () => statistics.allow($<HTMLInputElement>('statistics').checked);
 const openSettings = () => {
   $('settings').hidden = false;
+  $<HTMLInputElement>('statistics').checked = statistics.counting();
   drawQuality();
   $('s-close').focus();
 };
@@ -1217,6 +1237,7 @@ $('quit').onclick = leave;
 function leave(): void {
   gains = null;
   const counted = mode === 'over';
+  if (!counted) countEnd('left');
   closeWorld();
   show('menu');
   if (inCampaign()) {

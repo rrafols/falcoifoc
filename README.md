@@ -60,6 +60,13 @@ The builds use relative paths. The flight sim's copies the 3D city index, and ke
 under 50 MB (point clouds are left out). To publish: repository **Settings → Pages → Build and
 deployment → Deploy from a branch → `main` / `/docs`**.
 
+### Visit statistics
+
+`shared/analytics.ts` can count visits with Google Analytics on the published site, and which battles, places and
+routes are played. It is off while `ID` there is empty. Nothing is loaded from Google until the player accepts, and it
+can be turned off in the settings. It only works on the addresses in `HOSTS`: if you publish your own copy, use your own
+ID and address, or leave it empty.
+
 ## Data that is not in the repository
 
 LiDAR tiles and everything derived from them are several GB, so `.gitignore` keeps them out:
@@ -90,6 +97,7 @@ Coordinates throughout are ETRS89 / UTM zone 31N (EPSG:25831), the CRS of the IC
 ├── falco-i-foc/          arcade air combat
 │   ├── web/              browser game: terrain, aircraft models, flight, computer pilots, battles
 │   └── ios/              iPhone and iPad app, with data exported from web/
+├── shared/               code used by both web apps (visit statistics)
 └── scripts/              Vite plugins shared by flightsim/ and falco-i-foc/web/
 ```
 
