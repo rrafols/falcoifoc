@@ -93,7 +93,7 @@ The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. 
 - They look different, but the aircraft flies the same: there is no wind or turbulence.
 - On a Mac they add about 3 ms a frame to a clear day's 6–8; Auto quality also lowers the clouds' resolution.
 
-The three files come from `combat/` and have changed since; fixes have to be carried over by hand.
+The three files come from `falco-i-foc/web/` and have changed since; fixes have to be carried over by hand.
 
 ## Adding a LiDAR region
 

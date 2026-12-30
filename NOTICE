@@ -11,16 +11,16 @@ ICGC geoinformation and are distributed under the Creative Commons
 Attribution 4.0 International licence (CC BY 4.0,
 https://creativecommons.org/licenses/by/4.0/):
 
-  - flightsim/public/cities/ and combat/public/cities/  (index of ICGC's 3D city model tilesets,
+  - flightsim/public/cities/ and falco-i-foc/web/public/cities/  (index of ICGC's 3D city model tilesets,
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
-  - combat/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
+  - falco-i-foc/web/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
     buildings of Vilanova, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro,
     transformed)
-  - combat/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
+  - falco-i-foc/web/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
     General del Catastro, transformed; heights from LiDAR territorial v3r1 and colours from the 3D
     city model, both ICGC)
-  - combat/public/trees/  (trees of Barcelona: places and species from the Ajuntament de Barcelona,
+  - falco-i-foc/web/public/trees/  (trees of Barcelona: places and species from the Ajuntament de Barcelona,
     Open Data BCN, CC BY 4.0, https://opendata-ajuntament.barcelona.cat/; heights, widths and the
     ground from LiDAR territorial v3r1; transformed. All other trees, there and in Girona, Tarragona,
     Vilanova, Núria and Montserrat, are from that LiDAR alone)
@@ -49,19 +49,19 @@ The following are NOT covered by the Apache License. They are derived from
 OpenStreetMap and are made available under the Open Database License (ODbL)
 1.0, https://opendatacommons.org/licenses/odbl/1-0/:
 
-  - combat/public/roads/  (roads and streets for the cars)
-  - combat/public/rails/  (railway lines and stations)
-  - combat/public/lamps/ and combat/src/floodlit.ts  (street lamps placed along
+  - falco-i-foc/web/public/roads/  (roads and streets for the cars)
+  - falco-i-foc/web/public/rails/  (railway lines and stations)
+  - falco-i-foc/web/public/lamps/ and falco-i-foc/web/src/floodlit.ts  (street lamps placed along
     the streets, main roads, outlines of floodlit places)
-  - combat/public/water/  (distance to the shore, from coastlines and water)
+  - falco-i-foc/web/public/water/  (distance to the shore, from coastlines and water)
   - flightsim/public/lamps/  (street lamps placed along the streets, floodlit
     places, runways and other lights; from an extract by Geofabrik)
-  - ios/Packages/Terrain/Sources/Terrain/Lamps/  (from combat/public/lamps/)
+  - falco-i-foc/ios/Packages/Terrain/Sources/Terrain/Lamps/  (from falco-i-foc/web/public/lamps/)
   - the copies of these files in the builds under docs/
 
 Changes: selected, reprojected to ETRS89 / UTM 31N, simplified and converted to
 compact formats; the lamps are placed at regular distances, not surveyed. The
-scripts that make them are combat/scripts/build-roads.mjs, build-rails.mjs,
+scripts that make them are falco-i-foc/web/scripts/build-roads.mjs, build-rails.mjs,
 build-lamps.mjs and build-water.py, and flightsim/scripts/build-lamps.mjs.
 If you publish a changed version of these files, the ODbL asks you to offer it
 under the ODbL too.
@@ -72,7 +72,7 @@ Orthophotos of France: IGN, Géoplateforme, Licence Ouverte / Open Licence 2.0.
 Elevation: Mapterhorn (https://mapterhorn.com/attribution), including IGN Spain
 MDT (CC BY 4.0 scne.es), IGN France RGE ALTI and LiDAR HD (Licence Ouverte 2.0)
 and Copernicus GLO-30.
-Aerial photos of 1956-57 and PNOA orthophotos in combat/: IGN Spain, CC BY 4.0
+Aerial photos of 1956-57 and PNOA orthophotos in falco-i-foc/: IGN Spain, CC BY 4.0
 scne.es, combined and coloured.
 Global elevation from AWS Terrain Tiles (https://registry.opendata.aws/terrain-tiles/);
 see that page for the attribution of its sources.

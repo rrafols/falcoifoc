@@ -1,7 +1,13 @@
 # Catalonia LiDAR: point-cloud viewers and flight sim
 
+Two different games and a tool share this repository:
+
+- **Flight sim** (`flightsim/`): explore Catalonia at your own pace. No fighting.
+- **Falcó & Foc** (`falco-i-foc/`): an arcade air combat game, for the browser (`web/`) and for iPhone and iPad (`ios/`).
+- **LiDAR viewer** (`viewer/`, and two copies of it for other data).
+
 Browser apps (three.js, WebGL2, TypeScript, Vite) built around the ICGC's open LiDAR data for
-Catalonia. Each app is a separate npm project with its own README.
+Catalonia. Each web app is a separate npm project with its own README.
 
 | App | Port | What it is |
 |---|---|---|
@@ -9,7 +15,8 @@ Catalonia. Each app is a separate npm project with its own README.
 | [`viewer2/`](viewer2/README.md) | 5175 | Copy of the viewer for a single tile (393563, Vilanova i la Geltrú, 16.1 M points). |
 | [`viewer3/`](viewer3/README.md) | 5176 | Copy of the viewer for 64 older ICGC "lidarcat v01" 2 km tiles (2015, no RGB). |
 | [`flightsim/`](flightsim/README.md) | 5174 | Arcade flight over all of Catalonia: streamed elevation and orthophotos, LiDAR detail regions (Pedraforca, Vilanova), ICGC 3D city models for 30 towns, guided routes, minimap, weather and time of day. Photos and elevation also cover Aragon, Valencia, the Balearics, Andorra and southern France. |
-| [`combat/`](combat/README.md) | 5177 | Arcade air combat between two fictional squadrons over 1956–57 aerial photos and the 3D city of Barcelona: missions, endless waves, and quick fights with up to 150 aircraft. |
+| [`falco-i-foc/web/`](falco-i-foc/web/README.md) | 5177 | Falcó & Foc in the browser. Arcade air combat between two fictional squadrons over 1956–57 aerial photos and the 3D city of Barcelona: missions, endless waves, and quick fights with up to 150 aircraft. |
+| [`falco-i-foc/ios/`](falco-i-foc/ios/README.md) | – | The same game for iPhone and iPad, in Swift and Metal. |
 
 ## Live demo
 
@@ -25,7 +32,7 @@ The web build of the flight sim has the 3D cities and the Pedraforca LiDAR eleva
 ## Quick start
 
 ```sh
-cd flightsim          # or combat, viewer, viewer2, viewer3
+cd flightsim          # or falco-i-foc/web, viewer, viewer2, viewer3
 npm install
 npm run dev
 ```
@@ -43,7 +50,7 @@ committed so GitHub Pages can serve them. Rebuild an app after changing it:
 
 ```sh
 cd flightsim && npm run build:pages    # → ../docs/flightsim
-cd combat && npm run build:pages       # → ../docs/combat
+cd falco-i-foc/web && npm run build:pages   # → ../../docs/combat
 ```
 
 Every build (`build` or `build:pages`) has a version, `major.minor.yymmddhhmmssSSS`: the last part is the time of
@@ -80,7 +87,7 @@ Coordinates throughout are ETRS89 / UTM zone 31N (EPSG:25831), the CRS of the IC
 ```
 .
 ├── README.md, LICENSE, NOTICE, .gitignore
-├── docs/                 GitHub Pages: flightsim/ and combat/ (npm run build:pages in each)
+├── docs/                 GitHub Pages: flightsim/ and combat/ (Falcó & Foc), made by build:pages
 ├── *.laz                 ICGC LiDAR tiles, Pedraforca (ignored)
 ├── vilanova/             ICGC LiDAR tiles, Vilanova i la Geltrú (ignored)
 ├── viewer/  viewer2/  viewer3/
@@ -91,8 +98,10 @@ Coordinates throughout are ETRS89 / UTM zone 31N (EPSG:25831), the CRS of the IC
 │   ├── src/              terrain, LiDAR regions, 3D cities, aircraft, routes, minimap
 │   ├── scripts/          build-region.sh (LiDAR regions), build-cities.mjs (3D city index)
 │   └── public/           regions/ (ignored data + regions.json), cities/ (baked index)
-└── combat/               arcade air combat (see its README)
-    └── src/              terrain, aircraft models, flight, computer pilots, battles
+├── falco-i-foc/          arcade air combat
+│   ├── web/              browser game: terrain, aircraft models, flight, computer pilots, battles
+│   └── ios/              iPhone and iPad app, with data exported from web/
+└── scripts/              Vite plugins shared by flightsim/ and falco-i-foc/web/
 ```
 
 ## Data sources, licences and attribution
@@ -132,7 +141,7 @@ the attribution listed on the AWS registry page. The apps show © ICGC on screen
 ## License
 
 The code is licensed under the [Apache License 2.0](LICENSE). The ICGC-derived data
-(the city indexes in `flightsim/public/cities/` and `combat/public/cities/`, the LiDAR heights in `combat/public/trees/`,
+(the city indexes in `flightsim/public/cities/` and `falco-i-foc/web/public/cities/`, the LiDAR heights in `falco-i-foc/web/public/trees/`,
 `towns/` and `facades/`, and anything else the scripts build from ICGC LiDAR) stays under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and needs the credit above.
 The data derived from OpenStreetMap (roads, railways, lamps and shorelines) is under the
