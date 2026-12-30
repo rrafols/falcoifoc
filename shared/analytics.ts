@@ -56,7 +56,9 @@ function start(): void {
 function stop(): void {
   on = false;
   (window as unknown as Record<string, unknown>)[`ga-disable-${ID}`] = true;
-  for (const c of document.cookie.split('; ')) if (c.startsWith('_ga')) document.cookie = `${c.split('=')[0]}=; path=${FOLDER}; max-age=0`;
+  // Google's script names the host in them, whatever cookie_domain says: a cookie is only deleted by the same domain.
+  for (const c of document.cookie.split('; ')) if (c.startsWith('_ga'))
+    for (const domain of ['', `; domain=${location.hostname}`]) document.cookie = `${c.split('=')[0]}=; path=${FOLDER}${domain}; max-age=0`;
 }
 
 /** The player's answer, from the question or from the settings. */
