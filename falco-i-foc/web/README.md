@@ -234,7 +234,9 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
 | `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats and the two lighthouses of Barcelona |
-| `src/music.ts` | The music, synthesised as it plays; more instruments join in as the fight heats up |
+| `src/audio.ts` | What is heard, from where and how loud: engines with Doppler, guns by calibre, near and far explosions |
+| `src/music.ts` | The conductor: plays the score, and more instruments join in as the fight heats up |
+| `src/sound/` | Every sound, calculated in a worker when the page opens: `effects.ts`, `engines.ts`, `orchestra.ts`, and the music as written in `score.ts`. `npm run listen` records it all in WAV files |
 | `src/radio.ts` | Radio calls: captions, spoken with the voices installed on the computer (nothing is sent anywhere) |
 | `src/i18n.ts`, `src/lang/` | Languages; the English text is the key. The historical battles are only in English |
 | `src/boss.ts` | The bosses: engines or gas cells and gunners, each with its own strength |

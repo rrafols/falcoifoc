@@ -1874,7 +1874,7 @@ export class ArcadeWorld extends World {
       if (!seen || seen.p.pos.z < q.pos.z + 40 || (seen.p === this.player && this.safe)) return;
       const from = q.pos.clone().setZ(q.pos.z + 3 + q.half[2]), dir = tmp.copy(seen.p.pos).sub(from).normalize().setZ(0.75).clone();
       this.flying.launch(from, dir, seen.p);
-      this.events.sound('flak', from);
+      this.events.sound('missile', from);
     }
   }
   /** A shell that bursts near where the aircraft will be: turning throws them off. */
@@ -2591,6 +2591,7 @@ export class ArcadeWorld extends World {
     const me = this.player!;
     if (!me.alive || this.missiles <= 0 || !this.magazine) return;
     this.missiles--;
+    if (this.rules.bombs || this.rules.torpedoes) this.events.sound('drop', me.pos);
     if (this.rules.bombs) return this.bomb(me);
     if (this.rules.torpedoes) return this.torpedoes.drop(me, this.real ? null : (this.torpedoAim?.at ?? null));
     const below = this.groundLock;
@@ -2600,7 +2601,7 @@ export class ArcadeWorld extends World {
     // Double launch: the best other targets, for free.
     const more = this.planes.filter((p) => p !== target && this.canLock(p)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos)).slice(0, this.loadout.mods.salvo);
     for (const p of more) this.flying.fire(me, p, this.bossOf(p)?.facing(me.pos, me.fwd, true));
-    this.events.sound('flak', me.pos);
+    this.events.sound('missile', me.pos);
   }
   private canLock(p: Plane | null): boolean {
     const me = this.player!;

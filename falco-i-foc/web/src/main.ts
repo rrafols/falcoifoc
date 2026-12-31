@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, CAMPAIGN, BOSSES, handling, HISTORIC, QUICK, quickTypes, RED_ARENAS, RED_CAMPAIGN, RED_HISTORIC, strikeType, waveTypes, type Gift, type Reward } from './arcade';
 import { Audio } from './audio';
+import type { Mood } from './music';
 import { BATTLES, type Battle } from './battles';
 import { lite, touch } from './device';
 import { Effects } from './effects';
@@ -533,7 +534,8 @@ async function startBattle(): Promise<void> {
   const events: WorldEvents = {
     news: (text, about) => hud.news(text, about, mySide()),
     sound: (kind, at) => {
-      audio.play(kind, at, camera);
+      // Into the sea: water, not earth.
+      audio.play((kind === 'boom' || kind === 'bomb') && at.z < 4 && sea.isSea(at.x, at.y) ? 'splash' : kind, at, camera);
       if (kind === 'hit' || kind === 'struck') hud.flash(kind);
     },
     playerDown: () => (downFor = 0.001),
@@ -853,7 +855,6 @@ function drawOwn(): void {
 }
 
 /** Has cannon, that sound deeper than machine guns. */
-const heavy = (p?: Plane | null) => !!p?.spec.guns.some((g) => g.damage >= 4);
 const gainsHtml = (g: Gains) => [
   `<b>${t('+{n} career points', { n: number(g.points) })}</b> (${number(career.points)})`,
   ...g.medals.map((m) => `${m.icon} ${t('New medal: {name}', { name: `<b>${t(m.name)}</b>` })}${m.paint ? ` · ${t('and a new paint scheme')}` : ''}`),
@@ -1270,6 +1271,7 @@ document.addEventListener('fullscreenchange', () => {
 });
 // Browsers allow sound only after a click.
 $('menu').addEventListener('pointerdown', () => audio.start(), { once: true });
+document.addEventListener('click', (e) => (e.target as Element).closest?.('button') && audio.click());
 for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
   const mine = settings.keys?.[a];
   if (Array.isArray(mine) && mine.length && mine.every((k) => typeof k === 'string')) input.keysFor[a] = mine;
@@ -1846,13 +1848,36 @@ function simulate(dt: number): void {
   }
 }
 
-/** The more there is going on, the more instruments play. */
+/** What is going on, for the music: the more there is, the more instruments play. */
 function updateMusic(): void {
   const { music } = audio, w = world;
   if (!music) return;
-  music.wanted = mode !== 'flying' || !w ? 0 : !(w instanceof ArcadeWorld) ? 2 : w.outcome !== 'running' || w.offer || !w.enemies ? 1 : w.boss?.plane.alive || (w.lives === 1 && !w.quick) ? 3 : 2;
+  let mood: Mood = 'menu', heat = 0.5;
+  if (mode !== 'menu' && w) {
+    mood = 'fight';
+    if (mode !== 'flying') mood = 'calm';
+    else if (w instanceof ArcadeWorld) {
+      const me = w.player;
+      if (w.outcome !== 'running' || w.offer || !w.enemies) mood = 'calm';
+      else if (w.boss?.plane.alive || (w.lives === 1 && !w.quick)) mood = 'boss';
+      else if (w.stalk.state === 'hidden') mood = 'hidden';
+      if (me) {
+        // Enemies around, someone behind, a streak, and wounds.
+        let near = 0, hunted = 0;
+        for (const p of w.planes) if (p.alive && p.side !== me.side && p.pos.distanceToSquared(me.pos) < 1100 ** 2) {
+          near++;
+          if (w.targetOf(p) === me) hunted++;
+        }
+        heat = 0.12 + Math.min(0.4, near * 0.08) + Math.min(0.25, hunted * 0.12) + Math.min(0.3, (w.combo - 1) * 0.08) + 0.25 * me.damage;
+      }
+      if (w.playerKills > killsHeard) music.strike(w.combo);
+      killsHeard = w.playerKills;
+    }
+  }
+  music.follow(mood, heat);
   music.update();
 }
+let killsHeard = 0;
 
 /** The gamepad in the menus. */
 function workMenu(pad: MenuPad): void {
@@ -2050,11 +2075,15 @@ function tick(now: number): void {
   if (running && !killcam.active) radio.update(dt, world instanceof ArcadeWorld ? world : null);
   updateMusic();
   const me = world?.player;
-  audio.update(dt, running && me?.alive && !me.fixed && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, me?.speed ?? 0, !!title?.firing || !!(running && me?.alive && me.controls.fire && me.ammo > 0), me?.spec.guns[0]?.rate ?? 10, heavy(me));
-  if (running) audio.others(world!.planes.filter((p) => p !== me && p.alive && p.controls.fire && p.ammo > 0 && p.spec.guns.length > 0), camera, heavy);
-  // The siren of the nearest dive bomber.
-  const diver = running && world instanceof ArcadeWorld ? Math.min(...world.divers.map((p) => p.pos.distanceTo(camera.position))) : Infinity;
-  audio.siren(diver, running && world instanceof ArcadeWorld ? Math.max(0, ...world.divers.map((p) => p.speed)) : 0);
+  const power = running && me?.alive && !me.fixed && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, arena = running && world instanceof ArcadeWorld ? world : null;
+  audio.update(dt, {
+    camera, running: !!running, me: me ?? null, power, cockpit, slow,
+    firing: !!title?.firing || !!(running && me?.alive && me.controls.fire && me.ammo > 0 && !me.arcade?.jammed),
+    planes: world?.planes ?? [], divers: arena?.divers ?? [], bullets: world?.tracers.list ?? [],
+    veiled: running && me ? clouds.at(camera.position) : 0,
+    talking: !!radio.caption, friend: (p) => p.side === me?.side && !arena?.freeForAll,
+  });
+  audio.lock(!!arena && arena.missiles > 0 && !!(arena.lock || arena.groundLock));
   drawScene();
   pressPhoto(dt);
   hud.draw(mode === 'menu' || studio.open ? null : world, {
