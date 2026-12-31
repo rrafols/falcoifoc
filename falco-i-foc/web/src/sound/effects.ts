@@ -1,6 +1,6 @@
 // The sounds of the battle, each made of the layers that a real one has: the crack, the blow, what
 // falls afterwards. Several of each, so that no two in a row are the same.
-import { add, bend, between, filter, finish, level, loop, make, metal, mix, noise, ring, rnd, shape, tone, uneven, type Wave } from './dsp';
+import { add, bend, between, filter, finish, level, loop, make, metal, mix, noise, R, ring, rnd, shape, tone, uneven, type Wave } from './dsp';
 
 const { exp, min, sin, PI } = Math;
 
@@ -24,59 +24,122 @@ function round(calibre: number): Wave {
 }
 
 // ---------- Explosions ----------
-/** Bits that land after the blow. */
-function debris(seconds: number, rate: number, low: number, high: number): Wave {
+// After measuring recordings of real ones: most of it is between 150 and 400 Hz, all of it dies away
+// together, and it is never smooth, as it arrives several times, by different ways. No tone in it.
+const BANDS = [20, 60, 150, 400, 1000, 2500, 6000, 14000];
+interface Blast {
+  seconds: number;
+  /** How loud each band is, dB. */
+  bands: number[];
+  /** How long it takes to lose two thirds, s; the lowest band lasts longer and the highest less. */
+  lasts: number;
+  /** Seconds until it is at its loudest. */
+  rise: number;
+  /** Times that it arrives again, within so many seconds, and how loud the first of them. */
+  again: number;
+  within: number;
+  loud: number;
+}
+function roar({ seconds, bands, lasts, rise, again, within, loud }: Blast): Wave {
+  const arrivals = [{ at: 0, g: 1, up: rise }];
+  for (let i = 0; i < again; i++) {
+    const at = within * between(0.06, 1) ** 1.4;
+    arrivals.push({ at, g: loud * between(0.45, 1) * exp(-at / (lasts * 2.2)), up: rise + between(0.002, 0.05) });
+  }
+  const all = uneven(between(19, 27)), x = new Float32Array(make(seconds, () => 0).length) as Wave;
+  bands.forEach((db, i) => {
+    const low = BANDS[i], high = BANDS[i + 1], own = uneven(between(24, 42)), dies = lasts * [1.5, 1.25, 1.05, 1, 0.95, 0.8, 0.55][i];
+    const band = filter(filter(filter(noise(seconds), 'high', low, 0.8), 'low', high, 0.8), 'low', high, 0.6);
+    const loudness = (t: number) => {
+      let e = 0;
+      for (const a of arrivals) if (t > a.at) e += a.g * min(1, (t - a.at) / a.up) * exp(-(t - a.at - a.up) / dies);
+      return e * 10 ** ((all(t) - 0.5) * 0.42 + (own(t) - 0.5) * 0.42);
+    };
+    // Worked out about two thousand times a second, and straight lines between.
+    const STEP = 24;
+    for (let n = 0, e0 = loudness(0); n < band.length; n += STEP) {
+      const e1 = loudness((n + STEP) / R);
+      for (let k = 0; k < STEP && n + k < band.length; k++) band[n + k] *= e0 + ((e1 - e0) * k) / STEP;
+      e0 = e1;
+    }
+    add(x, level(band, 0.1 * 10 ** (db / 20)));
+  });
+  return level(x, 0.1);
+}
+/** The blow itself: the air pushed once and sucked back, `long` s in all. */
+const push = (long: number): Wave => make(long * 3, (t) => min(1, t * 5000) * (1 - t / (long * 0.4)) * exp(-t / (long * 0.4)));
+/** What falls: grit and scraps, each a tick of noise. */
+function scraps(seconds: number, from: number, rate: number, low: number, high: number): Wave {
   const x = new Float32Array(make(seconds, () => 0).length) as Wave;
-  for (let t = 0.12; t < seconds - 0.1; t += -Math.log(1 - rnd()) / (rate * exp(-t * 1.6) + 0.5)) add(x, metal(0.09, 3, low, high, 0.05), t, between(0.15, 1) * exp(-t * 0.9));
+  for (let t = from; t < seconds - 0.1; t += -Math.log(1 - rnd()) / (rate * exp(-(t - from) * 1.7) + 0.3)) {
+    const f = low * (high / low) ** rnd(), d = between(70, 260);
+    add(x, shape(filter(noise(0.05), 'band', f, 1.6), (s) => exp(-s * d)), t, between(0.1, 1) ** 2 * exp(-(t - from) * 0.8));
+  }
   return x;
 }
-/** `heavy` 0 = an aircraft in the air … 1 = a large bomb on the ground. */
-function blast(heavy: number): Wave {
-  const long = 2.6 + 1.6 * heavy, k = between(0.88, 1.12), roll = uneven(9), slow = 1 - 0.35 * heavy;
-  const crack = shape(filter(noise(0.12), 'high', 900), (t) => exp(-t * 70));
-  const body = bend(shape(filter(noise(long), 'low', (t) => k * (130 + (3600 - 1500 * heavy) * exp(-t * 8 * slow)), 0.8), (t) => exp(-t * 3.4 * slow)), 2.6);
-  const floor = shape(tone(long, (t) => k * (27 + (78 - 20 * heavy) * exp(-t * 6))), (t) => exp(-t * 2.4 * slow) * min(1, t * 300));
-  const rumble = shape(filter(noise(long), 'low', 150 * k, 0.9), (t) => min(1, t / 0.12) * exp(-t * 1.25 * slow) * (0.35 + roll(t)));
-  const parts: [Wave, number, number?][] = [[crack, 0.8], [body, 0.9], [floor, 1.05], [rumble, 3.4 + heavy]];
-  // An aircraft tears; the ground rains back down.
-  if (heavy < 0.5) parts.push([metal(0.9, 9, 260, 2400, 0.5), 0.1, 0.015], [debris(long, 26, 700, 4200), 0.12]);
-  else parts.push([filter(debris(long, 60, 300, 1800), 'low', 1700), 0.16, 0.2]);
-  return finish(bend(mix(long, ...parts), 1.5), 0.95, 0.5);
+/** Peaks may bend a little, as on a recording; no more than that. */
+const master = (x: Wave, k: number, fade: number): Wave => finish(bend(finish(x, 1, 0), k), 0.95, fade);
+
+/** An aircraft: the tanks go up, a second breath of fire after the first, and scraps. */
+function planeBlast(): Wave {
+  const k = between(0.8, 1.2), second = between(0.07, 0.19);
+  return master(mix(2.7,
+    [push(0.011 * k), 0.5],
+    [roar({ seconds: 2.6, bands: [-9, -4, -2, -8, -13, -18, -24], lasts: 0.27 * k, rise: 0.002, again: 9, within: 0.75, loud: 0.62 }), 1],
+    [roar({ seconds: 2.2, bands: [-10, -3, -2, -10, -19, -28, -40], lasts: 0.3 * k, rise: 0.06, again: 4, within: 0.5, loud: 0.5 }), 0.75, second],
+    [scraps(2.7, 0.12, 34, 900, 5200), 0.07]), 1.5, 0.7);
 }
-/** From far off only the low part arrives, and again from the mountains. */
-function farBlast(heavy: number): Wave {
-  const long = 3.6 + heavy, x = new Float32Array(make(long, () => 0).length) as Wave;
-  const one = shape(filter(noise(1.6), 'low', (t) => 90 + 420 * exp(-t * 5), 0.8), (t) => min(1, t / 0.018) * exp(-t * 4.2));
-  add(one, tone(1.2, (t) => 34 + 40 * exp(-t * 5)).map((v, i) => v * 0.35 * exp(-i / 9000)) as Wave);
-  add(x, one);
-  for (let i = 0, t = 0.25; i < 6; i++, t += between(0.18, 0.5)) add(x, filter(one, 'low', 360 - i * 40), t, 0.5 * 0.68 ** i);
-  return finish(x, 0.95, 0.8);
-}
-/** A shell bursting: dry, a cough with a hard edge. */
-function flak(): Wave {
+/** A bomb: larger, lower, and the ground comes down again. */
+function groundBlast(): Wave {
   const k = between(0.85, 1.2);
-  return finish(bend(mix(1.5,
-    [shape(filter(noise(0.1), 'high', 1200), (t) => exp(-t * 95)), 0.8],
-    [shape(filter(noise(1.5), 'low', (t) => k * (170 + 2300 * exp(-t * 21)), 1), (t) => exp(-t * 7.5)), 2],
-    [shape(tone(0.8, (t) => k * (44 + 120 * exp(-t * 24))), (t) => exp(-t * 7)), 1],
-    [shape(filter(noise(1.5), 'low', 210), (t) => min(1, t / 0.1) * exp(-t * 3)), 1.3]), 1.9), 0.95, 0.3);
+  return master(mix(4.2,
+    [push(0.02 * k), 0.6],
+    [roar({ seconds: 4, bands: [-5, -2, -3, -8, -14, -20, -27], lasts: 0.46 * k, rise: 0.003, again: 12, within: 1.3, loud: 0.6 }), 1],
+    [roar({ seconds: 3.4, bands: [-6, -2, -4, -13, -24, -36, -50], lasts: 0.6, rise: 0.09, again: 5, within: 0.9, loud: 0.5 }), 0.7, 0.05],
+    [scraps(4.2, 0.35, 90, 250, 2600), 0.1]), 1.5, 1);
 }
-/** A gun on the ground, or the big one of a fort: the shot, and the barrel that rings. */
+/** From far off: no edge, little treble, and the hills give it back. */
+const farBlast = (heavy: number): Wave => master(roar({ seconds: 4 + heavy, bands: [-7 + 2 * heavy, -2, -3, -12, -24, -40, -60], lasts: 0.42 + 0.2 * heavy, rise: 0.02, again: 11, within: 2.4, loud: 0.5 }), 1.1, 1.2);
+/** A shell bursting: dry, short, all edge and body. */
+function flak(): Wave {
+  const k = between(0.8, 1.25);
+  return master(mix(1.4, [push(0.007 * k), 0.6], [roar({ seconds: 1.3, bands: [-14, -6, -2, -5, -10, -15, -21], lasts: 0.1 * k, rise: 0.0015, again: 6, within: 0.4, loud: 0.4 }), 1]), 1.6, 0.4);
+}
+/** A gun on the ground, or the big one of a fort. */
 function cannon(): Wave {
-  const k = between(0.93, 1.07);
-  return finish(bend(mix(1.8,
-    [shape(noise(0.08), (t) => exp(-t * 120)), 1],
-    [shape(filter(noise(1.8), 'low', (t) => 160 + 5200 * exp(-t * 26)), (t) => exp(-t * 6)), 1.7],
-    [shape(tone(1, (t) => k * (38 + 130 * exp(-t * 20))), (t) => exp(-t * 5)), 1.2],
-    [ring(1.2, [[410 * k, 0.8, 1], [655 * k, 0.6, 0.6], [1130 * k, 0.4, 0.4]]), 0.05, 0.01]), 1.8), 0.95, 0.4);
+  const k = between(0.9, 1.1);
+  return master(mix(1.8, [push(0.009 * k), 0.9], [roar({ seconds: 1.7, bands: [-9, -4, -2, -6, -10, -14, -20], lasts: 0.15 * k, rise: 0.001, again: 7, within: 0.8, loud: 0.4 }), 1]), 1.7, 0.5);
 }
 
-// ---------- Metal ----------
-/** One's own rounds on the enemy: short, clear, above everything else. */
-const hit = (): Wave => {
-  const k = between(0.88, 1.15);
-  return finish(mix(0.16, [shape(filter(noise(0.05), 'high', 2600), (t) => exp(-t * 140)), 0.9], [ring(0.16, [[1650 * k, 0.09, 1], [2730 * k, 0.07, 0.8], [4380 * k, 0.05, 0.5]]), 0.45], [shape(tone(0.09, () => 230 * k), (t) => exp(-t * 60)), 0.7]), 0.95, 0.02);
+// ---------- Where rounds land ----------
+/** Sheet metal, holed: a knock, damped at once by the rest of the aircraft. */
+function hit(heavy: boolean): Wave {
+  const k = between(0.8, 1.25);
+  const knock = shape(filter(noise(0.2), 'band', 640 * k, 1.1), (t) => exp(-t * (heavy ? 42 : 62))), edge = shape(filter(noise(0.05), 'high', 2200), (t) => exp(-t * 210));
+  const sheet = ring(0.2, [[330 * k, 0.07, 1], [517 * k, 0.06, 0.8], [871 * k, 0.05, 0.7], [1390 * k, 0.04, 0.5], [2240 * k, 0.03, 0.3]]);
+  const parts: [Wave, number, number?][] = [[knock, 2.2], [edge, 1.1], [sheet, 0.2], [scraps(0.2, 0.025, 60, 1500, 5000), 0.25]];
+  // A cannon's shell goes off inside.
+  if (heavy) parts.push([roar({ seconds: 0.4, bands: [-20, -8, -3, -3, -7, -12, -18], lasts: 0.05, rise: 0.001, again: 3, within: 0.12, loud: 0.4 }), 5, 0.004]);
+  return master(mix(heavy ? 0.42 : 0.2, ...parts), 1.4, 0.05);
+}
+/** Earth: a dull thud, and what it throws up. */
+const dirt = (): Wave => {
+  const k = between(0.75, 1.3);
+  return master(mix(0.45, [shape(filter(noise(0.2), 'low', 420 * k, 0.9), (t) => min(1, t * 900) * exp(-t * 38)), 2.4], [shape(filter(noise(0.08), 'band', 1700 * k, 0.8), (t) => exp(-t * 95)), 0.8], [scraps(0.45, 0.03, 110, 700, 3800), 0.35]), 1.3, 0.1);
 };
+/** Walls and roofs: a crack, crumbs; now and then the round goes on, humming. */
+const stone = (glances: boolean): Wave => {
+  const k = between(0.8, 1.25), parts: [Wave, number, number?][] = [[shape(filter(noise(0.06), 'high', 1100 * k), (t) => exp(-t * 130)), 1.5], [shape(filter(noise(0.12), 'band', 780 * k, 1), (t) => exp(-t * 70)), 1.5], [scraps(0.6, 0.02, 120, 1300, 6000), 0.45]];
+  if (glances) parts.push([shape(filter(filter(noise(0.6), 'band', (t) => k * (3100 * exp(-t * 1.9) + 60 * sin(t * 190)), 24), 'band', (t) => k * 3100 * exp(-t * 1.9), 10), (t) => min(1, t * 60) * exp(-t * 6)), 7, 0.012]);
+  return master(mix(0.65, ...parts), 1.3, 0.12);
+};
+/** Water: it closes behind the round. */
+const drip = (): Wave => {
+  const k = between(0.8, 1.3);
+  return master(mix(0.4, [shape(filter(noise(0.3), 'band', (t) => k * (620 + 1500 * min(1, t * 9)), 0.8), (t) => min(1, t * 160) * exp(-t * 17)), 1.6], [shape(filter(noise(0.1), 'low', 380), (t) => exp(-t * 60)), 1.5], [scraps(0.4, 0.09, 70, 1800, 6000), 0.3]), 1.2, 0.1);
+};
+
+// ---------- Metal ----------
 /** Being hit: a hammer on the sheet that one sits in. */
 const struck = (): Wave => {
   const k = between(0.85, 1.15), rattle = shape(metal(0.42, 7, 600, 3300, 0.12), (t) => 0.5 + 0.5 * sin(t * 2 * PI * 31));
@@ -183,8 +246,9 @@ const some = (n: number, f: (i: number) => Wave): (() => Wave)[] => Array.from({
 /** By name, the ways it sounds. In the order in which they are needed. */
 export const EFFECTS: Record<string, (() => Wave)[]> = {
   round0: some(5, () => round(0)), round1: some(5, () => round(1)), round2: some(5, () => round(2)), round3: some(4, () => round(3)),
-  hit: some(5, hit), struck: some(5, struck), boom: some(5, () => blast(0)), farBoom: some(3, () => farBlast(0)), air: some(1, air),
-  flak: some(4, flak), bomb: some(3, () => blast(1)), farBomb: some(2, () => farBlast(1)), cannon: some(3, cannon), whiz: some(5, whiz), whoosh: some(3, whoosh),
+  hit: some(6, () => hit(false)), heavyHit: some(5, () => hit(true)), struck: some(5, struck), boom: some(6, planeBlast), farBoom: some(4, () => farBlast(0)), air: some(1, air),
+  flak: some(4, flak), bomb: some(4, groundBlast), farBomb: some(2, () => farBlast(1)), cannon: some(3, cannon), whiz: some(5, whiz), whoosh: some(3, whoosh),
+  dirt: some(5, dirt), stone: some(6, (i) => stone(i > 3)), drip: some(4, drip),
   missile: some(2, missile), drop: some(1, drop), splash: some(2, splash), creak: some(3, creak), jam: some(1, jam), click: some(1, click), loaded: some(1, loaded),
   boost: some(2, boost), locked: some(1, locked), squelch: some(1, () => squelch(false)), over: some(1, () => squelch(true)),
   fire: some(1, fire), siren: some(1, siren), rain: some(1, rain), thunder: some(2, () => thunder(true)), farThunder: some(3, () => thunder(false)),

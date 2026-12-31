@@ -83,4 +83,4 @@ see that page for the attribution of its sources.
 Third-party libraries (installed by npm, bundled into builds)
 -------------------------------------------------------------
 three.js (MIT), laz-perf (Apache-2.0), 3d-tiles-renderer (Apache-2.0),
-and their dependencies, under their own licences.
+mediabunny (MPL-2.0, https://github.com/Vanilagy/mediabunny), and their dependencies, under their own licences.

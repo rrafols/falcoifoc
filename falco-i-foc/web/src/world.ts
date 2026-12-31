@@ -28,7 +28,7 @@ export type Outcome = 'running' | 'won' | 'lost';
 export interface WorldEvents {
   /** A line for the feed; `about` = whose loss it is. */
   news(text: string, about: Side | null): void;
-  sound(kind: 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'cannon' | 'missile' | 'drop', at: THREE.Vector3): void;
+  sound(kind: 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'cannon' | 'missile' | 'drop' | 'dirt' | 'stone', at: THREE.Vector3): void;
   playerDown(): void;
   /** Arcade: a big message, and the player bounced off the ground. */
   announce?(text: string, seconds: number): void;
@@ -490,11 +490,14 @@ export class World extends THREE.Group {
       if (b.life <= 0) continue;
       if (b.ground <= 0) {
         b.life = 0;
-        if (!this.hitsTown(b, 90)) this.effects.dust(b.pos);
+        const wall = this.hitsTown(b, 90);
+        if (!wall) this.effects.dust(b.pos);
+        this.events.sound(wall ? 'stone' : 'dirt', b.pos);
         continue;
       }
       if (this.inTown(b.pos) && this.hitsTown(b, 25)) {
         b.life = 0;
+        this.events.sound('stone', b.pos);
         continue;
       }
       for (const p of this.near.at(enemyOf(b.by.side), b.pos)) {

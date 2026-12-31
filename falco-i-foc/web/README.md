@@ -118,6 +118,9 @@ sheet. **Watch the last kill** plays the last aircraft you shot down again, from
 stop it anywhere and save a picture.
 Meanwhile your aircraft flies itself and nothing can hurt it. A click skips it; Settings turns it off.
 
+**Video of the last kill** (pause or end of a battle → Video of the last kill, or Make a video in the replay): about 14 seconds in MP4 with sound,
+to share, save or post on X. In the replay, the video follows your own camera if you have taken it. It needs a browser that can encode H.264 (WebCodecs).
+
 **Super bosses** in quick fights: the menu adds up to three of each to the enemy's side. They have no overall
 strength: burn every gas cell or stop every engine. They roam the area instead of bombing.
 
@@ -232,6 +235,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/clouds.ts` | Clouds with a volume: the map of where they are, their noise, how they are drawn, and who is hidden by them |
 | `src/sea.ts` | The sea: waves, crests, wakes, rings, splashes and spray |
 | `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
+| `src/clip.ts` | The last kill as an MP4: the replay drawn picture by picture, with its sound, credits and the name of the game |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
 | `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats and the two lighthouses of Barcelona |
 | `src/audio.ts` | What is heard, from where and how loud: engines with Doppler, guns by calibre, near and far explosions |

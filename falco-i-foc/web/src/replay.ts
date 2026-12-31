@@ -3,6 +3,7 @@
 // where they were; those that have since lost a wing, or are gone, are played by a new model.
 import * as THREE from 'three';
 import type { ArcadeWorld } from './arcade';
+import type { Heard, Sound } from './audio';
 import { Effects, type PuffLog } from './effects';
 import { bulletHole, type Damage } from './damage';
 import type { Plane } from './plane';
@@ -29,14 +30,22 @@ interface Frame {
   poses: Float32Array;
   /** How many times each had been hit. */
   struck: Uint8Array;
+  /** Of each: 1 it fires, 2 it boosts, 4 it flies. */
+  doing: Uint8Array;
   /** Of each: position, velocity, life left, and what it is (1 a cannon's, 2 red). */
   bullets: Float32Array;
   /** Pieces that have come off, missiles and bombs. */
   props: Prop[];
 }
+interface Noise {
+  t: number;
+  kind: Sound;
+  at: THREE.Vector3;
+}
 export interface Clip {
   frames: Frame[];
   puffs: PuffLog[];
+  sounds: Noise[];
   victim: Plane;
   hero: Plane;
   /** When it went down. */
@@ -51,6 +60,7 @@ const lostBy = (p: Plane): number => PARTS.reduce((bits, part, i) => bits | (p.m
 
 export class Recorder {
   private frames: Frame[] = [];
+  private sounds: Noise[] = [];
   private time = 0;
   private since = 0;
   private kills = 0;
@@ -64,10 +74,15 @@ export class Recorder {
 
   reset(): void {
     this.frames = [];
+    this.sounds = [];
     this.effects.log = [];
     this.time = this.since = this.kills = 0;
     this.effects.clock = 0;
     this.last = this.done = null;
+  }
+
+  heard(kind: Sound, at: THREE.Vector3): void {
+    this.sounds.push({ t: this.time, kind, at: at.clone() });
   }
 
   /** After each step of the battle. */
@@ -88,7 +103,9 @@ export class Recorder {
       this.frames.push(this.look(w));
     }
     if (this.last && !this.done && this.time > this.last.kill + AFTER) this.done = this.cut();
-    while (this.frames.length && this.frames[0].t < this.time - BEFORE - AFTER - 1) this.frames.shift();
+    const old = this.time - BEFORE - AFTER - 1;
+    while (this.frames.length && this.frames[0].t < old) this.frames.shift();
+    while (this.sounds.length && this.sounds[0].t < old) this.sounds.shift();
     const { log } = this.effects;
     if (log && log.length > 4000 && log[1000].t < this.time - BEFORE - AFTER - SMOKE - 1) log.splice(0, 1000);
   }
@@ -107,12 +124,12 @@ export class Recorder {
       bullets[i * 8 + 6] = b.life;
       bullets[i * 8 + 7] = (b.damage >= 4 ? 1 : 0) + (b.by.side === 'nat' ? 2 : 0);
     });
-    return { t: this.time, planes, poses, struck: Uint8Array.from(planes, (p) => p.strikes.length), bullets, props: w.props().map((object) => ({ object, pos: object.position.clone(), quat: object.quaternion.clone() })) };
+    return { t: this.time, planes, poses, struck: Uint8Array.from(planes, (p) => p.strikes.length), doing: Uint8Array.from(planes, (p) => (p.alive && p.controls.fire && p.ammo > 0 && !p.arcade?.jammed && p.spec.guns.length ? 1 : 0) | (p.arcade?.boosting ? 2 : 0) | (p.alive ? 4 : 0)), bullets, props: w.props().map((object) => ({ object, pos: object.position.clone(), quat: object.quaternion.clone() })) };
   }
 
   private cut(): Clip {
     const { victim, hero, kill } = this.last!, from = kill - BEFORE;
-    return { victim, hero, kill, frames: this.frames.filter((f) => f.t >= from && f.t <= kill + AFTER), puffs: (this.effects.log ?? []).filter((p) => p.t > from - SMOKE && p.t <= kill + AFTER) };
+    return { victim, hero, kill, frames: this.frames.filter((f) => f.t >= from && f.t <= kill + AFTER), sounds: this.sounds.filter((s) => s.t >= from && s.t <= kill + AFTER), puffs: (this.effects.log ?? []).filter((p) => p.t > from - SMOKE && p.t <= kill + AFTER) };
   }
 
   /** What there is of the last one, if there is enough of it. */
@@ -169,6 +186,9 @@ export class Replay extends THREE.Group {
   private smokeTo = 0;
   private angle: number;
   private puffed = 0;
+  /** For the ears: every aircraft, as it moves now. */
+  readonly cast = new Map<Plane, Heard>();
+  readonly onStage: Heard[] = [];
 
   constructor(private clip: Clip, world: ArcadeWorld, live: Effects, factory: (p: Plane) => ModelFactory | undefined, private surface: (x: number, y: number) => number | null, pixelHeight: () => number) {
     super();
@@ -222,13 +242,28 @@ export class Replay extends THREE.Group {
   }
   /** Slow round the moment it goes down. */
   get pace(): number {
-    const t = this.time + this.start - this.clip.kill;
+    return this.paceAt(this.time);
+  }
+  /** When it goes down, s from the start. */
+  get kill(): number {
+    return this.clip.kill - this.start;
+  }
+  get names(): { hero: string; victim: string } {
+    return { hero: this.clip.hero.spec.nick, victim: this.clip.victim.spec.nick };
+  }
+  paceAt(time: number): number {
+    const t = time - this.kill;
     return t > -0.5 && t < 1.6 ? SLOW : 0.85;
   }
 
   advance(dt: number, camera: THREE.PerspectiveCamera): void {
     this.seek(Math.min(this.long, this.time + dt), dt);
     this.smoke(camera);
+  }
+
+  /** What sounded after `from`, up to now. */
+  noises(from: number): Noise[] {
+    return this.clip.sounds.filter((s) => s.t - this.start > from && s.t - this.start <= this.time);
   }
 
   /** Everything as it was at this moment. `dt` turns the propellers. */
@@ -250,15 +285,24 @@ export class Replay extends THREE.Group {
     const f = frames[i], g = frames[Math.min(i + 1, frames.length - 1)], k = g === f ? 0 : THREE.MathUtils.clamp((t - f.t) / (g.t - f.t), 0, 1);
     for (const { object } of this.before) object.visible = false;
     for (const m of this.ghosts.values()) m.root.visible = false;
+    this.onStage.length = 0;
     f.planes.forEach((p, n) => {
       const ghost = this.ghosts.get(p);
       a.fromArray(f.poses, n * 8);
       q.fromArray(f.poses, n * 8 + 3);
       const j = g.planes[n] === p ? n : g.planes.indexOf(p);
+      const act = this.act(p), does = f.doing[n];
+      if (j >= 0 && g !== f) act.vel.fromArray(g.poses, j * 8).sub(a).divideScalar(g.t - f.t);
+      act.alive = !!(does & 4);
+      act.state = act.alive ? 'flying' : 'falling';
+      act.controls.fire = !!(does & 1);
+      act.controls.throttle = does & 2 ? 1.3 : 0.85;
+      this.onStage.push(act);
       if (j >= 0) {
         a.lerp(b.fromArray(g.poses, j * 8), k);
         q.slerp(r.fromArray(g.poses, j * 8 + 3), k);
       }
+      act.pos.copy(a);
       if (p === victim) this.focus.copy(a);
       if (p === hero) this.heroAt.copy(a);
       if (!ghost && (p.state === 'gone' || !p.holder.parent)) return;
@@ -292,6 +336,14 @@ export class Replay extends THREE.Group {
     }
   }
 
+  private act(p: Plane): Heard {
+    let act = this.cast.get(p);
+    if (!act) {
+      act = { spec: p.spec, side: p.side, pos: new THREE.Vector3(), vel: new THREE.Vector3(), get speed() { return this.vel.length(); }, alive: true, state: 'flying', ammo: 1, load: 1, damage: 0, controls: { throttle: 0.85, fire: false }, arcade: null };
+      this.cast.set(p, act);
+    }
+    return act;
+  }
   /** Where it was when it hit the ground. */
   private lastSeen(i: number): void {
     const { frames, victim } = this.clip;

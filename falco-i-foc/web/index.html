@@ -101,6 +101,7 @@
       #studio .bar button { min-height: 38px; white-space: nowrap; } #studio .bar label { display: flex; gap: 8px; align-items: center; } #studio input { width: clamp(70px, 14vw, 190px); }
       #studio:not(.film) .film { display: none; } #studio p { position: absolute; top: 10px; left: 0; right: 0; margin: 0; text-align: center; font-size: 13px; pointer-events: none; } #studio p span { padding: 4px 10px; border-radius: 8px; background: rgba(12,17,22,0.6); }
       @media (max-width: 900px), (max-height: 480px) { #studio .bar { gap: 7px; padding: 5px 8px; bottom: 6px; } #studio .bar button { padding: 4px 10px; min-width: 0; font-size: 13px; } #studio.film .bar label span { display: none; } #studio input { width: clamp(60px, 11vw, 120px); } }
+      #film { z-index: 5; } #film progress { width: 100%; height: 12px; } #film video { display: block; width: 100%; max-height: 58vh; border-radius: 8px; background: #000; }
       #touch { --u: clamp(46px, 14vh, 74px); --l: max(18px, var(--notch-left)); --r: max(18px, var(--notch-right)); position: fixed; inset: 0; touch-action: none; }
       #touch .area { position: absolute; inset: 0 50% 0 0; touch-action: none; }
       #touch .stick { position: absolute; left: calc(var(--l) + 78px); bottom: 12px; width: 120px; height: 120px; margin: -60px; box-sizing: border-box; border: 2px solid rgba(255,255,255,0.35); border-radius: 50%; background: rgba(12,17,22,0.22); pointer-events: none; } #touch .stick:not(.on) { bottom: 84px; opacity: 0.6; }
@@ -242,12 +243,21 @@
         <table id="stats"></table>
         <p id="p-upgrades" class="dim small"></p>
         <p id="p-gains"></p>
-        <div class="row"><button id="resume" class="go" data-t>Continue</button><button id="again" data-t>Fly it again</button><button id="photo" data-t>Photo mode</button><button id="replay" data-t>Watch the last kill</button><button id="front-page" data-t>Front page</button><button id="p-settings" data-t>Settings</button><button id="quit" data-t>Choose a battle</button></div>
+        <div class="row"><button id="resume" class="go" data-t>Continue</button><button id="again" data-t>Fly it again</button><button id="photo" data-t>Photo mode</button><button id="replay" data-t>Watch the last kill</button><button id="clip" data-t>Video of the last kill</button><button id="front-page" data-t>Front page</button><button id="p-settings" data-t>Settings</button><button id="quit" data-t>Choose a battle</button></div>
       </div>
     </div>
     <div id="paper" class="screen" role="dialog" aria-labelledby="front-page" hidden>
       <canvas id="paper-page"></canvas>
       <div class="row"><button id="paper-save" class="go" data-t>Save the picture</button><button id="paper-other"></button><button id="paper-close" data-t>Close</button></div>
+    </div>
+    <div id="film" class="screen" role="dialog" aria-labelledby="f-title" hidden>
+      <div class="sheet">
+        <h1 id="f-title" data-t>Video of the last kill</h1>
+        <div id="f-work"><p id="f-now" role="status"></p><progress id="f-bar" max="1" value="0" aria-labelledby="f-now"></progress><div class="row"><button id="f-stop" data-t>Cancel</button></div></div>
+        <div id="f-done"><video id="f-video" controls loop playsinline></video>
+          <div class="row"><button id="f-share" class="go" data-t>Share</button><button id="f-save" class="go" data-t>Save the video</button><button id="f-x" data-t>Post on X</button><button id="f-close" data-t>Close</button></div>
+          <p class="dim small" id="f-hint" data-t>For X, the video is saved and a post opens: attach the video to it.</p></div>
+      </div>
     </div>
     <div id="studio" hidden>
       <div id="st-view"></div>
@@ -258,6 +268,7 @@
         <button id="st-film" class="film"></button>
         <label><span data-t>Zoom</span> <input id="st-zoom" type="range" min="5" max="78" step="0.5" /></label>
         <span id="st-wait" class="dim small" role="status" data-t hidden>Getting sharper…</span>
+        <button id="st-video" class="film" data-t>Make a video</button>
         <button id="st-save" class="go" data-t>Save the picture</button>
         <button id="st-done" data-t>Done</button>
       </div>

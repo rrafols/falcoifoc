@@ -75,6 +75,10 @@ const SCENES = {
     const list = [['boom', 60], ['boom', 400], ['boom', 1600], ['bomb', 120], ['bomb', 1300], ['flak', 90], ['flak', 500], ['cannon', 60], ['splash', 90], ['missile', 5], ['drop', 5], ['hit', 0], ['struck', 0]];
     const i = Math.floor(s.t / 3.2); if (list[i]) { const [k, d] = list[i]; if (i < 11) s.once(i, () => s.play(k, d, d * (i % 2 ? 0.4 : -0.4))); else for (let n = 0; n < 6; n++) if (s.t % 3.2 > n * 0.22) s.once(k + n, () => s.play(k, 10, 0)); }
     if (s.t > 42) s.once('th', () => s.audio.thunder(500, 0)); } },
+  // Rounds that land: on metal, with machine guns and with cannon; on earth, stone and water.
+  impacts: { seconds: 20, start: quiet, step: (s) => {
+    const i = Math.min(4, Math.floor(s.t / 4)), k = s.t % 4; s.audio.size = i === 1 ? 2 : 0;
+    if (k < 2.4 && Math.random() < (k < 1.2 ? 0.05 : 0.2)) s.play(['hit', 'hit', 'dirt', 'stone', 'drip'][i], 60, (Math.random() - 0.5) * 60); } },
   // A fight as it is played.
   fight: { seconds: 64, start: (s) => { s.mood = 'calm'; s.heat = 0.2; }, step: (s) => {
     const t = s.t, foe = (k, at, id, y, from) => { if (t > at) s.once('foe' + k, () => past(s, id, 'nat', y, from)); };

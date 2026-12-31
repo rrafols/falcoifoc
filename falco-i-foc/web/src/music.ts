@@ -90,7 +90,7 @@ export class Music {
   private gain = 1;
   private _volume = 0.5;
 
-  constructor(private ctx: BaseAudioContext, to: AudioNode, private bank: Bank) {
+  constructor(private ctx: BaseAudioContext, to: AudioNode, private bank: Bank, private now: () => number) {
     this.veil = ctx.createBiquadFilter();
     this.veil.type = 'lowpass';
     this.veil.frequency.value = 18000;
@@ -110,28 +110,29 @@ export class Music {
 
   set volume(v: number) {
     this._volume = v;
-    this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
+    this.out.gain.setTargetAtTime(v, this.now(), 0.1);
   }
   /** What is going on, and how hot it is, 0..1. */
   follow(mood: Mood, heat: number): void {
-    if (mood !== this.wanted) this.since = this.ctx.currentTime;
+    if (mood !== this.wanted) this.since = this.now();
     this.wanted = mood;
-    this.heat += (min(1, max(0, heat)) - this.heat) * 0.03;
+    this.heat += (min(1, max(0, heat)) - this.heat) * (this.mood ? 0.03 : 1);
   }
   /** 1 = as it is … 0 = behind a wall: slow motion, or inside a cloud. */
   clear(k: number): void {
-    this.veil.frequency.setTargetAtTime(450 * 40 ** k, this.ctx.currentTime, 0.12);
+    this.veil.frequency.setTargetAtTime(450 * 40 ** k, this.now(), 0.12);
   }
   /** Steps back for a moment: `to` of its loudness. */
   yield(to: number, seconds: number): void {
-    const t = this.ctx.currentTime, g = this.room.gain;
+    const t = this.now(), g = this.room.gain;
     g.cancelScheduledValues(t);
     g.setTargetAtTime(to, t, 0.03);
     g.setTargetAtTime(1, t + seconds * 0.3, seconds * 0.4);
   }
 
   /** Call often: writes the notes of the next moments. */
-  update(now = this.ctx.currentTime): void {
+  update(): void {
+    const now = this.now();
     if (this._volume <= 0 || !this.bank.complete) {
       this.next = 0;
       return;
@@ -158,7 +159,7 @@ export class Music {
       g.gain.setValueAtTime(1, t);
       g.gain.linearRampToValueAtTime(0, t + seconds);
     }
-    setTimeout(() => (dry.disconnect(), wet.disconnect()), (t - this.ctx.currentTime + seconds) * 1000 + 500);
+    if (this.ctx instanceof AudioContext) setTimeout(() => (dry.disconnect(), wet.disconnect()), (t - this.now() + seconds) * 1000 + 500);
     this.bed = this.make();
   }
   /** On the beat: is it time for another song, or for the next section of this one? */
@@ -309,7 +310,7 @@ export class Music {
   /** A few bars of their own: a wave cleared, victory or defeat. What was playing stops for them. */
   fanfare(kind: keyof typeof CUES): void {
     if (this._volume <= 0 || !this.bank.complete) return;
-    const c = CUES[kind], t = this.ctx.currentTime + 0.06, lost = kind === 'lost', chords = c.chords.split(' ').map(chord);
+    const c = CUES[kind], t = this.now() + 0.06, lost = kind === 'lost', chords = c.chords.split(' ').map(chord);
     this.fresh(t - 0.03, lost ? 1.2 : 0.3);
     this.gain = lost ? 1.5 : 2.1;
     if (lost) this.drum('boomDrum', t, 0.7, 0.5);
@@ -341,7 +342,7 @@ export class Music {
   }
   /** The player shoots one down: the orchestra strikes with it, on the beat, higher with each in a row. */
   strike(combo: number): void {
-    const now = this.ctx.currentTime;
+    const now = this.now();
     if (this._volume <= 0 || !this.bank.complete || (this.mood !== 'fight' && this.mood !== 'boss' && this.mood !== 'hidden') || now - this.struck < 0.4) return;
     this.struck = now;
     let t = this.next - (this.step % 2) * STEP;

@@ -7,36 +7,43 @@
 import * as THREE from 'three';
 import { touch } from './device';
 import { Music } from './music';
-import type { Plane } from './plane';
+import type { Controls, Plane } from './plane';
 import type { PlaneId } from './planes/specs';
 import { Bank } from './sound/bank';
 import { engineOf } from './sound/engines';
 import type { Bullet } from './tracers';
 
-export type Sound = 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'cannon' | 'missile' | 'drop' | 'splash';
+export type Sound = 'boom' | 'flak' | 'hit' | 'struck' | 'bomb' | 'cannon' | 'missile' | 'drop' | 'splash' | 'dirt' | 'stone' | 'drip';
+
+/** What is heard of an aircraft: the aircraft itself, or whoever plays it in a replay. */
+export type Heard = Pick<Plane, 'spec' | 'side' | 'pos' | 'vel' | 'speed' | 'alive' | 'state' | 'ammo' | 'load' | 'damage'> extends infer P ? { -readonly [K in keyof P]: P[K] } & { controls: Pick<Controls, 'throttle' | 'fire'>; arcade: { boosting: boolean; jammed: boolean } | null } : never;
 
 /** What the ear needs to know, every frame. */
 export interface Scene {
   camera: THREE.Camera;
   /** False in the menus and in the pause: nothing of the battle is heard. */
   running: boolean;
-  me: Plane | null;
+  me: Heard | null;
+  /** How fast the ears move, without an aircraft of their own; none = they are still. */
+  ear?: THREE.Vector3;
   /** The player's engine, 0..1; 0 = none (a gunner on the ground, or shot down). */
   power: number;
   firing: boolean;
   cockpit: boolean;
-  planes: readonly Plane[];
+  planes: readonly Heard[];
   /** Dive bombers with the siren on. */
-  divers: readonly Plane[];
+  divers: readonly Heard[];
   bullets: readonly Bullet[];
   /** 1 = as it is; less = slow motion. */
   slow: number;
+  /** In a film slow motion doesn't close the world so much: the blow is what it is about. */
+  film?: boolean;
   /** Inside a cloud, 0..1. */
   veiled: number;
   /** Someone speaks on the radio. */
   talking: boolean;
   /** The player's side: friends in formation are not to drown everything. */
-  friend: (p: Plane) => boolean;
+  friend: (p: Heard) => boolean;
 }
 
 /** How loud one's own guns are, and how many engines of others are heard at once. */
@@ -47,7 +54,7 @@ const clamp = (x: number, a: number, b: number): number => min(b, max(a, x));
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), still = new THREE.Vector3();
 
 /** By what they fire: 0 rifle calibre, 1 heavy machine guns, 2 20 mm, 3 30 mm. */
-function calibre(p: Plane | null): number {
+function calibre(p: Heard | null): number {
   const g = p?.spec.guns.reduce((a, b) => (b.damage > a.damage ? b : a), p.spec.guns[0]);
   if (!g) return 2;
   return g.damage >= 9 || (g.damage >= 5 && g.speed <= 720) ? 3 : g.damage >= 4 || (g.damage > 2 && g.speed === 780) ? 2 : g.damage > 1.2 ? 1 : 0;
@@ -63,11 +70,11 @@ class Engine {
   private id: PlaneId | null = null;
   private pitch = 1;
   /** Whose it is. */
-  of: Plane | null = null;
+  of: Heard | null = null;
   /** The last time that it went past. */
   passed = -9;
 
-  constructor(private c: BaseAudioContext, private bank: Bank, to: AudioNode, private own: boolean) {
+  constructor(private c: BaseAudioContext, private bank: Bank, to: AudioNode, private own: boolean, private now: () => number) {
     this.out = c.createGain();
     this.out.gain.value = 0;
     this.dull = c.createBiquadFilter();
@@ -86,7 +93,7 @@ class Engine {
     this.quiet();
     this.id = id;
     this.pitch = pitch;
-    const t = this.c.currentTime;
+    const t = this.now();
     for (let e = 0; e < (count > 1 ? 2 : 1); e++) {
       loops.forEach((buffer, i) => {
         const s = this.c.createBufferSource();
@@ -100,16 +107,13 @@ class Engine {
     }
   }
   quiet(): void {
-    for (const s of this.playing) {
-      s.stop();
-      s.disconnect();
-    }
+    for (const s of this.playing) s.stop(this.now());
     this.playing.length = 0;
     this.id = null;
   }
   /** `turns` 0..1.3 of full, `effort` 0..1, `clear` Hz that get here, `doppler` × pitch. */
   run(turns: number, effort: number, loud: number, clear: number, pan = 0, doppler = 1, soon = 0.08): void {
-    const t = this.c.currentTime, k = clamp(effort, 0, 1);
+    const t = this.now(), k = clamp(effort, 0, 1);
     for (const s of this.playing) s.playbackRate.setTargetAtTime(this.pitch * turns * doppler, t, soon);
     this.mix[0].gain.setTargetAtTime(Math.cos((k * Math.PI) / 2) * 0.85, t, 0.1);
     this.mix[1].gain.setTargetAtTime(Math.sin((k * Math.PI) / 2), t, 0.1);
@@ -125,8 +129,9 @@ interface Loop {
 }
 
 export class Audio {
-  private ctx: AudioContext | null = null;
-  private bank = new Bank();
+  private ctx: BaseAudioContext | null = null;
+  /** The time when what is asked for now will sound. */
+  private now = (): number => this.ctx!.currentTime;
   private master!: GainNode;
   /** Buses. */
   private world!: BiquadFilterNode;
@@ -145,7 +150,10 @@ export class Audio {
   private nextRound = 0;
   private rounds = new WeakMap<object, number>();
   private heard = new WeakSet<Bullet>();
+  /** Of the player's guns: what their rounds do where they land. */
+  private size = 1;
   private hitAgo = 0;
+  private landed = 0;
   private struckAgo = 0;
   private whizAgo = 0;
   private creakAgo = 0;
@@ -157,13 +165,28 @@ export class Audio {
   private _volume = 0.6;
   private _musicVolume = 0.5;
 
+  constructor(private bank = new Bank()) {}
+
+  /** The sound of a film of so many seconds, worked out at once: `frame` says what is heard in each picture. */
+  async film(seconds: number, fps: number, frame: (audio: Audio, i: number) => void): Promise<AudioBuffer> {
+    await this.bank.ready;
+    const c = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000), mix = new Audio(this.bank);
+    let i = 0;
+    mix.now = () => i / fps;
+    mix._volume = 0.75;
+    mix._musicVolume = 0.42;
+    mix.open(c);
+    for (; i < Math.round(seconds * fps); i++) frame(mix, i);
+    return c.startRendering();
+  }
+
   /** Browsers allow sound only after a click. */
   start(): void {
-    if (this.ctx) {
-      void this.ctx.resume();
-      return;
-    }
-    const c = (this.ctx = new AudioContext());
+    if (this.ctx) void (this.ctx as AudioContext).resume();
+    else this.open(new AudioContext());
+  }
+  private open(c: BaseAudioContext): void {
+    this.ctx = c;
     this.master = c.createGain();
     this.master.gain.value = this._volume;
     // Holds it together, and then nothing goes over the top.
@@ -179,7 +202,7 @@ export class Audio {
     limit.attack.value = 0.001;
     limit.release.value = 0.09;
     this.master.connect(glue).connect(limit).connect(c.destination);
-    this.music = new Music(c, this.master, this.bank);
+    this.music = new Music(c, this.master, this.bank, () => this.now());
     this.music.volume = this._musicVolume;
 
     const bus = (to: AudioNode, gain = 1) => {
@@ -202,8 +225,8 @@ export class Audio {
     land.connect(this.world);
     this.echo = bus(land);
 
-    this.mine = new Engine(c, this.bank, this.engines, true);
-    this.theirs = Array.from({ length: NEAR }, () => new Engine(c, this.bank, this.engines, false));
+    this.mine = new Engine(c, this.bank, this.engines, true, () => this.now());
+    this.theirs = Array.from({ length: NEAR }, () => new Engine(c, this.bank, this.engines, false, () => this.now()));
   }
 
   set volume(x: number) {
@@ -215,7 +238,7 @@ export class Audio {
     if (this.music) this.music.volume = x;
   }
   get running(): boolean {
-    return this.ctx?.state === 'running';
+    return this.ctx?.state === 'running' || this.ctx instanceof OfflineAudioContext;
   }
 
   /** Rain on the canopy and wind, 0..1 each. */
@@ -270,11 +293,11 @@ export class Audio {
       e.gain.value = echo;
       p.connect(e).connect(this.echo);
     }
-    s.start((at ?? c.currentTime) + delay);
+    s.start((at ?? this.now()) + delay);
   }
   /** The rest steps back for something big: to `to` of its loudness. */
   private duck(to: number, seconds: number): void {
-    const t = this.ctx!.currentTime, g = this.engines.gain;
+    const t = this.now(), g = this.engines.gain;
     g.cancelScheduledValues(t);
     g.setTargetAtTime(to, t, 0.015);
     g.setTargetAtTime(1, t + seconds * 0.25, seconds * 0.35);
@@ -293,7 +316,7 @@ export class Audio {
     if (kind === 'hit') {
       if (this.hitAgo < 0.05) return;
       this.hitAgo = 0;
-      return this.one('hit', { loud: 0.34, speed: 0.95 + Math.random() * 0.1 });
+      return this.one(this.size > 1 ? 'heavyHit' : 'hit', { loud: this.size > 1 ? 0.55 : 0.5, pan: this.side(at, camera) * 0.6, speed: 0.92 + Math.random() * 0.16, echo: 0.06 });
     }
     if (kind === 'struck') {
       if (this.struckAgo < 0.045) return;
@@ -302,9 +325,14 @@ export class Audio {
       return this.one('struck', { loud: 0.72, pan: (Math.random() - 0.5) * 0.9, echo: 0.1 });
     }
     const d = at.distanceTo(camera.position);
+    if (kind === 'dirt' || kind === 'stone' || kind === 'drip') {
+      if (d > 800 || this.landed < 0.045) return;
+      this.landed = 0;
+      return this.one(kind, { loud: 0.95 / (1 + d / 130), pan: this.side(at, camera), delay: d / SOUND, clear: 19000 / (1 + (d / 420) ** 1.3), speed: 0.88 + Math.random() * 0.24, to: this.effects, echo: 0.12 });
+    }
     if (kind === 'boom' || kind === 'flak') {
       // In huge fights only the closest explosions: dozens at once are just noise, and work.
-      const now = this.ctx!.currentTime;
+      const now = this.now();
       this.booms = this.booms.filter((b) => now - b < 0.6);
       if (d > 3500 || (this.booms.length >= 5 && d > 350) || this.booms.length >= 12) return;
       this.booms.push(now);
@@ -318,6 +346,8 @@ export class Audio {
       // Near ones hit; from far off they roll. In between, some of each.
       const far = THREE.MathUtils.smoothstep(d, 350, 1500);
       if (far < 1) this.one(kind, { ...how, loud: loud * near * Math.sqrt(1 - far) });
+      // Near ones fill both ears with what comes back, each its own.
+      if (d < 700) for (const ear of [-0.85, 0.85]) this.one(heavy ? 'farBomb' : 'farBoom', { ...how, pan: ear, delay: delay + 0.03 + Math.random() * 0.05, speed: speed * (0.95 + Math.random() * 0.1), clear: 6000, loud: loud * near * 0.32 });
       if (far > 0) this.one(heavy ? 'farBomb' : 'farBoom', { ...how, clear: 9000, loud: loud * Math.sqrt(far) * (0.05 + 1.5 * near) });
       if (d < 420) this.duck(1 - 0.6 * near, heavy ? 1.3 : 0.8);
     } else this.one(kind, { ...how, loud: loud * near });
@@ -338,29 +368,30 @@ export class Audio {
     gain.gain.value = 0;
     p.pan.value = pan;
     source.connect(filter).connect(gain).connect(p).connect(this.world);
-    source.start(c.currentTime, Math.random() * buffer.duration);
+    source.start(this.now(), Math.random() * buffer.duration);
     return (this.loops[name] = { gain, filter, source });
   }
 
   /** Every frame. */
   update(dt: number, s: Scene): void {
     this.hitAgo += dt;
+    this.landed += dt;
     this.struckAgo += dt;
     this.whizAgo += dt;
     this.creakAgo += dt;
     this.time += dt;
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, { me } = s, a = me?.arcade, flying = s.running && s.power > 0, speed = me?.speed ?? 0, fast = speed / (me?.spec.vmax ?? 150);
+    const t = this.now(), { me } = s, a = me?.arcade, flying = s.running && s.power > 0, speed = me?.speed ?? 0, fast = speed / (me?.spec.vmax ?? 150);
     const set = (l: Loop | null, loud: number, f: number, soon = 0.2) => {
       if (!l) return;
       l.gain.gain.setTargetAtTime(loud, t, soon);
       l.filter.frequency.setTargetAtTime(f, t, soon);
     };
     // Slow motion and clouds close the world; in slow motion it also goes down.
-    const open = s.slow < 1 ? 0.18 : 1 - 0.5 * s.veiled;
+    const open = s.slow < 1 ? (s.film ? 0.72 : 0.18) : 1 - 0.5 * s.veiled;
     this.world.frequency.setTargetAtTime(400 * 50 ** open, t, s.slow < 1 ? 0.08 : 0.25);
-    this.music?.clear(s.slow < 1 ? 0.35 : 1 - 0.3 * s.veiled);
-    const down = s.slow < 1 ? 0.55 : 1;
+    this.music?.clear(s.slow < 1 ? (s.film ? 0.85 : 0.35) : 1 - 0.3 * s.veiled);
+    const down = s.slow < 1 ? (s.film ? 0.7 : 0.55) : 1;
 
     // One's own engine: turns with the power and the speed, works harder in a climb and in a tight turn.
     const load = me && flying ? me.load : 1, hurt = me && flying ? clamp((me.damage - 0.45) / 0.5, 0, 1) : 0, boost = !!a?.boosting && flying;
@@ -381,6 +412,7 @@ export class Audio {
     set(this.loop('fire', 'fire', 'lowpass'), flying ? 0.8 * clamp((me!.damage - 0.65) * 3, 0, 1) : 0, 5000, 0.4);
 
     if (flying && me) this.cockpit(me, load, boost);
+    if (me) this.size = calibre(me);
     if (s.firing) this.nextRound = this.fire(this.nextRound, me?.spec.guns[0]?.rate ?? 10, calibre(me), 1, 0, 0, me?.spec.guns.length ?? 2);
     else if (this.nextRound > t - 0.1 && this.nextRound) {
       // The last one goes on over the land.
@@ -391,7 +423,7 @@ export class Audio {
     if (s.running && me?.alive) this.misses(s, me);
   }
   /** Small things that happen in one's own aircraft. */
-  private cockpit(me: Plane, load: number, boost: boolean): void {
+  private cockpit(me: Heard, load: number, boost: boolean): void {
     const { was } = this, a = me.arcade, dry = me.ammo <= 0 && me.spec.guns.length > 0, jammed = !!a?.jammed;
     if (boost && !was.boost) this.one('boost', { loud: 0.5, echo: 0.1, to: this.effects });
     if (jammed && !was.jammed) this.one('jam', { loud: 0.6 });
@@ -412,7 +444,7 @@ export class Audio {
 
   /** The nearest aircraft: engines that rise as they come and fall as they go, guns, and sirens. */
   private others(s: Scene, down: number): void {
-    const { camera, me } = s, t = this.ctx!.currentTime, ear = me?.alive ? me.vel : still;
+    const { camera, me } = s, t = this.now(), ear = me?.alive ? me.vel : (s.ear ?? still);
     const near = s.running ? s.planes.filter((p) => p !== me && p.state !== 'gone').map((p) => ({ p, d: p.pos.distanceTo(camera.position) * (s.friend(p) ? 1.6 : 1) })).filter(({ d, p }) => d < (p.spec.hull ? 2500 : 1300)).sort((x, y) => x.d - y.d) : [];
     const chosen = near.slice(0, NEAR).map(({ p }) => p);
     for (const e of this.theirs) if (e.of && !chosen.includes(e.of)) {
@@ -449,7 +481,7 @@ export class Audio {
       this.rounds.set(p, this.fire(this.rounds.get(p) ?? 0, p.spec.guns[0].rate, calibre(p), min(0.7, 1.5 / (1 + d / 130)), this.side(p.pos, camera) * 0.95, d, 1));
     }
     // The siren of the nearest dive bomber.
-    let d = Infinity, diver: Plane | null = null;
+    let d = Infinity, diver: Heard | null = null;
     if (s.running) for (const p of s.divers) if (p.pos.distanceTo(camera.position) < d) [d, diver] = [p.pos.distanceTo(camera.position), p];
     const siren = diver || this.loops.siren ? this.loop('siren', 'siren', 'lowpass') : null;
     siren?.gain.gain.setTargetAtTime(diver ? 0.75 / (1 + d / 420) : 0, t, 0.25);
@@ -460,10 +492,10 @@ export class Audio {
     }
   }
   /** Rounds that go past the player's ears. */
-  private misses(s: Scene, me: Plane): void {
+  private misses(s: Scene, me: Heard): void {
     if (this.whizAgo < 0.07) return;
     for (const b of s.bullets) {
-      if (b.by === me || b.life <= 0 || abs(b.pos.x - me.pos.x) > 45 || abs(b.pos.y - me.pos.y) > 45 || abs(b.pos.z - me.pos.z) > 45 || this.heard.has(b)) continue;
+      if ((b.by as Heard) === me || b.life <= 0 || abs(b.pos.x - me.pos.x) > 45 || abs(b.pos.y - me.pos.y) > 45 || abs(b.pos.z - me.pos.z) > 45 || this.heard.has(b)) continue;
       // As close as it gets on this stretch, and only once it is going away.
       w.copy(b.pos).sub(me.pos);
       const d = w.length();
@@ -476,7 +508,7 @@ export class Audio {
   }
   /** The rounds of the next moments, on the beat whatever the frame rate; returns when the following one is due. */
   private fire(next: number, rate: number, size: number, level: number, pan: number, distance: number, guns: number): number {
-    const t = this.ctx!.currentTime, step = 1 / min(rate, 24);
+    const t = this.now(), step = 1 / min(rate, 24);
     for (next = max(next, t); next < t + 0.05; next += step) {
       const one = (at: number, loud: number, to: number) => {
         const b = this.bank.one(`round${size}`);
