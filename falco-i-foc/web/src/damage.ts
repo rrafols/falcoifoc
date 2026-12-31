@@ -1,10 +1,13 @@
 // Damage by parts: where a bullet goes in decides what fails. Engines lose power and burn, wings lose
 // lift and break off, the tail stops answering, tanks leak and catch fire, pilots get hit.
 import * as THREE from 'three';
+import { lite } from './device';
 import type { Plane } from './plane';
 import { drawAlone } from './planes/batch';
 import { SHAPES } from './planes/shapes';
 import { meetMesh, meetSkin, type SkinHit } from './planes/skin';
+import type { PlaneId, Side } from './planes/specs';
+import { CELLS } from './planes/zeppelin';
 import { tears, tornOf, type Mark } from './planes/torn';
 
 export type Loose = 'wingL' | 'wingR' | 'tipL' | 'tipR' | 'tail';
@@ -328,12 +331,21 @@ interface Piece {
   life: number;
   /** Large pieces: how far their middle stays above the ground when they come to rest; the rest vanish on touching it. */
   rest?: number;
+  /** The aircraft whose fuselage it is. */
+  of?: Plane;
 }
 const MAX_WRECKS = 48;
+/** s: how long a fuselage burns where it lies, and an airship; and how many burnt airships stay. */
+export const BURNS = 40, AIRSHIP_BURNS = 80;
+const MAX_HULKS = lite ? 1 : 2;
+
+/** An airship on the ground: it settles, its skin burns off cell by cell, and the frame gives way. */
+interface Hulk { p: Plane; object: THREE.Group; age: number; from: THREE.Quaternion; to: THREE.Quaternion; z: number; ground: number; cells: number; afloat: boolean; fires: { along: number; at: THREE.Vector3 }[] }
 
 /** Parts that have come off, tumbling down. */
 export class Debris extends THREE.Group {
   private pieces: Piece[] = [];
+  private hulks: Hulk[] = [];
   private scrap = new THREE.BoxGeometry(0.5, 0.35, 0.02);
   private scrapMaterial = new THREE.MeshLambertMaterial({ color: 0x8d9296, side: THREE.DoubleSide });
 
@@ -354,21 +366,22 @@ export class Debris extends THREE.Group {
   }
 
   /** A large piece comes off, tumbling round its own middle. */
-  private loosen(node: THREE.Object3D, vel: THREE.Vector3, spin: THREE.Vector3, life: number): void {
+  private loosen(node: THREE.Object3D, vel: THREE.Vector3, spin: THREE.Vector3, life: number, of?: Plane): THREE.Vector3 | null {
     const box = new THREE.Box3().setFromObject(node), pivot = new THREE.Group(), size = box.getSize(new THREE.Vector3());
-    if (box.isEmpty()) return;
+    if (box.isEmpty()) return null;
     box.getCenter(pivot.position);
     this.add(pivot);
     pivot.updateMatrixWorld(true);
     pivot.attach(node); // keeps where it is in the world
     drawAlone(node);
-    this.pieces.push({ object: pivot, vel, spin, life, rest: Math.min(size.x, size.y, size.z) * 0.3 });
+    this.pieces.push({ object: pivot, vel, spin, life, rest: Math.min(size.x, size.y, size.z) * 0.3, of });
     const wrecks = this.pieces.filter((d) => d.rest !== undefined && d.life > 0);
     if (wrecks.length > MAX_WRECKS) wrecks[0].life = 0;
+    return pivot.position;
   }
 
-  /** An aircraft hits the ground: what was still on it breaks off and bounces along, the fuselage too. */
-  wreck(p: Plane, lost: ReadonlySet<Loose>): void {
+  /** An aircraft hits the ground: what was still on it breaks off and bounces along, the fuselage too. Returns where that is, as it slides. */
+  wreck(p: Plane, lost: ReadonlySet<Loose>): THREE.Vector3 | null {
     p.holder.position.copy(p.pos);
     p.holder.quaternion.copy(p.quat);
     p.holder.updateMatrixWorld(true);
@@ -378,8 +391,47 @@ export class Debris extends THREE.Group {
       const node = p.model.sections?.[part];
       if (node && !lost.has(part)) this.loosen(node, thrown(0.3, 13), new THREE.Vector3(r(7), r(7), r(5)), 14 + Math.random() * 4);
     }
-    this.loosen(p.model.root, thrown(0.38, 5), new THREE.Vector3(r(3), r(2), r(4)), 18);
+    const body = this.loosen(p.model.root, thrown(0.38, 5), new THREE.Vector3(r(3), r(2), r(4)), BURNS + 5, p);
     this.scatter(p.pos, thrown(0.4, 12), 6);
+    return body;
+  }
+
+  /** An airship comes down: it stays there, burning. Returns the places of its fires, which follow it. */
+  hulk(p: Plane, ground: (x: number, y: number) => number | null, afloat: boolean): THREE.Vector3[] {
+    const { half, radius } = p.spec.hull!, object = new THREE.Group();
+    if (this.hulks.length >= MAX_HULKS) this.remove(this.hulks.shift()!.object);
+    object.position.copy(p.pos);
+    object.quaternion.copy(p.quat);
+    object.add(p.model.root);
+    drawAlone(object);
+    this.add(object);
+    // In the end it lies along the slope.
+    const flat = new THREE.Vector3(p.fwd.x, p.fwd.y, 0).normalize(), reach = half * 0.7, here = ground(p.pos.x, p.pos.y) ?? 0;
+    const h = (k: number) => ground(p.pos.x + flat.x * k, p.pos.y + flat.y * k) ?? here, bow = h(reach), stern = h(-reach);
+    const x = flat.clone().multiplyScalar(2 * reach).setZ(bow - stern).normalize(), y = new THREE.Vector3(0, 0, 1).cross(x).normalize();
+    const to = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+    const n = lite ? 4 : 7, fires = Array.from({ length: n }, (_, i) => ({ along: ((i - (n - 1) / 2 + Math.random() * 0.6 - 0.3) / n) * half * 1.7, at: new THREE.Vector3() }));
+    this.hulks.push({ p, object, age: 0, from: p.quat.clone(), to, z: p.pos.z, ground: Math.max(here, (bow + stern) / 2), cells: 0, afloat, fires });
+    this.settle(this.hulks.at(-1)!, radius);
+    return fires.map((f) => f.at);
+  }
+  private settle(h: Hulk, radius: number): void {
+    const ease = (a: number, b: number) => THREE.MathUtils.smoothstep(h.age, a, b), down = ease(0, 5), slump = ease(3, 24), { object: o } = h;
+    o.quaternion.slerpQuaternions(h.from, h.to, down);
+    // The rings buckle: lower, and a little wider.
+    o.scale.set(1, 1 + 0.22 * slump, 1 - 0.58 * slump);
+    o.position.z = THREE.MathUtils.lerp(h.z, h.ground + radius * 0.8 * o.scale.z, down) - (h.afloat ? 30 * ease(20, 60) : 0);
+    for (const f of h.fires) {
+      // All over its part of the hull, never twice in the same place.
+      const r = () => Math.random() + Math.random() - 1;
+      f.at.set(f.along + r() * 17, r() * radius * 0.9, r() * radius * 0.7 * o.scale.z).applyQuaternion(o.quaternion).add(o.position);
+      if (h.afloat) f.at.z = Math.max(0.5, f.at.z); // oil on the water, after it has sunk
+    }
+  }
+
+  /** Types of aircraft that still lie about: their models can't be freed. */
+  types(side: Side): PlaneId[] {
+    return [...this.hulks.map((h) => h.p), ...this.pieces.flatMap((d) => d.of ?? [])].filter((p) => p.side === side).map((p) => p.spec.id);
   }
 
   scatter(at: THREE.Vector3, vel: THREE.Vector3, count: number): void {
@@ -394,6 +446,17 @@ export class Debris extends THREE.Group {
   }
 
   step(dt: number, ground: (x: number, y: number) => number | null): void {
+    for (const h of [...this.hulks]) {
+      h.age += dt;
+      // All the skin is gone within some seconds.
+      while (h.cells < CELLS && h.age > 1 + h.cells * 1.6) h.p.model.burnCell?.(h.cells++);
+      if (h.age > 11 && h.age - dt <= 11) h.p.model.char?.();
+      this.settle(h, h.p.spec.hull!.radius);
+      if (h.afloat && h.age > 60) {
+        this.remove(h.object);
+        this.hulks.splice(this.hulks.indexOf(h), 1);
+      }
+    }
     for (let i = this.pieces.length - 1; i >= 0; i--) {
       const d = this.pieces[i], o = d.object;
       d.vel.multiplyScalar(Math.exp(-dt * 0.55));

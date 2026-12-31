@@ -550,10 +550,10 @@ async function startBattle(): Promise<void> {
       // Pieces of the last wave are still falling; and of the one before, if the last one was over in no time.
       const now = world?.time ?? 0, rules = battle.arcade!, old = [n - 1, ...(now - waveAt < 45 ? [n - 2, n - 3] : [])].filter((k) => k > 0);
       waveAt = now;
-      fleet.keep('nat', [...old.flatMap((k) => [...waveTypes(battle.arcade!, k)]), ...redsFor(n)]);
+      fleet.keep('nat', [...(world instanceof ArcadeWorld ? world.wrecks('nat') : []), ...old.flatMap((k) => [...waveTypes(battle.arcade!, k)]), ...redsFor(n)]);
       void fleet.load('nat', redsFor(n));
       if (rules.strike) {
-        fleet.keep('rep', [...old.flatMap((k) => strikeType(rules, k)), ...blues(n)]);
+        fleet.keep('rep', [...(world instanceof ArcadeWorld ? world.wrecks('rep') : []), ...old.flatMap((k) => strikeType(rules, k)), ...blues(n)]);
         void fleet.load('rep', blues(n));
       }
     },

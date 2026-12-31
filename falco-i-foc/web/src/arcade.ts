@@ -16,7 +16,7 @@ import type { GroundTarget } from './targets';
 import { Boss, type Part } from './boss';
 import { Near } from './near';
 import { barsApart, segmentBox } from './segment';
-import { bulletHole, holeScale, Damage, Debris, type Loose } from './damage';
+import { AIRSHIP_BURNS, bulletHole, BURNS, holeScale, Damage, Debris, type Loose } from './damage';
 import type { Clouds } from './clouds';
 import { lite } from './device';
 import type { Marks } from './marks';
@@ -3065,8 +3065,17 @@ export class ArcadeWorld extends World {
   protected override hitsTown(b: Bullet, reach: number): boolean {
     return !!this.marks?.bullet(b.pos, b.vel, reach, b.damage >= 4);
   }
+  /** It landed on a building, which is what burns. */
+  private onRoof = false;
   protected override crashed(p: Plane): void {
-    this.marks?.blast(p.pos, p.vel, THREE.MathUtils.clamp(p.spec.span * 1.1, 12, 24), 35);
+    this.onRoof = !!this.marks?.blast(p.pos, p.vel, THREE.MathUtils.clamp(p.spec.span * 1.1, 12, 24), 35);
+  }
+  private wet(at: THREE.Vector3): boolean {
+    return at.z < 6 && !!this.effects.sea?.isSea(at.x, at.y);
+  }
+  /** Types whose wrecks still lie about. */
+  wrecks(side: Side): PlaneId[] {
+    return this.debris.types(side);
   }
 
   protected override checkGround(p: Plane): void {
@@ -3078,13 +3087,26 @@ export class ArcadeWorld extends World {
       this.events.sound('bomb', p.pos);
       p.state = 'gone';
       p.holder.visible = false;
+      const at = p.pos.clone().setZ((g ?? 0) + 2), wet = this.wet(at);
+      if (p.spec.hull) for (const f of this.debris.hulk(p, (e, n) => this.ground(e, n), wet)) this.marks?.pyre(f, 5 + Math.random() * 4, (wet ? 40 : AIRSHIP_BURNS) * (0.75 + 0.25 * Math.random()));
+      else if (!wet) for (const k of [-0.3, 0, 0.3]) {
+        const f = at.clone().addScaledVector(p.fwd, k * p.spec.length);
+        this.marks?.pyre(f.setZ((this.ground(f.x, f.y) ?? at.z) + 1), 4.5, BURNS * 1.4);
+      }
+      if (!p.spec.hull) {
+        // Without the wing that has already come off.
+        const on = (part: Loose) => { let o: THREE.Object3D | null = p.model.sections?.[part] ?? null; while (o && o !== p.holder) o = o.parent; return !!o; };
+        this.debris.wreck(p, new Set((['wingL', 'wingR', 'tail'] as const).filter((part) => !on(part))));
+      }
       return;
     }
     const d = this.damages.get(p);
     // Without an engine there is no bouncing off the ground.
     if (!p.alive || d?.dead || p.arcade?.real) {
       super.checkGround(p);
-      if ((p.state as string) === 'gone' && d && this.player && p.pos.distanceTo(this.player.pos) < 2500) this.debris.wreck(p, d.lost);
+      if ((p.state as string) !== 'gone') return;
+      const body = d && this.player && p.pos.distanceTo(this.player.pos) < 2500 ? this.debris.wreck(p, d.lost) : null;
+      if (!this.onRoof && !this.wet(p.pos)) this.marks?.pyre(body ?? p.pos.clone(), THREE.MathUtils.clamp(p.spec.span * 0.16, 1.7, 4), BURNS * (0.75 + 0.25 * Math.random()));
       return;
     }
     if (g === null || p.fixed || p.pos.z > g + 2.5) return;

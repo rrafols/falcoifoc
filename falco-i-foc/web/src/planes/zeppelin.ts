@@ -160,7 +160,8 @@ export function zeppelin(color: string): ModelFactory {
 
   const create = (): PlaneModel => {
     const root = new THREE.Group();
-    for (const [m, g] of merged) root.add(new THREE.Mesh(g, m));
+    const solid = merged.map(([m, g]) => new THREE.Mesh(g, m));
+    root.add(...solid);
     const shell = skins.map((g) => new THREE.Mesh(g, cloth)), bones = frames.map((g) => new THREE.Mesh(g, charred));
     for (const b of bones) b.visible = false;
     root.add(...shell, ...bones);
@@ -177,6 +178,13 @@ export function zeppelin(color: string): ModelFactory {
       burnCell(i) {
         shell[i].visible = false;
         bones[i].visible = true;
+      },
+      char() {
+        for (const s of solid) s.material = charred;
+        for (const { p, d } of props) {
+          p.material = charred;
+          d.visible = false;
+        }
       },
       animate(s) {
         for (const { p, d } of props) {

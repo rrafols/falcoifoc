@@ -14,6 +14,8 @@ import type { Trees } from './trees';
 
 const MAX_CHIPS = lite ? 200 : 800;
 const MAX_FIRES = lite ? 6 : 18;
+/** Wrecks that burn on open ground, counted apart: an airship is several. */
+const MAX_PYRES = lite ? 6 : 20;
 /** A fire on a house may jump to one this near, this many times one after another. */
 const JUMP = 17, JUMPS = 3;
 /** Fires in the woods at once, how far each may get (m), and how fast it goes (m/s). */
@@ -41,6 +43,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
   private rays = 0;
   private fires: { at: THREE.Vector3; size: number; left: number; whole: number; house?: House; jumps: number; next: number }[] = [];
 
+  private pyres: { at: THREE.Vector3; size: number; left: number; whole: number }[] = [];
   private wild: Wild[] = [];
   private seen = new WeakSet<object>();
   /** What else there is to be hit. */
@@ -194,6 +197,12 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     }
   }
 
+  /** Fuel that burns where a wreck lies, for `burns` seconds. `at` is not copied: the fire goes where the wreck slides. */
+  pyre(at: THREE.Vector3, size: number, burns: number): void {
+    if (this.pyres.length >= MAX_PYRES) this.pyres.shift();
+    this.pyres.push({ at, size, left: burns, whole: burns });
+  }
+
   private light(at: THREE.Vector3, size: number, burns: number, house?: House, jumps = 0): void {
     if (this.fires.length >= MAX_FIRES) this.fires.shift();
     this.fires.push({ at, size, left: burns, whole: burns, house, jumps, next: 5 + Math.random() * 6 });
@@ -256,6 +265,12 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     }
     this.wildfires(dt);
     showScorches();
+    this.pyres = this.pyres.filter((f) => (f.left -= dt) > 0);
+    // Full for most of the time, then lower and lower.
+    for (const f of this.pyres) {
+      const k = Math.min(1, (f.left / f.whole) * 1.8);
+      this.effects.blaze(f.at, f.size * (0.45 + 0.55 * k), k, dt);
+    }
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
       this.spread(f, dt);
@@ -273,7 +288,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
   /** A new game: the city as it was. */
   reset(): void {
     this.next = this.count = 0;
-    this.fires.length = this.wild.length = 0;
+    this.fires.length = this.pyres.length = this.wild.length = 0;
     this.seen = new WeakSet();
     clearScorches();
     this.traffic?.mend();
