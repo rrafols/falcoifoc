@@ -1594,7 +1594,7 @@
  "historic": [
   {
    "zone": 31,
-   "simplified": "We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships.",
+   "simplified": "We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships. The guns are on Puig Gustinoi, where the town’s battery was, but the real ones could hardly reply: from mid-1937 it had three old bronze cannons, and its men fired at aircraft with rifles and a machine gun. That unit left in November 1937, and we don’t know what guns were there afterwards.",
    "sources": [
     [
      "Arxiu Municipal de Sant Feliu de Guíxols: la Guerra Civil",
@@ -1622,15 +1622,15 @@
     {
      "side": "rep",
      "at": [
-      -0.35,
-      -0.55
+      0.17,
+      1.66
      ]
     },
     {
      "side": "rep",
      "at": [
-      0.45,
-      0.3
+      0.2,
+      1.65
      ]
     }
    ],
@@ -1641,7 +1641,7 @@
     41.777,
     3.035
    ],
-   "history": "Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was sunk in the port.",
+   "history": "Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was hit in the port.",
    "orders": {
     "rep": "Defend the port of Sant Feliu.",
     "nat": ""
@@ -3362,7 +3362,7 @@
  "campaign": [
   {
    "zone": 31,
-   "simplified": "We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships.",
+   "simplified": "We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships. The guns are on Puig Gustinoi, where the town’s battery was, but the real ones could hardly reply: from mid-1937 it had three old bronze cannons, and its men fired at aircraft with rifles and a machine gun. That unit left in November 1937, and we don’t know what guns were there afterwards.",
    "sources": [
     [
      "Arxiu Municipal de Sant Feliu de Guíxols: la Guerra Civil",
@@ -3390,15 +3390,15 @@
     {
      "side": "rep",
      "at": [
-      -0.35,
-      -0.55
+      0.17,
+      1.66
      ]
     },
     {
      "side": "rep",
      "at": [
-      0.45,
-      0.3
+      0.2,
+      1.65
      ]
     }
    ],
@@ -3409,7 +3409,7 @@
     41.777,
     3.035
    ],
-   "history": "Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was sunk in the port.",
+   "history": "Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was hit in the port.",
    "orders": {
     "rep": "Defend the port of Sant Feliu.",
     "nat": ""

@@ -13,6 +13,8 @@ export class Studio {
   replay: Replay | null = null;
   /** The next picture drawn has to be saved. */
   wanted = false;
+  /** A film is being made: nobody else touches the camera. */
+  busy = false;
   private playing = false;
   /** The player has taken the camera of the replay. */
   private free = true;
@@ -42,7 +44,7 @@ export class Studio {
       this.zoom(this.fov * Math.exp(THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012));
     }, { passive: false });
     window.addEventListener('keydown', (e) => {
-      if (!this.open || e.metaKey || e.ctrlKey) return;
+      if (!this.open || this.busy || e.metaKey || e.ctrlKey) return;
       this.keys.add(e.code);
       if (e.code === 'Escape') this.close();
       else if (e.target instanceof HTMLButtonElement || e.repeat) return;
@@ -94,6 +96,17 @@ export class Studio {
     this.replay?.dispose();
     this.replay = null;
     this.closed();
+  }
+
+  get rolling(): boolean {
+    return this.playing && !!this.replay && !this.replay.over;
+  }
+  /** Plays from this moment on, or stands still there. */
+  cue(time: number, playing: boolean): void {
+    this.replay?.seek(time);
+    this.playing = playing;
+    this.keys.clear();
+    this.label();
   }
 
   /** The player's camera starts from the one of the film. */
@@ -242,7 +255,7 @@ export function keep(c: HTMLCanvasElement, name: string, share: boolean): void {
     download(file);
   }, 'image/jpeg', 0.93);
 }
-function download(file: File): void {
+export function download(file: File): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
   a.download = file.name;

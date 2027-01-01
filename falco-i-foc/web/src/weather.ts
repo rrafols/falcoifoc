@@ -230,7 +230,7 @@ export class Weather extends THREE.Group {
   /** `gradually`: the weather blends into the other, and the clock runs, the shorter way round, to the other hour. */
   set(id: WeatherId, gradually = false, time?: TimeId): void {
     const clock = time ? TIMES.indexOf(time) : this.clock;
-    const make = `${id} ${clock} ${this.moonAhead} ${this.pace}`;
+    const make = `${id} ${clock} ${this.moonAhead} ${this.pace} ${DAY_SUN.x}`;
     if (make === this.made && (gradually || (clock === this.clock && this.k >= 1))) return;
     this.made = make;
     if (time) this.passed = 0;

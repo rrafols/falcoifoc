@@ -30,6 +30,8 @@ export interface PlaneModel {
   sections?: Partial<Record<'wingL' | 'wingR' | 'tipL' | 'tipR' | 'tail', THREE.Object3D>>;
   /** Airships: the skin over a gas cell burns away and leaves the frame. */
   burnCell?(i: number): void;
+  /** Airships: everything that was not skin is black too. */
+  char?(): void;
   /** Stops an engine's propeller. */
   stopEngine?(i: number): void;
   /** Ends of the exhausts, for their smoke (body frame). */

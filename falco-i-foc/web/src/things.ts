@@ -66,7 +66,7 @@ const lamp = (model: number) => (): Made => {
 const BUILDINGS: Thing[] = [
   { id: 'nuria', name: 'Núria sanctuary', about: 'The sanctuary and hotel at 1,960 m, the end of the rack railway. Outlines and roofs were measured from the air.', make: town('nuria') },
   {
-    id: 'pirelli', name: 'Pirelli works', about: 'The cable works of Vilanova i la Geltrú, after air photographs: brick halls, roofs with glass to the north, a chimney of 49 m, and the covered bridge over the rambla that people called "the tramway" (1944–2005).',
+    id: 'pirelli', name: 'Pirelli works', about: 'The cable works of Vilanova i la Geltrú, after old photographs: halls of plaster and brick, roofs with glass to the north, a chimney of 49 m, and the covered bridge over the rambla that people called "the tramway" (1944–2005).',
     make() {
       const parts = makeAssets({ assets: 'factory', at: [0, 0] } as unknown as ArcadeRules), object = new THREE.Group();
       const middle = WORKS_AT.reduce((a, [x, y]) => [a[0] + x / 3, a[1] + y / 3], [0, 0]);
@@ -76,6 +76,8 @@ const BUILDINGS: Thing[] = [
     },
   },
   { id: 'vilanova', name: 'Vilanova', about: 'The houses of Vilanova i la Geltrú, with their outlines from the land registry and their heights from laser measurements.', make: town('vilanova', 620) },
+  { id: 'guixols', name: 'Sant Feliu de Guíxols, 1938', about: 'The town around the port, with the houses that the land registry dates from before 1939, the monastery and the old town hall.', make: town('guixols', 620) },
+  { id: 'costabrava', name: 'L’Estartit', about: 'The seaside town of the Costa Brava mission as it is today: outlines from the land registry, and roofs measured by laser.', make: town('costabrava', 620) },
   { id: 'mallorca', name: 'Porto Cristo, 1936', about: 'The village of the landing: the houses that the land registry dates from before the war, with roofs measured by laser in its centre.', make: town('mallorca', 420) },
   { id: 'mallorca-today', name: 'Porto Cristo today', about: 'The same coast as it is now, for the quick and endless fights.', make: town('mallorca-today', 620) },
   { id: 'suspension', name: 'Bridge of Amposta', about: 'The suspension bridge over the Ebro.', make: asset('suspension', 0) },

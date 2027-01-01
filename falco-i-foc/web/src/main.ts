@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ARCADE_ABOUT, ARCADE_PLANES, ArcadeWorld, ARENAS, BLUE, BOSS_ABOUT, CAMPAIGN, BOSSES, handling, HISTORIC, QUICK, quickTypes, RED_ARENAS, RED_CAMPAIGN, RED_HISTORIC, strikeType, waveTypes, type Gift, type Reward } from './arcade';
 import { Audio } from './audio';
+import { canFilm, Ears, shoot, Stopped } from './clip';
+import type { Mood } from './music';
 import { BATTLES, type Battle } from './battles';
 import { lite, touch } from './device';
 import { Effects } from './effects';
@@ -21,7 +23,7 @@ import { AutoQuality, SceneOutput, type Quality } from './output';
 import { Recorder, Replay } from './replay';
 import { Birds } from './birds';
 import { drawFrontPage, type Story } from './newspaper';
-import { keep, savePicture, Studio } from './studio';
+import { download, keep, savePicture, Studio } from './studio';
 import { setCarReflections } from './cars/pool';
 import { Traffic } from './traffic';
 import { Trains } from './trains/run';
@@ -51,7 +53,7 @@ import { Showcase, type Free } from './showcase';
 import { TitleScreen } from './title';
 import { drawTitle, TITLE_ASPECT } from './logo';
 import { airUniforms } from './planes/coat';
-import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
+import { createSky, daySun, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { useModernPhotos } from './terrain/photos';
 import { isOut, openWater } from './water';
 import { paleRock, Terrain, terrainUniforms } from './terrain/terrain';
@@ -294,8 +296,8 @@ function openGround(): void {
     scene.add((houses = beside ? new Town(beside, origin) : new Town(town)));
     void houses.load().catch((err) => console.warn('houses unavailable', err));
   }
-  // Today's trees; those of Vilanova, where the photo of 1956 has them too.
-  const wood = place === 'vilanova' ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
+  // Today's trees; those of Vilanova, where the photo of 1956 has them too; and those of Sant Feliu, as in that photo.
+  const wood = ['vilanova', 'guixols', 'costabrava'].includes(place) ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
   if (wood && battle.arcade && (solid || !['barcelona', 'girona', 'tarragona'].includes(wood)) && !lite && params.get('trees') !== '0') {
     scene.add((trees = new Trees(renderer, origin, wood, solid ? undefined : (x, y) => land.heightAt(x, y))));
   }
@@ -346,6 +348,7 @@ function openBattle(b: Battle): void {
   campaign = campaigns[settings.faction];
   setColours(settings.colours, faction() === 'red');
   arcade = !!b.arcade;
+  daySun(b.arcade?.sun);
   quick = b.arcade?.mode === 'quick';
   input.steepest = arcade && !settings.realistic ? 1.15 : 1.45;
   clouds.base = cloudBase(b);
@@ -533,7 +536,10 @@ async function startBattle(): Promise<void> {
   const events: WorldEvents = {
     news: (text, about) => hud.news(text, about, mySide()),
     sound: (kind, at) => {
-      audio.play(kind, at, camera);
+      // Into the sea: water, not earth.
+      const wet = (kind === 'boom' || kind === 'bomb' || kind === 'dirt') && at.z < 4 && sea.isSea(at.x, at.y), heard = !wet ? kind : kind === 'dirt' ? 'drip' : 'splash';
+      audio.play(heard, at, camera);
+      recorder.heard(heard, at);
       if (kind === 'hit' || kind === 'struck') hud.flash(kind);
     },
     playerDown: () => (downFor = 0.001),
@@ -545,10 +551,10 @@ async function startBattle(): Promise<void> {
       // Pieces of the last wave are still falling; and of the one before, if the last one was over in no time.
       const now = world?.time ?? 0, rules = battle.arcade!, old = [n - 1, ...(now - waveAt < 45 ? [n - 2, n - 3] : [])].filter((k) => k > 0);
       waveAt = now;
-      fleet.keep('nat', [...old.flatMap((k) => [...waveTypes(battle.arcade!, k)]), ...redsFor(n)]);
+      fleet.keep('nat', [...(world instanceof ArcadeWorld ? world.wrecks('nat') : []), ...old.flatMap((k) => [...waveTypes(battle.arcade!, k)]), ...redsFor(n)]);
       void fleet.load('nat', redsFor(n));
       if (rules.strike) {
-        fleet.keep('rep', [...old.flatMap((k) => strikeType(rules, k)), ...blues(n)]);
+        fleet.keep('rep', [...(world instanceof ArcadeWorld ? world.wrecks('rep') : []), ...old.flatMap((k) => strikeType(rules, k)), ...blues(n)]);
         void fleet.load('rep', blues(n));
       }
     },
@@ -674,6 +680,7 @@ function show(m: Mode): void {
     $('p-gains').innerHTML = (m === 'over' && report && inCampaign() ? reportHtml(report) : '') + (m === 'over' && moved ? `<div>⚑ <b>${t('{place} is now in the hands of {side}', { place: placeName(placeOf(battle)), side: HERO[front.holder(placeOf(battle))!] })}</b> · ${frontText()}</div>` : '') + (m === 'over' && gains ? gainsHtml(gains) : '');
     $('resume').hidden = m === 'over';
     $('replay').hidden = !lastKill();
+    $('clip').hidden = !canFilm || !lastKill();
     $('front-page').hidden = m !== 'over' || !arcade;
     $('again').hidden = inCampaign();
     $('quit').className = m === 'over' && inCampaign() ? $('resume').className : '';
@@ -853,7 +860,6 @@ function drawOwn(): void {
 }
 
 /** Has cannon, that sound deeper than machine guns. */
-const heavy = (p?: Plane | null) => !!p?.spec.guns.some((g) => g.damage >= 4);
 const gainsHtml = (g: Gains) => [
   `<b>${t('+{n} career points', { n: number(g.points) })}</b> (${number(career.points)})`,
   ...g.medals.map((m) => `${m.icon} ${t('New medal: {name}', { name: `<b>${t(m.name)}</b>` })}${m.paint ? ` · ${t('and a new paint scheme')}` : ''}`),
@@ -1270,6 +1276,7 @@ document.addEventListener('fullscreenchange', () => {
 });
 // Browsers allow sound only after a click.
 $('menu').addEventListener('pointerdown', () => audio.start(), { once: true });
+document.addEventListener('click', (e) => (e.target as Element).closest?.('button') && audio.click());
 for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
   const mine = settings.keys?.[a];
   if (Array.isArray(mine) && mine.length && mine.every((k) => typeof k === 'string')) input.keysFor[a] = mine;
@@ -1355,6 +1362,100 @@ $('place-photo').onclick = () => {
   sharpen(true);
 };
 $('replay').onclick = () => openStudio(true);
+
+// ---------- The last kill as a video ----------
+let filming = false, stopFilm = false, filmed: File | null = null, filmUrl = '';
+const ears = new Ears();
+/** Where whoever sees the video can play: the same place, without anything to learn first. */
+function invitation(): string {
+  const quick = QUICK.find((b) => placeOf(b) === placeOf(battle));
+  return `https://falcoifoc.cat/combat/?${quick ? `battle=${quick.id}&` : ''}lang=${language()}&utm_source=share&utm_campaign=clip`;
+}
+async function makeFilm(): Promise<void> {
+  if (filming) return;
+  const alone = !studio.replay; // straight from the menu, not from the replay
+  if (alone) openStudio(true);
+  const { replay } = studio;
+  if (!replay) return;
+  const width = lite ? 1280 : 1920, height = (width * 9) / 16, fps = lite ? 30 : 60, ratio = renderer.getPixelRatio(), { scale } = output, { hero, victim } = replay.names;
+  filming = studio.busy = true;
+  stopFilm = false;
+  $('film').hidden = $('f-work').hidden = false;
+  $('f-done').hidden = true;
+  $('f-stop').hidden = false;
+  $('f-now').textContent = t('Making the video…');
+  $('f-stop').focus();
+  const bar = $<HTMLProgressElement>('f-bar'), was = replay.time;
+  bar.value = 0;
+  let at = performance.now(), result = 'made';
+  try {
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    output.scale = 1;
+    output.resize();
+    sharpen(true); // for this size
+    const blob = await shoot({
+      replay, audio, camera, canvas: renderer.domElement, width, height, fps,
+      words: { about: hero === victim ? t('Shot down: {victim}', { victim }) : t('{hero} against {victim}', { hero, victim }), place: placeName(placeOf(battle)), credits: credits(), call: `${t('Play it free')} · falcoifoc.cat` },
+      cue: (time, playing) => studio.cue(time, playing),
+      draw: (dt) => nextPicture(dt * 1000, (at += dt * 1000)),
+      waiting: () => terrain.stats.loading + (cities?.stats.loading ?? 0) >= 3,
+      progress: (done) => (bar.value = done),
+      stopped: () => stopFilm,
+    });
+    filmed = new File([blob], `falco-i-foc-${placeOf(battle)}-${stamp()}.mp4`, { type: 'video/mp4' });
+    URL.revokeObjectURL(filmUrl);
+    const video = $<HTMLVideoElement>('f-video');
+    video.src = filmUrl = URL.createObjectURL(filmed);
+    video.volume = settings.volume;
+    $('f-share').hidden = !navigator.canShare?.({ files: [filmed] });
+    $('f-work').hidden = true;
+    $('f-done').hidden = false;
+    void video.play().catch(() => {}); // or the player starts it
+  } catch (e) {
+    result = e instanceof Stopped ? 'stopped' : 'failed';
+    if (result === 'failed') {
+      console.warn(e);
+      $('f-now').textContent = t('This browser could not make the video.');
+      $('f-stop').hidden = false;
+    } else $('film').hidden = true;
+  } finally {
+    filming = studio.busy = false;
+    renderer.setPixelRatio(ratio);
+    output.scale = scale;
+    resize();
+    studio.cue(was, false);
+    if (alone) studio.close();
+    statistics.count('clip', { result });
+  }
+}
+$('clip').onclick = $('st-video').onclick = () => void makeFilm();
+$('st-video').hidden = !canFilm;
+$('f-stop').onclick = () => {
+  if (filming) stopFilm = true;
+  else $('film').hidden = true;
+};
+const closeFilm = () => {
+  $<HTMLVideoElement>('f-video').pause();
+  $('film').hidden = true;
+};
+$('f-close').onclick = closeFilm;
+$('f-save').onclick = () => filmed && download(filmed);
+const boast = () => t('Shot down over {place} in Falcó & Foc. Free, in your browser:', { place: placeName(placeOf(battle)) });
+$('f-share').onclick = () => {
+  if (filmed) void navigator.share({ files: [filmed], text: `${boast()} ${invitation()}` }).catch((e: Error) => e.name !== 'AbortError' && filmed && download(filmed));
+};
+$('f-x').onclick = () => {
+  if (filmed) download(filmed);
+  window.open(`https://x.com/intent/post?${new URLSearchParams({ text: boast(), url: invitation() })}`, '_blank', 'noopener');
+};
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || $('film').hidden) return;
+  e.stopImmediatePropagation();
+  if ($('f-done').hidden) $('f-stop').click();
+  else closeFilm();
+}, true);
 
 const QUALITIES: Record<Quality, () => string> = { auto: () => t('Automatic'), high: () => t('High'), medium: () => t('Medium'), low: () => t('Low') };
 function drawQuality(): void {
@@ -1846,13 +1947,36 @@ function simulate(dt: number): void {
   }
 }
 
-/** The more there is going on, the more instruments play. */
+/** What is going on, for the music: the more there is, the more instruments play. */
 function updateMusic(): void {
   const { music } = audio, w = world;
   if (!music) return;
-  music.wanted = mode !== 'flying' || !w ? 0 : !(w instanceof ArcadeWorld) ? 2 : w.outcome !== 'running' || w.offer || !w.enemies ? 1 : w.boss?.plane.alive || (w.lives === 1 && !w.quick) ? 3 : 2;
+  let mood: Mood = 'menu', heat = 0.5;
+  if (mode !== 'menu' && w) {
+    mood = 'fight';
+    if (mode !== 'flying') mood = 'calm';
+    else if (w instanceof ArcadeWorld) {
+      const me = w.player;
+      if (w.outcome !== 'running' || w.offer || !w.enemies) mood = 'calm';
+      else if (w.boss?.plane.alive || (w.lives === 1 && !w.quick)) mood = 'boss';
+      else if (w.stalk.state === 'hidden') mood = 'hidden';
+      if (me) {
+        // Enemies around, someone behind, a streak, and wounds.
+        let near = 0, hunted = 0;
+        for (const p of w.planes) if (p.alive && p.side !== me.side && p.pos.distanceToSquared(me.pos) < 1100 ** 2) {
+          near++;
+          if (w.targetOf(p) === me) hunted++;
+        }
+        heat = 0.12 + Math.min(0.4, near * 0.08) + Math.min(0.25, hunted * 0.12) + Math.min(0.3, (w.combo - 1) * 0.08) + 0.25 * me.damage;
+      }
+      if (w.playerKills > killsHeard) music.strike(w.combo);
+      killsHeard = w.playerKills;
+    }
+  }
+  music.follow(mood, heat);
   music.update();
 }
+let killsHeard = 0;
 
 /** The gamepad in the menus. */
 function workMenu(pad: MenuPad): void {
@@ -1958,7 +2082,12 @@ function tick(now: number): void {
   requestAnimationFrame(tick);
   const ms = now - last;
   last = now;
+  if (filming) return updateMusic(); // it draws its own pictures
   auto.frame(ms);
+  nextPicture(ms, now);
+}
+/** The next picture on the screen, `ms` after the last one. */
+function nextPicture(ms: number, now: number): void {
   const dt = Math.min(0.1, ms / 1000);
   const running = mode === 'flying' && world && !choosing && !upright();
   const dropping = !!(battle.arcade?.bombs || battle.arcade?.torpedoes);
@@ -1966,8 +2095,8 @@ function tick(now: number): void {
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
   if (studio.open) {
-    const pad = input.menuPad();
-    studio.update(dt, pad.ok, pad.start, pad.back);
+    const pad = input.menuPad(), mine = !filming && $('film').hidden;
+    studio.update(dt, mine && pad.ok, mine && pad.start, mine && pad.back);
     $('st-wait').hidden = terrain.stats.loading + (cities?.stats.loading ?? 0) < 3;
   } else if (mode !== 'flying') workMenu(input.menuPad());
   else if (choosing) {
@@ -2050,11 +2179,16 @@ function tick(now: number): void {
   if (running && !killcam.active) radio.update(dt, world instanceof ArcadeWorld ? world : null);
   updateMusic();
   const me = world?.player;
-  audio.update(dt, running && me?.alive && !me.fixed && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, me?.speed ?? 0, !!title?.firing || !!(running && me?.alive && me.controls.fire && me.ammo > 0), me?.spec.guns[0]?.rate ?? 10, heavy(me));
-  if (running) audio.others(world!.planes.filter((p) => p !== me && p.alive && p.controls.fire && p.ammo > 0 && p.spec.guns.length > 0), camera, heavy);
-  // The siren of the nearest dive bomber.
-  const diver = running && world instanceof ArcadeWorld ? Math.min(...world.divers.map((p) => p.pos.distanceTo(camera.position))) : Infinity;
-  audio.siren(diver, running && world instanceof ArcadeWorld ? Math.max(0, ...world.divers.map((p) => p.speed)) : 0);
+  const power = running && me?.alive && !me.fixed && me.arcade?.power !== 0 ? Math.max(0.15, me.controls.throttle) : 0, arena = running && world instanceof ArcadeWorld ? world : null;
+  if (studio.replay && !filming) ears.hear(audio, studio.replay, camera, dt, studio.rolling, false);
+  else audio.update(dt, {
+    camera, running: !!running, me: me ?? null, power, cockpit, slow,
+    firing: !!title?.firing || !!(running && me?.alive && me.controls.fire && me.ammo > 0 && !me.arcade?.jammed),
+    planes: world?.planes ?? [], divers: arena?.divers ?? [], bullets: world?.tracers.list ?? [],
+    veiled: running && me ? clouds.at(camera.position) : 0,
+    talking: !!radio.caption, friend: (p) => p.side === me?.side && !arena?.freeForAll,
+  });
+  audio.lock(!!arena && arena.missiles > 0 && !!(arena.lock || arena.groundLock));
   drawScene();
   pressPhoto(dt);
   hud.draw(mode === 'menu' || studio.open ? null : world, {
@@ -2065,12 +2199,14 @@ function tick(now: number): void {
   });
 }
 
-window.addEventListener('resize', () => {
+function resize(): void {
+  if (filming) return; // afterwards
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   output.resize();
-});
+}
+window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'flying') show('paused');
 });
@@ -2083,7 +2219,7 @@ requestAnimationFrame(tick);
 if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
-      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, trains, birds, openPaper, clouds, sea, recorder, studio, openStudio, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
+      THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, trains, birds, openPaper, clouds, sea, recorder, studio, openStudio, makeFilm, get filmed() { return filmed; }, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
       get terrain() { return terrain; }, get cities() { return cities; }, get houses() { return houses; }, get lamps() { return lamps; }, get trees() { return trees; }, get fronts() { return fronts; }, get streets() { return streets; }, get landmarks() { return landmarks; }, get origin() { return origin; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },

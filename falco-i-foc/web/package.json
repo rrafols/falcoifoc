@@ -17,10 +17,12 @@
     "build:pages": "tsc --noEmit && vite build --base ./ --outDir ../../docs/combat --emptyOutDir",
     "bench": "node scripts/bench.mjs",
     "pictures": "node scripts/pictures.mjs",
+    "listen": "node scripts/listen.mjs",
     "check:lang": "node scripts/check-lang.mjs"
   },
   "dependencies": {
     "3d-tiles-renderer": "^0.5.5",
+    "mediabunny": "^1.66.8",
     "three": "^0.187.0"
   },
   "devDependencies": {
