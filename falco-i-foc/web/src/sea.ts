@@ -14,6 +14,8 @@ const RING_LIFE = 9; // s
 const AROUND = lite ? 3 : 6;
 /** Swell: length (m), height (m), direction (radians). In a storm nearly three times as high. */
 const SWELL = [[88, 0.5, 0.35], [61, 0.34, 0.95], [41, 0.22, -0.15], [27, 0.13, 0.6]] as const;
+/** Where the waves run to, on the whole (radians). */
+const WIND = 0.4;
 
 export const seaUniforms = {
   ...cloudUniforms,
@@ -70,15 +72,16 @@ vec2 waves(vec2 p, float footprint, inout float rough) {
     float seen = 1.0 - smoothstep(0.08, 0.35, footprint / len);
     if (seen > 0.0) {
       vec2 d = vec2(cos(dir), sin(dir)), s = vec2(-d.y, d.x);
-      // Crests are longer across the wind than along it.
-      vec2 q = vec2(dot(p, d) - sqrt(1.56 * len) * uTime, dot(p, s) * 0.45) / len;
+      // Crests are longer across the wind than along it; the short ones are choppy, and cross each other.
+      float wide = i < 2 ? 0.45 : 0.72;
+      vec2 q = vec2(dot(p, d) - sqrt(1.56 * len) * uTime, dot(p, s) * wide) / len;
       vec2 g = noiseSlope(q + float(i) * 17.3).xy * 0.075 * seen;
       // The longest is for a calm sea: in a storm the swell is bigger, and it would only draw blotches.
       if (i == 0) g *= 1.0 - smoothstep(1.0, 1.6, uAtm[3].w);
-      slope += g.x * d + g.y * 0.45 * s;
+      slope += g.x * d + g.y * wide * s;
     }
     rough += 0.0021 * (1.0 - seen * seen);
-    len *= i == 0 ? 0.4 : 0.5; dir += i % 2 == 0 ? 0.7 : -1.1;
+    len *= i == 0 ? 0.4 : 0.5; dir += i % 2 == 0 ? 0.9 : -1.35;
   }
   return slope;
 }
@@ -112,6 +115,31 @@ float seaShade(vec2 p) {
   for (int i = 0; i < ${AROUND}; i++) { float a = float(i) * ${((2 * Math.PI) / AROUND).toFixed(4)}; s += cloudShade(vec3(p + 260.0 * vec2(cos(a), sin(a)), 0.0)); }
   return s / ${(AROUND + 2).toFixed(1)};
 }
+/** White crests, few on a fine day and many in a storm: short, thin and ragged, across the wind, with torn foam left behind them. 0..1. */
+float whitecaps(vec2 p, float height, float wind, float footprint) {
+  const vec2 W = vec2(${Math.cos(WIND).toFixed(5)}, ${Math.sin(WIND).toFixed(5)});
+  float far = 0.035 * wind * smoothstep(3.0, 14.0, footprint), near = 1.0 - smoothstep(mix(1.0, 3.0, wind), mix(3.0, 14.0, wind), footprint);
+  if (near <= 0.0) return far;
+  vec2 q = vec2(dot(p, W), dot(p, vec2(-W.y, W.x)));
+  // Where the sea is breaking: places that come and go, more of them on the swell.
+  float place = noiseSlope(vec2(q.x - uTime * 3.0, q.y) / 47.0 + 3.7).z + height / (uAtm[3].w * uAtm[3].w) * 0.16, much = mix(0.74, 0.3, wind);
+  float here = smoothstep(much, much + 0.3, place);
+  if (here <= 0.0) return far;
+  // What can't be seen of the small bits is left at its mean, and the edges as soft as a pixel.
+  float fine = footprint < 1.5 ? mix(noiseSlope(q * vec2(1.1, 0.8) + vec2(-uTime * 0.5, uTime * 0.2)).z * 0.6 + noiseSlope(q * 2.9 + 9.1).z * 0.4, 0.5, smoothstep(0.4, 1.5, footprint)) : 0.5;
+  float bend = noiseSlope(q / 13.0 + 5.3).z, rag = noiseSlope(q / vec2(3.1, 4.3) + 21.0).z;
+  // Rows of crests running with the wind: steep in front, the foam trailing behind.
+  float row = (q.x - uTime * 5.5 + 15.0 * bend + 2.2 * rag) / 21.0, at = fract(row), behind = 1.0 - at;
+  float part = noiseSlope(vec2(q.y / 9.0, floor(row) * 7.31 + 0.5)).z;
+  float alive = here * smoothstep(mix(0.45, 0.3, wind), mix(0.7, 0.5, wind), part), soft = 0.1 + 0.25 * smoothstep(0.3, 3.0, footprint);
+  float lip = alive * smoothstep(0.0, 0.03 + footprint / 21.0, behind) * (1.0 - smoothstep(0.03, 0.06 + 0.16 * rag, behind));
+  float tail = alive * smoothstep(0.02, 0.1, behind) * (1.0 - smoothstep(0.1, 0.75, behind));
+  float foam = smoothstep(0.42 - soft, 0.42 + soft, lip * (0.1 + 1.7 * fine)) * 0.95;
+  // Holes in it, like lace, along the wind.
+  float lace = 1.0 - abs(2.0 * noiseSlope(q / vec2(3.6, 2.1) + vec2(1.5 * rag, 1.5 * bend + 0.9 * fine)).z - 1.0);
+  foam = max(foam, 0.5 * tail * smoothstep(0.6, 1.05, lace * 0.65 + fine * 0.6));
+  return foam * near + far;
+}
 /** \`p\` on the surface, \`view\` from there to the eye, \`footprint\` the size of a pixel on it (m). */
 vec3 waterColor(vec2 p, vec3 view, float footprint) {
   float rough = 0.005;
@@ -125,13 +153,9 @@ vec3 waterColor(vec2 p, vec3 view, float footprint) {
   s += swell.xy + marks.xy;
   // The swell too far away to be seen still scatters the light.
   rough += 0.0035 * uAtm[3].w * smoothstep(3.0, 26.0, footprint);
-  // White crests: few on a fine day, many in a storm.
-  float wind = smoothstep(0.85, 1.75, uAtm[3].w), foam = 0.0;
-  float crest = swell.z / (uAtm[3].w * uAtm[3].w) * 0.55 + noiseSlope(p / 19.0 - vec2(uTime * 0.21, uTime * 0.09)).z * 1.15, much = 1.5 - 0.6 * wind;
-  float grain = footprint < 1.2 ? noiseSlope(p * 1.3 + vec2(uTime * 0.35)).z * 0.65 + noiseSlope(p * 3.7).z * 0.35 : 0.5;
-  grain = mix(grain, 0.5, smoothstep(0.3, 1.2, footprint));
-  foam = smoothstep(much - 0.28, much + 0.2, crest) * smoothstep(0.15, 0.8, grain) * (1.0 - smoothstep(mix(0.3, 6.0, wind), mix(1.1, 24.0, wind), footprint)) + 0.05 * wind * smoothstep(6.0, 24.0, footprint);
-  foam = clamp(foam * 0.9 + marks.z * smoothstep(0.12, 0.7, grain + marks.z * 0.4), 0.0, 1.0);
+  float wind = smoothstep(0.85, 1.75, uAtm[3].w), grain = 0.5;
+  if (footprint < 1.2) grain = mix(noiseSlope(p * 1.3 + vec2(uTime * 0.35)).z * 0.65 + noiseSlope(p * 3.7).z * 0.35, 0.5, smoothstep(0.3, 1.2, footprint));
+  float foam = clamp(whitecaps(p, swell.z, wind, footprint) + marks.z * smoothstep(0.12, 0.7, grain + marks.z * 0.4), 0.0, 1.0);
   vec3 n = normalize(vec3(-s, 1.0));
   float nv = max(dot(n, view), 0.02), shade = seaShade(p);
   // Waves tilt towards the viewer at grazing angles, so distant water never becomes a mirror.
@@ -146,6 +170,9 @@ vec3 waterColor(vec2 p, vec3 view, float footprint) {
   sky = mix(sky, atmSky(vec3(0.0, 0.0, 1.0)) * vec3(0.24, 0.21, 0.16) + SUN_GLOW * uAtm[1].w * 0.05, landTowards(p, r) * 0.85);
   // Light comes through the crests.
   vec3 deep = vec3(0.006, 0.035, 0.062) * (1.0 - 0.35 * shade) + vec3(0.004, 0.05, 0.045) * smoothstep(0.1, 1.6, swell.z) * (0.35 + 0.65 * (1.0 - nv));
+  // And more of it on one side of each wave than on the other: from above there is little else to see them by. Always the same side: one that
+  // went with the eye would draw rings round the point below it.
+  deep *= clamp(1.0 + 3.2 * dot(s, vec2(0.8, 0.6)), 0.5, 1.8);
   vec3 c = mix(deep * DAYLIGHT, sky, F);
   // Sun: the share of wave facets tilted exactly right (Cox-Munk).
   vec3 h = normalize(view + SUN_DIR);
