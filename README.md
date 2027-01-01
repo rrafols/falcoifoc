@@ -12,6 +12,11 @@ Two games in the browser over the real Catalonia, made from open data. Free, ope
 - **Flight sim** ([`flightsim/`](flightsim/README.md)): all of Catalonia to explore at your own pace, with 3D towns, mountains
   measured by laser and a guided route. No enemies and no crashes.
 
+| | |
+|:---:|:---:|
+| ![Dozens of aircraft over the port and the beaches of Barcelona at sunset](guides/pictures/barcelona.jpg)<br>Barcelona | ![A fighter dives over the Medes islands, with tracers and splashes in the sea](guides/pictures/illes-medes.jpg)<br>Illes Medes |
+| ![A damaged fighter trails smoke over the mountains](guides/pictures/pedraforca.jpg)<br>Pedraforca | ![The mountain of Montserrat from the air at dusk](guides/pictures/montserrat.jpg)<br>Montserrat |
+
 Both are written in TypeScript with three.js (WebGL2) and Vite; the iOS app, in Swift and Metal.
 
 ## Run it
