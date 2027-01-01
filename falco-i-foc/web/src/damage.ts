@@ -410,7 +410,7 @@ export class Debris extends THREE.Group {
     const h = (k: number) => ground(p.pos.x + flat.x * k, p.pos.y + flat.y * k) ?? here, bow = h(reach), stern = h(-reach);
     const x = flat.clone().multiplyScalar(2 * reach).setZ(bow - stern).normalize(), y = new THREE.Vector3(0, 0, 1).cross(x).normalize();
     const to = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
-    const n = lite ? 4 : 7, fires = Array.from({ length: n }, (_, i) => ({ along: ((i - (n - 1) / 2 + Math.random() * 0.6 - 0.3) / n) * half * 1.7, at: new THREE.Vector3() }));
+    const n = lite ? 4 : CELLS, fires = Array.from({ length: n }, (_, i) => ({ along: ((i - (n - 1) / 2) / n) * half * 1.7, at: new THREE.Vector3() }));
     this.hulks.push({ p, object, age: 0, from: p.quat.clone(), to, z: p.pos.z, ground: Math.max(here, (bow + stern) / 2), cells: 0, afloat, fires });
     this.settle(this.hulks.at(-1)!, radius);
     return fires.map((f) => f.at);
@@ -423,8 +423,7 @@ export class Debris extends THREE.Group {
     o.position.z = THREE.MathUtils.lerp(h.z, h.ground + radius * 0.8 * o.scale.z, down) - (h.afloat ? 30 * ease(20, 60) : 0);
     for (const f of h.fires) {
       // All over its part of the hull, never twice in the same place.
-      const r = () => Math.random() + Math.random() - 1;
-      f.at.set(f.along + r() * 17, r() * radius * 0.9, r() * radius * 0.7 * o.scale.z).applyQuaternion(o.quaternion).add(o.position);
+      f.at.set(f.along + (Math.random() - 0.5) * (lite ? 40 : 27), 0, radius * 0.25).applyQuaternion(o.quaternion).add(o.position);
       if (h.afloat) f.at.z = Math.max(0.5, f.at.z); // oil on the water, after it has sunk
     }
   }

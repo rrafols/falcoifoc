@@ -22,7 +22,7 @@ const JUMP = 17, JUMPS = 3;
 const WILD = lite ? 2 : 5, FAR = [35, 85], PACE = 1.15;
 /** Exact points of impact worked out per step; other bullets only raise dust. */
 const RAYS = lite ? 1 : 2;
-const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+const STILL = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const dir = new THREE.Vector3(), from = new THREE.Vector3(), scale = new THREE.Vector3(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), m = new THREE.Matrix4();
 
 /** A fire that eats its way through the trees, in a circle that the wind pushes. */
@@ -197,7 +197,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     }
   }
 
-  /** Fuel that burns where a wreck lies, for `burns` seconds. `at` is not copied: the fire goes where the wreck slides. */
+  /** Fuel that burns where a wreck lies, for `burns` seconds. `at` is not copied: the fire goes where the wreck slides. Without a size, an airship's gas cell. */
   pyre(at: THREE.Vector3, size: number, burns: number): void {
     if (this.pyres.length >= MAX_PYRES) this.pyres.shift();
     this.pyres.push({ at, size, left: burns, whole: burns });
@@ -269,7 +269,8 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     // Full for most of the time, then lower and lower.
     for (const f of this.pyres) {
       const k = Math.min(1, (f.left / f.whole) * 1.8);
-      this.effects.blaze(f.at, f.size * (0.45 + 0.55 * k), k, dt);
+      if (f.size) this.effects.blaze(f.at, f.size * (0.45 + 0.55 * k), k, dt);
+      else this.effects.inferno(f.at, STILL, k, dt);
     }
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];

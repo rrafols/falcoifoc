@@ -2256,10 +2256,15 @@ export class ArcadeWorld extends World {
       const at = b.where(part), k = part.hp / part.max;
       if (airship) {
         if (k < 0.5 && k > 0) this.effects.trail(at.add(tmp.set(0, 0, 12)), p.vel, 0.6, false, 5, dt);
-        if (k > 0) continue;
-        const alive = p.alive;
-        if (Math.random() < dt * (alive ? 45 : 60)) this.effects.puff(at.clone().addScaledVector(p.fwd, (Math.random() - 0.5) * 26), p.vel, { size: 15, grow: -7, life: 1.3, color: [1, 0.52, 0.12], to: [0.75, 0.12, 0.01], alpha: 0.6, rise: 16 }, 9, 4);
-        if (Math.random() < dt * (alive ? 8 : 14)) this.effects.puff(at.setZ(at.z + 12), tmp.copy(p.vel).multiplyScalar(0.4), { size: 12, grow: 7, life: 5, color: [0.06, 0.055, 0.05], to: [0.22, 0.21, 0.2], alpha: 0.6, drag: 0.7, rise: 5 }, 8, 3);
+        // Shot down, the fire goes through all of it, whatever was left.
+        if (k > 0 && (p.alive || b.burning < 0.3 + part.i * 0.45)) continue;
+        if (!p.alive) p.model.burnCell?.(part.i);
+        at.addScaledVector(p.fwd, (Math.random() - 0.5) * 26);
+        if (!p.alive) this.effects.inferno(at, p.vel, 1, dt);
+        else {
+          if (Math.random() < dt * 45) this.effects.puff(at, p.vel, { size: 15, grow: -7, life: 1.3, color: [1, 0.52, 0.12], to: [0.75, 0.12, 0.01], alpha: 0.6, rise: 16 }, 9, 4);
+          if (Math.random() < dt * 8) this.effects.puff(at.setZ(at.z + 12), tmp.copy(p.vel).multiplyScalar(0.4), { size: 12, grow: 7, life: 5, color: [0.004, 0.0037, 0.0034], to: [0.02, 0.019, 0.018], alpha: 0.6, drag: 0.7, rise: 5 }, 8, 3);
+        }
       } else if (k < 0.6) this.effects.trail(at, p.vel, 1 - k, k < 0.25, 2.2, dt);
     }
     if (p.alive) {
@@ -3085,16 +3090,17 @@ export class ArcadeWorld extends World {
     const { x, y } = p.pos, g = this.ground(x, y);
     if (!p.alive && this.bossOf(p)) {
       if (g === null || p.pos.z > g + (p.spec.hull ? p.spec.hull.radius * 0.7 : 2)) return;
-      for (let i = -3; i <= 3; i++) this.effects.explosion(p.pos.clone().addScaledVector(p.fwd, (i / 7) * p.spec.length).setZ(g + 4), p.spec.hull ? 26 : 16, true);
+      // No earth thrown up by an airship: it would hide the fire.
+      for (let i = p.spec.hull ? -1 : -3; i <= (p.spec.hull ? 1 : 3); i++) this.effects.explosion(p.pos.clone().addScaledVector(p.fwd, (i / (p.spec.hull ? 3 : 7)) * p.spec.length).setZ(g + 4), p.spec.hull ? 20 : 16, !p.spec.hull);
       for (const k of [-0.3, 0, 0.3]) this.marks?.blast(tmp.copy(p.pos).addScaledVector(p.fwd, k * p.spec.length).setZ(g ?? 0).clone(), p.vel, 24, 60);
       this.events.sound('bomb', p.pos);
       p.state = 'gone';
       p.holder.visible = false;
       const at = p.pos.clone().setZ((g ?? 0) + 2), wet = this.wet(at);
-      if (p.spec.hull) for (const f of this.debris.hulk(p, (e, n) => this.ground(e, n), wet)) this.marks?.pyre(f, 5 + Math.random() * 4, (wet ? 40 : AIRSHIP_BURNS) * (0.75 + 0.25 * Math.random()));
+      if (p.spec.hull) for (const f of this.debris.hulk(p, (e, n) => this.ground(e, n), wet)) this.marks?.pyre(f, 0, (wet ? 40 : AIRSHIP_BURNS) * (0.75 + 0.25 * Math.random()));
       else if (!wet) for (const k of [-0.3, 0, 0.3]) {
         const f = at.clone().addScaledVector(p.fwd, k * p.spec.length);
-        this.marks?.pyre(f.setZ((this.ground(f.x, f.y) ?? at.z) + 1), 4.5, BURNS * 1.4);
+        this.marks?.pyre(f.setZ((this.ground(f.x, f.y) ?? at.z) + 1), 7, BURNS * 1.4);
       }
       if (!p.spec.hull) {
         // Without the wing that has already come off.
@@ -3109,7 +3115,7 @@ export class ArcadeWorld extends World {
       super.checkGround(p);
       if ((p.state as string) !== 'gone') return;
       const body = d && this.player && p.pos.distanceTo(this.player.pos) < 2500 ? this.debris.wreck(p, d.lost) : null;
-      if (!this.onRoof && !this.wet(p.pos)) this.marks?.pyre(body ?? p.pos.clone(), THREE.MathUtils.clamp(p.spec.span * 0.16, 1.7, 4), BURNS * (0.75 + 0.25 * Math.random()));
+      if (!this.onRoof && !this.wet(p.pos)) this.marks?.pyre(body ?? p.pos.clone(), THREE.MathUtils.clamp(p.spec.span * 0.27, 2.6, 6.5), BURNS * (0.75 + 0.25 * Math.random()));
       return;
     }
     if (g === null || p.fixed || p.pos.z > g + 2.5) return;
