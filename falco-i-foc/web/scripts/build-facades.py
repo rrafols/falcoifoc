@@ -6,6 +6,9 @@
   node scripts/facade-colours.mjs <colours.rgb> <profile folder>
   python3 scripts/build-facades.py colours <colours.rgb>
 
+Only some square kilometres again, the others as they are: put just those in <heights dir>, add `only` to the second and the names of the squares
+(430582,431582) to the third.
+
 Outlines, years and uses: the Spanish cadastre. Heights and ground: the ICGC's LiDAR, by build-trees.sh. Colours (RGB
 of each wall, in the order of the file, from the photos of the 3D city) are put in last; what was not seen has the colour of the rest of its building.
 
@@ -58,9 +61,10 @@ def paint(path, colours):
     """Puts the colours in the file."""
     raw = bytearray(gzip.decompress(open(path, 'rb').read())); n = int(np.frombuffer(raw, '<i4', 3)[2]); c = np.fromfile(colours, np.uint8).reshape(-1, 3).astype(float); assert len(c) == n
     way = np.frombuffer(bytes(raw), '<i2', 2 * n, 12 + 4 * n).reshape(2, n).astype(float); b = np.frombuffer(bytes(raw), '<u2', n, 12 + 14 * n).astype(int); seen = c.sum(1) > 0
+    was = np.frombuffer(bytes(raw), np.uint8, 3 * n, 12 + 17 * n).reshape(3, n).T
     long = np.hypot(*way) * seen; weight = np.bincount(b, long, 65536); mean = np.stack([np.bincount(b, long * c[:, k], 65536) for k in range(3)], 1) / np.maximum(weight, 1e-9)[:, None]
     # One building, one paint, but for what the sun does to each side.
-    mixed = np.where((weight > 0)[b][:, None], mean[b], c); c = np.where(seen[:, None], 0.6 * c + 0.4 * mixed, mixed).round().astype(np.uint8)
+    mixed = np.where((weight > 0)[b][:, None], mean[b], c); c = np.where(seen[:, None], 0.6 * c + 0.4 * mixed, np.where(was.any(1)[:, None], was, mixed)).round().astype(np.uint8)
     raw[12 + 17 * n:12 + 20 * n] = c.T.tobytes(); open(path, 'wb').write(gzip.compress(bytes(raw), 9, mtime=0))
     print(n, 'walls,', f'{seen.mean():.0%} seen, {(c.sum(1) > 0).mean():.0%} with a colour;', os.path.getsize(path), 'bytes')
 
@@ -132,6 +136,17 @@ def square(job):
     return out
 
 
+TYPES = ['<u2', '<u2', '<i2', '<i2', '<i2', '<i2', '<i2', '<u2', 'u1', 'u1', 'u1', 'u1']
+
+
+def others(path, squares):
+    """The walls of the file there is that are not in these squares."""
+    raw = gzip.decompress(open(path, 'rb').read()); n = int(np.frombuffer(raw, '<i4', 3)[2]); o, cols = 12, []
+    for t in TYPES: cols.append(np.frombuffer(raw, t, n, o)); o += n * np.dtype(t).itemsize
+    x, y = (CORNER[k] + cols[k] / 4 + cols[k + 2] / 200 for k in (0, 1)); keep = ~np.isin((x // 1000) * 10000 + y // 1000, [e * 10000 + k for e, k in squares])
+    return [c[keep] for c in cols]
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'colours': sys.exit(paint(os.path.join(here, '../public/facades/barcelona.bin'), sys.argv[2]))
     z = np.load(sys.argv[1]); at, xy, owner, year, use, floors, hole = (z[k] for k in ('at', 'xy', 'owner', 'year', 'use', 'floors', 'hole')); folder = sys.argv[2]
@@ -140,12 +155,14 @@ if __name__ == '__main__':
         p = xy[at[r]:at[r + 1]]; lo, hi = np.floor((p.min(0) - M) / 1000).astype(int), np.floor((p.max(0) + M) / 1000).astype(int); b = owner[r]
         for e in range(lo[0], hi[0] + 1):
             for n in range(lo[1], hi[1] + 1): jobs.setdefault((e, n), []).append((p, int(b), int(year[b]), int(use[b]), int(floors[b]), bool(hole[r])))
+    only = sys.argv[3:] == ['only']; out = os.path.join(here, '../public/facades')
+    if only: jobs = {(e, n): v for (e, n), v in jobs.items() if os.path.exists(f'{folder}/{e}{n - 4000}_gnd.raw')}
     with Pool(6) as pool: got = pool.map(square, [(e, n, folder, v) for (e, n), v in jobs.items()], chunksize=1)
-    f = np.array([w for s in got for w in s]); X, Y = f[:, 0] - CORNER[0], f[:, 1] - CORNER[1]
-    f = f[np.lexsort((X, X // 100, Y // 100))]; n = len(f); colour = np.zeros((n, 3), np.uint8)
-    head = np.array([*CORNER, n], '<i4').tobytes()
+    f = np.array([w for s in got for w in s]); n = len(f); colour = np.zeros((n, 3), np.uint8)
     cols = [np.round((f[:, 0] - CORNER[0]) * 4).astype('<u2'), np.round((f[:, 1] - CORNER[1]) * 4).astype('<u2'), np.clip(np.round(f[:, 2] * 100), -32767, 32767).astype('<i2'), np.clip(np.round(f[:, 3] * 100), -32767, 32767).astype('<i2'),
             np.round(f[:, 9] * 10).astype('<i2'), np.round(f[:, 10] * 10).astype('<i2'), np.round((f[:, 4] + f[:, 5]) * 10).astype('<i2'), f[:, 6].astype('<u2'), f[:, 7].astype('u1'), *colour.T]
-    raw = head + b''.join(c.tobytes() for c in cols); out = os.path.join(here, '../public/facades'); os.makedirs(out, exist_ok=True)
+    if only: cols = [np.concatenate([a, b]) for a, b in zip(others(f'{out}/barcelona.bin', list(jobs)), cols)]; print(n, 'new ones in', *jobs)
+    X, Y = cols[0] / 4, cols[1] / 4; order = np.lexsort((X, X // 100, Y // 100)); cols = [np.ascontiguousarray(c[order]) for c in cols]; n = len(order)
+    raw = np.array([*CORNER, n], '<i4').tobytes() + b''.join(c.astype(t).tobytes() for c, t in zip(cols, TYPES)); os.makedirs(out, exist_ok=True)
     with open(f'{out}/barcelona.bin', 'wb') as g: g.write(gzip.compress(raw, 9, mtime=0))
     long = np.hypot(f[:, 2], f[:, 3]); print(n, 'walls,', round(long.sum() / 1000), 'km; kinds', np.bincount(f[:, 7].astype(int)), '; height', np.percentile(f[:, 5], [5, 50, 95]).round(1), '; packed', os.path.getsize(f'{out}/barcelona.bin'))
