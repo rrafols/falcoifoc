@@ -321,6 +321,9 @@ function openGround(): void {
 let nesting: number | null = null;
 /** How low the clouds hang: 0 as usual, 1 at the height of the fight. In a battle they get there little by little. */
 let hanging = 0;
+/** Low clouds behind the menu: how far above the ground (m), how many are left out (0..1), and how much of that there is now. */
+const LOW_IN_MENU = 220, FEWER = 0.32;
+let sparse = 0;
 const cloudBase = ({ arcade: a }: Battle) => (a ? THREE.MathUtils.lerp(a.level + 0.5 * (a.ceiling - a.level), a.level - 40, THREE.MathUtils.smoothstep(hanging, 0, 1)) : 1900);
 /** Heights of the ground around, measured one after another: the fog fills the lowest. */
 const lie = new Array<number | null>(24).fill(null);
@@ -2162,12 +2165,15 @@ function nextPicture(ms: number, now: number): void {
   weather.update(mode === 'paused' ? 0 : dt * slow, camera, output.height);
   layFog(mode === 'paused' ? 0 : dt * slow);
   if (!title) {
-    // In the menu they hang over the camera: they never hide the place, and the weather is seen in them.
-    const low = cloudBase(battle), wanted = world ? low : Math.max(low, (terrain.heightAt(0, 0) ?? 600) + orbit.height + 380);
+    // In the menu they hang over the camera: they never hide the place, and the weather is seen in them. Low clouds are below it and round it,
+    // for that is all that tells them from a cloudy sky, but fewer, with the place between them.
+    const low = cloudBase(battle), g = terrain.heightAt(0, 0) ?? 600, among = !world && wantedLow > 0 && !studio.open && !showing();
+    const wanted = world ? low : among ? g + LOW_IN_MENU : Math.max(low, g + orbit.height + 380);
+    sparse += ((among ? 1 : 0) - sparse) * (world ? 1 : 1 - Math.exp(-dt * 1.8));
     clouds.base = hung = world || Math.abs(wanted - hung) > 4000 ? wanted : hung + (wanted - hung) * (1 - Math.exp(-dt * 1.8));
   } else hung = cloudBase(battle);
   const { now: sky } = weather;
-  clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, weather.heaps, sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
+  clouds.update(mode === 'paused' ? 0 : dt * slow, weather.wind, weather.heaps * (1 - FEWER * sparse), sky.beam, sky.zenith, sky.horizon, sky.light, sky.day, sky.cloud, sky.cover);
   airUniforms.uAirTime.value = skyTime.value % 1000;
   airUniforms.uRainOn.value = Math.max(sky.wet * 0.9, 0) * (sky.flakes > 0.5 ? 0 : 1);
   airUniforms.uDusk.value = output.glow.dusk = 1 - THREE.MathUtils.smoothstep(sky.day, 0.3, 0.85);
