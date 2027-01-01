@@ -7,6 +7,13 @@ export const HORIZON = new THREE.Color('#c3d3e2');
 export const ZENITH = new THREE.Color('#3a6eaa');
 /** Direction towards the sun: by day south-south-west, about 44° up, roughly as in the orthophotos. weather.ts moves it, and at night points it to the moon. */
 export const DAY_SUN = new THREE.Vector3(-0.4, -0.6, 0.7).normalize();
+const USUAL = DAY_SUN.clone();
+/** The sun of the day of a battle: degrees from north, clockwise, and above the horizon; the usual one if not given. */
+export function daySun(at?: [from: number, high: number]): void {
+  if (!at) return void DAY_SUN.copy(USUAL);
+  const [from, high] = at.map((d) => (d * Math.PI) / 180);
+  DAY_SUN.set(Math.sin(from) * Math.cos(high), Math.cos(from) * Math.cos(high), Math.sin(high));
+}
 export const SUN_DIR = DAY_SUN.clone();
 /** Seconds, for drifting clouds and waves. */
 export const skyTime = { value: 0 };

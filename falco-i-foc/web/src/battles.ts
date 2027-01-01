@@ -86,6 +86,8 @@ export interface ArcadeRules {
   old?: boolean;
   /** Friendly aircraft lined up on the ground, only to be seen: m from the centre, and the direction of the row (radians). */
   parked?: [east: number, north: number, along: number];
+  /** Where the sun is by day: degrees from north, clockwise, and above the horizon. As usual if not given. */
+  sun?: [from: number, high: number];
   /** Always at this time of the day; otherwise as chosen in the menu. */
   time?: TimeId;
   /** Time goes by during the battle, and it takes this long from one hour (dawn, day, dusk, night) to the next, s. */

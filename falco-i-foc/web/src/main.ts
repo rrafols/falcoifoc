@@ -53,7 +53,7 @@ import { Showcase, type Free } from './showcase';
 import { TitleScreen } from './title';
 import { drawTitle, TITLE_ASPECT } from './logo';
 import { airUniforms } from './planes/coat';
-import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
+import { createSky, daySun, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { useModernPhotos } from './terrain/photos';
 import { isOut, openWater } from './water';
 import { paleRock, Terrain, terrainUniforms } from './terrain/terrain';
@@ -296,8 +296,8 @@ function openGround(): void {
     scene.add((houses = beside ? new Town(beside, origin) : new Town(town)));
     void houses.load().catch((err) => console.warn('houses unavailable', err));
   }
-  // Today's trees; those of Vilanova, where the photo of 1956 has them too.
-  const wood = place === 'vilanova' ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
+  // Today's trees; those of Vilanova, where the photo of 1956 has them too; and those of Sant Feliu, as in that photo.
+  const wood = ['vilanova', 'guixols', 'costabrava'].includes(place) ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
   if (wood && battle.arcade && (solid || !['barcelona', 'girona', 'tarragona'].includes(wood)) && !lite && params.get('trees') !== '0') {
     scene.add((trees = new Trees(renderer, origin, wood, solid ? undefined : (x, y) => land.heightAt(x, y))));
   }
@@ -348,6 +348,7 @@ function openBattle(b: Battle): void {
   campaign = campaigns[settings.faction];
   setColours(settings.colours, faction() === 'red');
   arcade = !!b.arcade;
+  daySun(b.arcade?.sun);
   quick = b.arcade?.mode === 'quick';
   input.steepest = arcade && !settings.realistic ? 1.15 : 1.45;
   clouds.base = cloudBase(b);

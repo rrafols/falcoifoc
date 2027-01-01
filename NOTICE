@@ -15,15 +15,16 @@ https://creativecommons.org/licenses/by/4.0/):
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
   - falco-i-foc/web/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
-    buildings of Vilanova, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro,
-    transformed)
+    buildings of Vilanova, Sant Feliu de Guíxols, L'Estartit, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro
+    (Ministerio de Hacienda), author and owner of that information, transformed)
   - falco-i-foc/web/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
     General del Catastro, transformed; heights from LiDAR territorial v3r1 and colours from the 3D
     city model, both ICGC)
   - falco-i-foc/web/public/trees/  (trees of Barcelona: places and species from the Ajuntament de Barcelona,
     Open Data BCN, CC BY 4.0, https://opendata-ajuntament.barcelona.cat/; heights, widths and the
     ground from LiDAR territorial v3r1; transformed. All other trees, there and in Girona, Tarragona,
-    Vilanova, Núria and Montserrat, are from that LiDAR alone)
+    Vilanova, L'Estartit, Núria and Montserrat, are from that LiDAR alone; those of Sant Feliu de
+    Guíxols, from the photo of 1956 of the IGN, CC BY 4.0 scne.es)
   - docs/home/  (pictures of both games on the start page: ground photos PNOA, CC BY 4.0
     scne.es (IGN Spain), and ICGC; 3D cities and elevation ICGC; elevation Mapterhorn; streets
     and railways © OpenStreetMap contributors)

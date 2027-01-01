@@ -270,13 +270,14 @@ const REPUBLIC: PlaneId[] = ['i15', 'i16'];
 export const HISTORIC: Battle[] = [
   {
     ...common, id: 'hist-guixols', name: 'Sant Feliu de Guíxols, winter 1938', date: 'January–February 1938 · 4 waves', centre: [41.777, 3.035],
-    history: 'Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was sunk in the port.',
-    simplified: 'We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships.',
+    history: 'Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was hit in the port.',
+    simplified: 'We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships. The houses are those from before 1939 that still stand, as the land registry has them, with others by guess where there are newer ones; their heights go by the number of floors. The old town hall and the towers of the monastery follow photos, with approximate heights. The guns are on Puig Gustinoi, where the town’s battery was, but the real ones could hardly reply: from mid-1937 it had three old bronze cannons, and its men fired at aircraft with rifles and a machine gun. That unit left in November 1937, and we don’t know what guns were there afterwards.',
     sources: [['Arxiu Municipal de Sant Feliu de Guíxols: la Guerra Civil', 'https://www.arxiumunicipal.guixols.cat/attachments/arxiu_guixols_jimenez_guerra_civil.pdf'], ['Estudis del Baix Empordà', 'https://raco.cat/index.php/EBE/article/download/365012/497485/588274']],
     orders: { rep: 'Defend the port of Sant Feliu.', nat: '' },
-    flak: [{ side: BLUE, at: [-0.35, -0.55] }, { side: BLUE, at: [0.45, 0.3] }],
+    // The battery on Puig Gustinoi.
+    flak: [{ side: BLUE, at: [0.17, 1.66] }, { side: BLUE, at: [0.2, 1.65] }],
     arcade: {
-      mode: 'mission', radius: 3300, ceiling: 1700, assets: 'ships', at: [150, -200], sites: [[20, 170, 0.32], [110, -260, 0.6], [440, -480, 0.95]], from: [-110, -40], bombersAt: 560, level: 520, planes: REPUBLIC, gunsOnly: true, friends: 4, old: true, coast: true,
+      mode: 'mission', radius: 3300, ceiling: 1700, assets: 'ships', at: [150, -200], sites: [[20, 170, 0.32], [110, -260, 0.6], [440, -480, 0.95]], from: [-110, -40], bombersAt: 560, level: 520, planes: REPUBLIC, gunsOnly: true, friends: 4, old: true, coast: true, sun: [180, 28],
       waves: [
         { fighters: [['cr32', 3]], bombers: ['sm81', 3] },
         { fighters: [['cr32', 5]], ground: 3 },
@@ -306,12 +307,12 @@ export const HISTORIC: Battle[] = [
   {
     ...common, id: 'hist-vilanova', name: 'Vilanova, February 1938', date: '4–7 February 1938 · 4 waves', centre: [41.217, 1.7262],
     history: 'The Pirelli works of Vilanova i la Geltrú made electric cable and rubber, and in the war they worked for the Republic. On 4 February 1938 Heinkel 59 floatplanes of the Condor Legion, based in Mallorca, bombed them; Amàlia Albà, a worker aged 21, was killed as she left work. The station and the works were bombed again the next day, and the works once more on the 7th. The raids on the town killed 17 people up to January 1939. On the 21st of that month, hours before Franco’s troops arrived, the retreating Republicans blew the works up.',
-    simplified: 'We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented. The works are drawn over the photos of 1956, once they had been rebuilt; their heights are approximate. The west side and the covered bridge over the rambla are of 1939–44: in 1938 only the east side stood. The houses are those from before 1956 that still stand, as the land registry has them, with a few by guess.',
+    simplified: 'We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented. The east side of the works follows photos and a postcard from before the war, with approximate heights and invented signs. The west side and the covered bridge over the rambla are of 1939–44: in 1938 there were fields there. The houses are those from before 1956 that still stand, as the land registry has them, with a few by guess. The roofs of other factories and the heights of the church are a guess.',
     sources: [['Albert Tubau: La Pirelli i Vilanova i la Geltrú, una història compartida', 'https://alberttubau.cat/wp-content/uploads/La-Pirelli-i-Vilanova-4.pdf'], ['Crònica de la Guerra Civil a Vilanova i la Geltrú', 'https://guerracivilvilanova.wordpress.com/wp-content/uploads/2012/08/crc3b2nica-de-la-guerra-civil-a-vilanova-i-la-geltrc3ba.pdf']],
     orders: { rep: 'Defend the Pirelli works.', nat: '' },
     flak: [{ side: BLUE, at: [-0.35, -0.02] }, { side: BLUE, at: [0.62, 0] }],
     arcade: {
-      mode: 'mission', radius: 3300, ceiling: 1700, assets: 'factory', at: [40, 60], from: [-110, -20], bombersAt: 560, level: 520, planes: REPUBLIC, gunsOnly: true, friends: 4, old: true, coast: true,
+      mode: 'mission', radius: 3300, ceiling: 1700, assets: 'factory', at: [40, 60], from: [-110, -20], bombersAt: 560, level: 520, planes: REPUBLIC, gunsOnly: true, friends: 4, old: true, coast: true, sun: [187, 32],
       waves: [
         { fighters: [['cr32', 3]], bombers: ['he59', 3] },
         { fighters: [['cr32', 5]], bombers: ['he59', 3] },
@@ -2911,6 +2912,8 @@ export class ArcadeWorld extends World {
         // As it stood or in ruins, with the shadow that goes with it.
         const u = a.object.userData, up = a.hp > 0;
         if (u.up !== up) u.stand((u.up = up));
+        // The boilers are lit: a dark plume from the tall chimney.
+        if (up && u.smoke && Math.random() < dt * 7) this.effects.puff(tmp.copy(u.smoke).add(a.pos), normal.set(2.4, 1.2, 2.6), { size: 1.9, grow: 1.5, life: 8, color: [0.03, 0.028, 0.026], to: [0.1, 0.098, 0.095], alpha: 0.5, drag: 0.35 }, 0.3, 0.35);
       } else {
         a.object.scale.z = a.hp <= 0 ? 0.35 : 1;
         if (a.object instanceof Gear) a.object.char(a.hp <= 0 ? 1 : 0.5 * Math.max(0, 0.75 - a.hp / 100));
