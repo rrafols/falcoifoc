@@ -9,6 +9,7 @@
   python3 scripts/build-towns.py mallorca <cadastre dir> <heights dir>          the houses of 1956
   python3 scripts/build-towns.py mallorca-today <cadastre dir> <heights dir>    all of today's
   python3 scripts/build-towns.py guixols <cadastre dir> <heights dir>           Sant Feliu in 1938, with its town hall and monastery
+  python3 scripts/build-towns.py costabrava <cadastre dir> <heights dir>        l'Estartit as it is today, and the Medes; heights by build-trees.sh
 
 Mallorca has no LiDAR here: the ground is the one that the game shows (Mapterhorn, downloaded into <heights dir>), and the roofs go by
 the number of floors. If <heights dir> has a top.tif, the highest point of the buildings (UTM 31N, 0.5 m, from the LAZ of the IGN,
@@ -29,7 +30,7 @@ import numpy as np
 place, cadastre, heights = sys.argv[1:4]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 HOUSE, SLATE, STONE, SHED, MODERN = 0, 3, 4, 5, 6
-CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365), 'hospitalet': (41.3597, 2.1003), 'guixols': (41.777, 3.035)}[place.split('-')[0]]
+CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365), 'hospitalet': (41.3597, 2.1003), 'guixols': (41.777, 3.035), 'costabrava': (42.055, 3.205)}[place.split('-')[0]]
 
 
 def utm(lat, lon):
@@ -45,6 +46,7 @@ X0, Y0 = utm(*CENTRE)
 if place == 'hospitalet': X0, Y0 = 425600, 4579100
 # The coast of Mallorca is longer than such numbers reach: counted from here instead (SHIFT in src/town.ts).
 if place.startswith('mallorca'): X0, Y0 = X0 - 400, Y0 + 300
+if place == 'costabrava': X0 -= 1500
 
 
 class Grid:
@@ -260,6 +262,77 @@ elif place == 'hospitalet':
         d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
         put(p, planes, style, g, ~(H.at(mid[:, 0], mid[:, 1]) >= tall - 1.5), seed, tall)
     t = np.array([q[3] for q in done]); print(len(done), 'of', len(z['part_floors']), 'parts; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'walls', sum(len(q[0]) for q in done), 'sloping', sum(len(q[1]) > 1 for q in done))
+elif place == 'costabrava':
+    from halls import CIVIC, LATER, features
+    W, E, S, N = 513000, 519000, 4654000, 4657000
+
+    def mosaic(name, step):
+        n = round(1000 / step); big = np.full((3 * n, 6 * n), -99, np.float32)
+        for i in range(6):
+            for j in range(3):
+                f = f'{heights}/{513 + i}{656 - j}_{name}.raw'
+                if not os.path.exists(f): continue
+                a = np.fromfile(f, np.float32); m = round(len(a) ** 0.5); big[j * n:(j + 1) * n, i * n:(i + 1) * n] = a.reshape(m, m)[-n:, :n]
+        return Grid(W, N, step, big)
+    top, gnd, known, done, M = mosaic('top', 0.5), mosaic('gnd', 2), {}, [], np.zeros((N - S, E - W), np.float32); gone = measured = 0
+    for f in glob.glob(f'{cadastre}/*.building.gml'):
+        for m in features(f, 'Building'):
+            k = re.search(r'gml:id="ES\.SDGC\.BU\.(\w+)"', m); y = re.search(r'dateOfConstruction>.*?beginning>(\d+)', m, re.S); u = re.search(r'currentUse>([^<]+)<', m)
+            if k: known[k[1]] = (int(y[1]) if y else 9999, u[1].strip() if u else '')
+    for f in glob.glob(f'{cadastre}/*.buildingpart.gml'):
+        for m in features(f, 'BuildingPart'):
+            k = re.search(r'gml:id="ES\.SDGC\.BU\.(\w+?)_part(\d+)"', m); n = re.search(r'numberOfFloorsAboveGround>(\d+)<', m); line = re.search(r'<gml:posList[^>]*>([^<]+)<', m)
+            if not (k and n and line and int(n[1]) > 0 and k[1] in known): continue
+            p = tidy(np.array(line[1].split(), float).reshape(-1, 2)); floors, size, c = int(n[1]), abs(area(p)), p.mean(0)
+            if not (W < p[:, 0].min() and p[:, 0].max() < E - 2 and S + 2 < p[:, 1].min() and p[:, 1].max() < N) or size < 9 or len(p) > 200: continue
+            while len(p) > 4:  # nothing that is not seen from an aircraft
+                a, b = np.roll(p, 1, 0), np.roll(p, -1, 0); d = b - a; off = np.abs((p - a)[:, 0] * d[:, 1] - (p - a)[:, 1] * d[:, 0]) / np.maximum(np.hypot(*d.T), 1e-6); i = int(np.argmin(off))
+                if off[i] > 0.5: break
+                p = np.delete(p, i, 0)
+            g = np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*c))
+            if np.isnan(g).all(): continue
+            if k[1][:7] in ('6861906', '0024001'): continue  # the clock tower and the lighthouse: below
+            g = float(np.nanmedian(g)); got = fit(p, top, 0.5 if size < 900 else 1.5)
+            # Camping sites and yards are parts of one floor too, without a roof over them.
+            if got is None and size > 60: gone += 1; continue
+            tall = 3.0 * floors + 0.5; planes = [(0, 0, g + tall)]
+            if got and 2.0 < got[1] - g < 4.6 * floors + 6: planes, flat, _ = got; tall = flat - g; measured += 1
+            elif size > 60: gone += 1; continue
+            # A slope that would come down to the ground at a corner: flat, then.
+            if min(min(a * x + b * y + h for a, b, h in planes) for x, y in p - p[0]) < g + 1.8: planes = [(0, 0, g + tall)]
+            built, use = known[k[1]]
+            style = CIVIC if use == '4_3_publicServices' and built < 1950 else SHED if use in ('3_industrial', '2_agriculture') else HOUSE if 0 < built < 1920 else LATER if built < 1957 else MODERN
+            done.append((p, planes, g, tall, int(k[1][:7], 36) % 30000, style))
+            j0, j1 = int(p[:, 0].min() - W), int(p[:, 0].max() - W) + 1; i0, i1 = int(N - p[:, 1].max()), int(N - p[:, 1].min()) + 1
+            J, I = np.meshgrid(np.arange(j0, j1 + 1), np.arange(i0, i1 + 1)); ins = inside(p, W + 0.5 + J, N - 0.5 - I); M[I[ins], J[ins]] = np.maximum(M[I[ins], J[ins]], tall)
+    H = Grid(W, N, 1, M)
+    for p, planes, g, tall, seed, style in done:
+        d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
+        put(p, planes, style, g, ~(H.at(mid[:, 0], mid[:, 1]) >= tall - 1.5), seed, tall)
+
+    # Three landmarks: where they are and how high, from the scan; their shape and colours, from photos.
+    WHITE, RED = 13, 14
+
+    def ring(x, y, r, sides, turn=0.0):
+        a = turn + (np.arange(sides) + 0.5) * 2 * np.pi / sides; return np.array([516963 + x, 4655903 + y]) + r / np.cos(np.pi / sides) * np.stack([np.cos(a), np.sin(a)], 1)
+
+    def rise(p, top, style, open_=0, slope=0.0):
+        """From the ground up to `top` (m); with a slope, a pointed roof that starts there."""
+        g = float(np.nanmedian(gnd.at(*(p.mean(0)[:, None] + np.mgrid[-14:15:2, -14:15:2].reshape(2, -1))))); planes = [(0, 0, g + top)]; c = p.mean(0)
+        if slope:
+            mid = (p + np.roll(p, -1, 0)) / 2 - c; far = np.hypot(*mid.T); planes = [(-slope * x / f, -slope * y / f, g + top + slope * (f - float(np.array([x, y]) @ (p[0] - c)) / f)) for (x, y), f in zip(mid, far)]
+            top += slope * far.max()
+        put(p, [(a, b, h) for a, b, h in planes], style, g, [open_] * len(p), 30777, top)
+    # Santa Anna: the tower over its door, with four corners of battlements, and the dome.
+    turn = math.atan2(-0.22, 0.975); rise(ring(-475.2, 44.4, 1.65, 4, turn), 15.2, WHITE, 1); rise(ring(-490.9, 47.6, 4.2, 8, turn), 13.4, CIVIC, 0, 0.4)
+    for a in range(4): x, y = ring(-475.2, 44.4, 1.35, 4, turn)[a] - [516963, 4655903]; rise(ring(x, y, 0.3, 4, turn), 15.9, WHITE)
+    # The clock tower: its foot with a red cornice, the shaft, and a red gable for the bell.
+    rise(ring(-219.2, 32, 1.6, 4), 5, WHITE); rise(ring(-219.2, 32, 1.5, 4), 5.4, RED); rise(ring(-219.2, 32, 1.2, 4), 13.2, WHITE)
+    at = np.array([516963 - 219.2, 4655903 + 31.6]); rise(at + np.array([[-0.95, -0.35], [0.95, -0.35], [0.95, 0.35], [-0.95, 0.35]]), 14.8, RED)
+    # The lighthouse of the Meda Gran, on the middle of its house; the land registry has that one 9 m away from where it is.
+    house = np.array([[1375.8, -781.6], [1381.5, -801.7], [1399.7, -795.7], [1394.0, -776.8]]); house += [1381.1, -783.3] - house.mean(0)
+    rise(house + [516963, 4655903], 5.3, WHITE); rise(ring(1381.1, -783.3, 2.3, 8), 7.6, WHITE); rise(ring(1381.1, -783.3, 1.6, 12), 10.1, WHITE); rise(ring(1381.1, -783.3, 1.05, 10), 12.3, RED, 0, 1.3)
+    t = np.array([q[3] for q in done]); print(len(done), 'parts,', measured, 'measured,', gone, 'without a roof there; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'sloping', sum(len(q[1]) > 1 for q in done))
 elif place == 'guixols':
     from halls import BRICK, CIVIC, WORKS, bays, features, style
     RUBBLE = 12; gnd = ground(); known, parts = {}, {}

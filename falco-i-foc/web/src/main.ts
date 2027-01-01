@@ -297,7 +297,7 @@ function openGround(): void {
     void houses.load().catch((err) => console.warn('houses unavailable', err));
   }
   // Today's trees; those of Vilanova, where the photo of 1956 has them too; and those of Sant Feliu, as in that photo.
-  const wood = place === 'vilanova' || place === 'guixols' ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
+  const wood = ['vilanova', 'guixols', 'costabrava'].includes(place) ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
   if (wood && battle.arcade && (solid || !['barcelona', 'girona', 'tarragona'].includes(wood)) && !lite && params.get('trees') !== '0') {
     scene.add((trees = new Trees(renderer, origin, wood, solid ? undefined : (x, y) => land.heightAt(x, y))));
   }

@@ -49,6 +49,16 @@ vec2 townLight(vec2 p, float up) {
 
 const { min, max, round } = Math;
 /** Draws one building in the picture. */
+/** The seed of the parts that make up a landmark (build-towns.py); the houses' are under 30000. */
+const LANDMARK = 30777;
+function within(corners: readonly Corner[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const [x1, y1] = corners[i], [x2, y2] = corners[j];
+    if (y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) inside = !inside;
+  }
+  return inside;
+}
 function draw(corners: readonly Corner[], height: number): void {
   const { x, y, z } = townUniforms.uTownRect.value, k = SIZE / (2 * z);
   pen.fillStyle = `rgb(${round((min(height, HIGHEST) / HIGHEST) * 255)},0,0)`;
@@ -242,13 +252,14 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
           if (style == 5.0) clay = vec3(0.13, 0.12, 0.12);
           if (style == 6.0) clay = mix(vec3(0.36, 0.18, 0.1), vec3(0.42, 0.27, 0.17), dice);
           if (later) clay = mix(vec3(0.33, 0.16, 0.095), vec3(0.4, 0.22, 0.14), dice);
+          if (style == 14.0) clay = vec3(0.4, 0.06, 0.04);
           if (farm) clay = mix(vec3(0.27, 0.19, 0.125), vec3(0.34, 0.26, 0.18), dice);
           // Each tile its own shade; lichen and soot in patches.
           vec2 tile = vec2(along / 0.24, fall / 0.4);
           c = clay * (0.72 + 0.5 * mix(0.5, tHash(floor(tile)), smoothstep(0.3, 0.1, max(pa, pf)))) * rows(along, 0.24, pa);
           c = mix(c, style == 11.0 ? vec3(0.36, 0.34, 0.3) : vec3(0.2, 0.17, 0.12), (style == 11.0 ? 0.3 : 0.6) * smoothstep(0.4, 0.8, blotch));
         } else {
-          c = home || farm ? mix(later ? vec3(0.4, 0.22, 0.15) : vec3(0.36, 0.23, 0.165), vec3(0.47, 0.425, 0.355), step(later ? 0.65 : 0.45, dice)) : civic ? vec3(0.33, 0.315, 0.29) : style == 6.0 ? mix(vec3(0.42, 0.4, 0.37), vec3(0.4, 0.22, 0.15), step(0.62, dice)) : vec3(0.25, 0.235, 0.215);
+          c = home || farm ? mix(later ? vec3(0.4, 0.22, 0.15) : vec3(0.36, 0.23, 0.165), vec3(0.47, 0.425, 0.355), step(later ? 0.65 : 0.45, dice)) : civic ? vec3(0.33, 0.315, 0.29) : style == 13.0 ? vec3(0.56, 0.54, 0.5) : style == 14.0 ? vec3(0.34, 0.055, 0.04) : style == 6.0 ? mix(vec3(0.42, 0.4, 0.37), vec3(0.4, 0.22, 0.15), step(0.62, dice)) : vec3(0.25, 0.235, 0.215);
           c *= 0.7 + 0.55 * blotch;
         }
       } else {
@@ -276,6 +287,8 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
         else if (style == 5.0) c = vec3(0.3, 0.27, 0.23);
         else if (style == 6.0) c = mix(mix(vec3(0.74, 0.72, 0.68), vec3(0.68, 0.58, 0.44), step(0.6, dice)), vec3(0.6, 0.47, 0.34), step(0.86, dice));
         else if (style == 12.0) c = vec3(0.52, 0.425, 0.29);
+        else if (style == 13.0) c = vec3(0.76, 0.74, 0.69);
+        else if (style == 14.0) c = vec3(0.4, 0.06, 0.04);
         else c = vec3(0.39, 0.372, 0.34);
         if (style == 1.0) {
           vec2 b = vec2(u / 0.29 + 0.5 * mod(floor(v / 0.075), 2.0), v / 0.075);
@@ -309,7 +322,16 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
           float bars = max(smoothstep(0.44, 0.47, g.x), smoothstep(0.43, 0.46, g.y));
           c = mix(mix(vec3(0.17, 0.2, 0.2), vec3(0.075, 0.09, 0.095), tHash(floor(vec2(u / 0.8, v / 0.7)))), vec3(0.16, 0.13, 0.11), mix(0.15, bars, smoothstep(0.4, 0.1, px.x)));
           gleam = 0.7;
-        } else if (vKind.z > 0.5 && all > 2.2 && v < top - 0.3) {
+        } else if (vKind.z > 0.5 && style == 13.0) {
+          // A bell tower: an arch open at the top, edges and courses of stone.
+          vec2 p = vec2(u - all * 0.5, v - (top - 2.6));
+          float arch = p.y > 0.3 ? length(p - vec2(0.0, 0.3)) : abs(p.x), inside = step(-1.25, p.y), ring = smoothstep(0.95 + px.x, 0.95, arch) * inside, hole = smoothstep(0.66 + px.x, 0.66, arch) * inside;
+          float edge = min(u, all - u), course = min(abs(v - (top - 0.15)), abs(v - (top - 4.3)));
+          c = mix(c, vec3(0.5, 0.48, 0.45), max(ring, max(smoothstep(0.34 + px.x, 0.3, edge), smoothstep(0.2 + px.y, 0.15, course))));
+          c = mix(c, pane, hole);
+          // The bell.
+          c = mix(c, vec3(0.13, 0.12, 0.08), hole * smoothstep(0.36 + px.x, 0.34, abs(p.x) - 0.12 * p.y + 0.06) * step(-0.75, p.y) * step(p.y, 0.1));
+        } else if (vKind.z > 0.5 && style < 12.5 && all > 2.2 && v < top - 0.3) {
           float storey = hall ? 6.0 : works ? 4.4 : civic ? 4.3 : style == 5.0 ? 3.4 : style == 6.0 ? 3.0 : 3.15, floors = max(floor(top / storey + 0.25), 1.0), tall = burnt ? storey : top / floors, level = floor(v / tall);
           float bay = works ? 4.2 : farm ? 4.6 + dice2 : civic ? 3.4 : later ? 3.3 + 0.7 * dice2 : style == 0.0 ? 2.9 + 0.8 * dice2 : style == 6.0 ? 3.6 + 0.8 * dice2 : 3.3, bays = max(floor(all / bay), 1.0), wide = all / bays, number = floor(u / wide);
           vec2 p = vec2((fract(u / wide) - 0.5) * wide, (fract(v / tall) - 0.5) * tall);
@@ -434,9 +456,9 @@ export interface House {
 const MOST_DOWN = lite ? 16 : 60;
 
 /** Where there is a file, and half the side of the ground that it covers (m). */
-const TOWNS: Record<string, [half: number, x?: number, y?: number]> = { vilanova: [1700], guixols: [1700, -750, 900], nuria: [230, 30, 20], mallorca: [900, -2550, -2000], 'mallorca-today': [3450, -400, 300] };
+const TOWNS: Record<string, [half: number, x?: number, y?: number]> = { vilanova: [1700], guixols: [1700, -750, 900], costabrava: [2600, -1500, -200], nuria: [230, 30, 20], mallorca: [900, -2550, -2000], 'mallorca-today': [3450, -400, 300] };
 /** Where the numbers of a file are counted from, if not from the middle of the battle (m). */
-const SHIFT: Record<string, [number, number]> = { mallorca: [-400, 300], 'mallorca-today': [-400, 300] };
+const SHIFT: Record<string, [number, number]> = { costabrava: [-1500, 0], mallorca: [-400, 300], 'mallorca-today': [-400, 300] };
 /** Beside a battle, and not under it: where the numbers are counted from (UTM, m). They throw no shade. */
 const AT: Record<string, [number, number]> = { hospitalet: [425600, 4579100] };
 export const hasTown = (place: string): boolean => place in TOWNS;
@@ -507,13 +529,7 @@ export class Town extends THREE.Group {
   houseAt(x: number, y: number): House | null {
     let best: House | null = null, high = -Infinity;
     for (const h of this.cells.get(Math.floor(x / 24) * 4096 + Math.floor(y / 24)) ?? []) {
-      const { corners } = h;
-      let within = false;
-      for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
-        const [x1, y1] = corners[i], [x2, y2] = corners[j];
-        if (y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) within = !within;
-      }
-      const z = within ? this.topOf(h, x, y) : -Infinity;
+      const z = within(h.corners, x, y) ? this.topOf(h, x, y) : -Infinity;
       if (z > high) [best, high] = [h, z];
     }
     return best;
@@ -567,6 +583,8 @@ export class Town extends THREE.Group {
     this.add(heap);
     this.falling.push({ house: h, age: 0 });
     if (h.shadow) h.shadow[1] = 1.5;
+    // A tower or a dome is made of several parts, one on another: they fall together, and with the house under them.
+    for (const o of this.around(h.x, h.y, 30)) if (o.seed === LANDMARK && o.hp > 0 && (within(h.corners, o.x, o.y) || (h.seed === LANDMARK && Math.hypot(o.x - h.x, o.y - h.y) < 4))) this.collapse(o, blow);
     return true;
   }
   /** An explosion this big (m) at a place: hurts the house there, or the nearest wall. The house, if there is one. */

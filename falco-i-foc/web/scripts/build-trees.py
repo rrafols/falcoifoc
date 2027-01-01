@@ -2,7 +2,7 @@
 """The trees of a place, one by one: public/trees/<place>.bin, read by src/trees.ts.
 
   python3 scripts/build-trees.py barcelona <lists dir> <heights dir>
-  python3 scripts/build-trees.py girona|tarragona|montserrat|nuria - <heights dir>
+  python3 scripts/build-trees.py girona|tarragona|montserrat|nuria|costabrava - <heights dir>
   python3 scripts/build-trees.py vilanova <photo.raw> <heights dir>
   python3 scripts/build-trees.py guixols <photo.raw> <heights dir>     after build-towns.py guixols, with the same heights
 
@@ -31,7 +31,7 @@ SIDE, CELL = 1000, 10
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PLANE, AIRY, ROUND, PALM, PINE, FIR = range(6)
 # Centre (UTM, m) and how far from it, and the share of the ground under trees above which none are looked for.
-PLACES = {'barcelona': (0, 0, 0, 0.6), 'girona': (483433, 4648130, 2700, 2), 'tarragona': (353563, 4552212, 2700, 2), 'montserrat': (401251, 4606266, 2600, 2), 'nuria': (430291, 4694204, 2300, 2), 'vilanova': (393222, 4563629, 2000, 2), 'guixols': (502350, 4625700, 2200, 2)}
+PLACES = {'barcelona': (0, 0, 0, 0.6), 'girona': (483433, 4648130, 2700, 2), 'tarragona': (353563, 4552212, 2700, 2), 'montserrat': (401251, 4606266, 2600, 2), 'nuria': (430291, 4694204, 2300, 2), 'vilanova': (393222, 4563629, 2000, 2), 'guixols': (502350, 4625700, 2200, 2), 'costabrava': (515750, 4655500, 2700, 2)}
 CX, CY, REACH, WOOD = PLACES[place]
 KINDS = {'Platanus': PLANE, 'Celtis': AIRY, 'Tipuana': AIRY, 'Melia': AIRY, 'Jacaranda': AIRY, 'Styphnolobium': AIRY, 'Gleditsia': AIRY, 'Robinia': AIRY, 'Ulmus': AIRY, 'Koelreuteria': AIRY, 'Albizia': AIRY,
          'Washingtonia': PALM, 'Phoenix': PALM, 'Chamaerops': PALM, 'Trachycarpus': PALM, 'Syagrus': PALM, 'Populus': PLANE, 'Acer': PLANE, 'Firmiana': PLANE, 'Cocos': PALM, 'Butia': PALM, 'Brahea': PALM, 'Livistona': PALM}
@@ -95,6 +95,7 @@ def sort_of(x, y, h):
     luck = np.modf(np.abs(np.sin(x * 12.9898 + y * 78.233)) * 43758.5453)[0]
     if place == 'nuria': return np.where(luck < 0.8, FIR, PINE)
     if place == 'montserrat': return np.where((h > 5.5) & (luck < 0.62), PINE, np.where(luck > 0.93, FIR, ROUND))
+    if place == 'costabrava': return np.where(h > 14, np.where(luck < 0.4, PLANE, PINE), np.where(luck < 0.55, PINE, np.where(luck < 0.9, ROUND, AIRY)))
     if place == 'vilanova': return np.where(h > 11, PLANE, np.where(luck < 0.4, PINE, ROUND))
     return np.where((h > 13) & (luck < (0.85 if place == 'girona' else 0.35)), PLANE, np.where(luck < 0.4, PINE, np.where(h > 7, AIRY, ROUND)))
 
@@ -136,6 +137,13 @@ def square(tile):
         i, j = (4567000 - wy).astype(int), (wx - 391000).astype(int); ok &= DARK[np.clip(i, 0, len(DARK) - 1), np.clip(j, 0, DARK.shape[1] - 1)]
         # Nor on the quays and the beach, or where the halls of the works stood.
         ok &= ~works(wx, wy) & (fine[np.clip((2 * found[:, 1]).astype(int), 0, 2 * SIDE - 1), np.clip((2 * found[:, 0]).astype(int), 0, 2 * SIDE - 1)] > 2.6)
+    if place == 'costabrava':
+        # Not the masts in the harbour, nor the sunshades and bars of the beach.
+        out_at = COAST[np.clip(((wy - 4655903 + 4096) / 8192 * len(COAST)).astype(int), 0, len(COAST) - 1), np.clip(((wx - 516963 + 4096) / 8192 * len(COAST)).astype(int), 0, len(COAST) - 1)]
+        low = fine[np.clip((2 * found[:, 1]).astype(int), 0, 2 * SIDE - 1), np.clip((2 * found[:, 0]).astype(int), 0, 2 * SIDE - 1)] < 2.6
+        ok &= (out_at < 0) & ~(low & (out_at > -115) & (found[:, 2] < 4.5))
+        # Nor the walls of the clock tower, the church's and the lighthouse, which the scan has as plants.
+        for x, y, r in ((-219.2, 32, 5), (-475.2, 44.4, 4), (1381.1, -783.3, 5)): ok &= np.hypot(wx - 516963 - x, wy - 4655903 - y) > r
     found, wx, wy = found[ok], wx[ok], wy[ok]; kinds = sort_of(wx, wy, found[:, 2]) + 8; first = len(T)
     T = np.concatenate([T, np.stack([found[:, 0], found[:, 1], kinds], 1)])
     for k in range(first, len(T)):
@@ -211,10 +219,15 @@ AVENUES = [((388, 328), (534, 446), (-4, 4)), ((540, 451), (624, 508), (0,)), ((
 MARKET = (502386, 4625398, 37)  # open ground full of stalls
 
 
+def coast(name):
+    """The game's map of the sea (build-water.py): metres from the shore, more than 0 in the water; rows from the south."""
+    raw = f'{heights}/water.raw'; subprocess.run(['gdal_translate', '-q', '-of', 'ENVI', '-b', '1', '-ot', 'Byte', f'{ROOT}/public/water/{name}.png', raw], check=True)
+    a = np.fromfile(raw, np.uint8); n = round(len(a) ** 0.5); return a.reshape(n, n).astype(np.float32) - 128
+
+
 def shore():
     """Metres to the sea, less than 0 in it; the same map as the game's (build-water.py), on the squares of the photo."""
-    raw = f'{heights}/water.raw'; subprocess.run(['gdal_translate', '-q', '-of', 'ENVI', '-b', '1', '-ot', 'Byte', f'{ROOT}/public/water/guixols.png', raw], check=True)
-    a = np.fromfile(raw, np.uint8); n = round(len(a) ** 0.5); a = 128 - a.reshape(n, n).astype(np.float32); step = 8192 / n  # rows from the south
+    a = -coast('guixols'); step = 8192 / len(a)
     i, j = ((np.arange(4000) + 0.5 - 1017.8 + 4096) / step).astype(int), ((np.arange(5000) + 0.5 - 2909.2 + 4096) / step).astype(int)
     return a[i][:, j]
 
@@ -266,6 +279,7 @@ def photographed():
 
 
 EVERY = load()  # each worker reads them
+COAST = coast(place) if place == 'costabrava' and __name__ == '__main__' else np.fromfile(f'{heights}/water.raw', np.uint8).reshape(2048, 2048).astype(np.float32) - 128 if place == 'costabrava' else None
 DARK = dark() if place == 'vilanova' else None
 if __name__ == '__main__':
     if place == 'guixols': tiles = []
