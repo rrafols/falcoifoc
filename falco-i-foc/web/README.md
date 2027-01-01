@@ -219,6 +219,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/planes/shapes.ts`, `livery.ts`, `coded.ts` | The models built in code: dimensions, paint, assembly |
 | `src/planes/details/`, `detailed*.ts` | Aircraft measured on drawings (one file each, with its sources) and the meshes built from them. The engines, guns and pilot must be in the same place in `shapes.ts` and `specs.ts` |
 | `src/planes/paint*.ts` | Panel lines, rivets, wear and markings painted on them |
+| `src/effects.ts`, `scripts/bake-fire.mjs` | Fire and smoke: animated pictures of a fire simulated in 3D, in `public/fire/` (baking them takes about 4 minutes and needs `cwebp`) |
+| `src/firelight.ts` | The light that the flames throw on the ground, the buildings, the aircraft and the smoke |
 | `src/planes/zeppelin.ts` | The airship's model, with a frame under the skin of each gas cell |
 | `src/plane.ts` | Flight: lift, drag, thrust and gravity on a point mass |
 | `src/pilot.ts` | Computer pilots; `steer()` flies them (the player's mouse flight in arcade is `flyTo()` in `plane.ts`) |

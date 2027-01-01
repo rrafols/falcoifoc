@@ -15,6 +15,8 @@ export interface Part {
   radius: number;
   hp: number;
   max: number;
+  /** A gas cell: for how long it has been on fire, s. */
+  burnt?: number;
 }
 
 /** Fuselage and wing of those with engines: centre, half extents along x, y, z, and height of the centre. */
