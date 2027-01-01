@@ -15,8 +15,8 @@ https://creativecommons.org/licenses/by/4.0/):
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
   - falco-i-foc/web/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
-    buildings of Vilanova, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro,
-    transformed)
+    buildings of Vilanova, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro
+    (Ministerio de Hacienda), author and owner of that information, transformed)
   - falco-i-foc/web/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
     General del Catastro, transformed; heights from LiDAR territorial v3r1 and colours from the 3D
     city model, both ICGC)

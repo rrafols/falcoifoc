@@ -7,9 +7,11 @@ import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { FALL_GLSL, pieces } from './collapse';
 import { lite } from './device';
 
-export const HOUSE = 0, BRICK = 1, WORKS = 2, SLATE = 3, STONE = 4, SHED = 5, MODERN = 6;
+export const HOUSE = 0, BRICK = 1, WORKS = 2, SLATE = 3, STONE = 4, SHED = 5, MODERN = 6, FARM = 7, CIVIC = 8, LATER = 9;
+/** Halls of about 1900: pale plaster between pilasters of brick, and tall windows under brick arches; roofs of tiles, or of pale sheets. */
+export const HALL = 10, PALE_HALL = 11;
 /** Added to a style: burnt out, with holes for windows. */
-export const RUINED = 10;
+export const RUINED = 20;
 /** A corner: x, y, and what is in the wall that begins there: 0 nothing, 1 windows, 2 all glass. */
 export type Corner = [x: number, y: number, wall: number];
 /** A roof is the lowest of its planes: a x + b y + c, from the first corner, m above the ground. */
@@ -204,8 +206,10 @@ float slab(vec2 p, vec2 halfSize, vec2 soft) { vec2 d = smoothstep(halfSize + so
 float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(sin(3.14159 * x / wide)), smoothstep(0.5, 0.2, pixel / wide)); }`)
     .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${LAMP_LIGHT_GLSL}\n${CLOUD_MAP_GLSL}\n${TOWN_GLSL}`)
     .replace('#include <map_fragment>', `{
-      bool burnt = vKind.x > 9.5;
-      float style = burnt ? vKind.x - 10.0 : vKind.x, seed = vKind.y, dice = tHash(vec2(seed, 3.0)), dice2 = tHash(vec2(seed, 7.0));
+      bool burnt = vKind.x > 19.5;
+      float style = burnt ? vKind.x - 20.0 : vKind.x, seed = vKind.y, dice = tHash(vec2(seed, 3.0)), dice2 = tHash(vec2(seed, 7.0));
+      // Homes: old ones, and those of 1920 to 1956. Farms, and schools, churches and offices of the town.
+      bool later = style == 9.0, home = style == 0.0 || later, farm = style == 7.0, civic = style == 8.0, hall = style == 10.0 || style == 11.0;
       float blotch = tNoise(vTown.xy * 0.23 + vTown.z * 0.31 + seed) * 0.6 + tNoise(vTown.xy * 1.3 + vTown.z * 1.1) * 0.4;
       vec3 c;
       if (vKind.z > 4.5) {
@@ -232,30 +236,43 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
             lit = glass * step(0.6, tHash(vec2(floor(along / 3.3), seed)));
           }
         } else if (sloping) {
-          vec3 clay = mix(vec3(0.24, 0.13, 0.085), vec3(0.34, 0.225, 0.15), dice);
+          vec3 clay = mix(vec3(0.31, 0.19, 0.13), vec3(0.45, 0.33, 0.235), dice);
+          if (hall) clay = style == 11.0 ? vec3(0.56, 0.55, 0.51) : mix(vec3(0.31, 0.18, 0.125), vec3(0.37, 0.24, 0.17), tHash(vec2(floor(along / 4.0), seed)));
           if (style == 1.0 || style == 2.0) clay = vec3(0.19, 0.115, 0.085);
           if (style == 5.0) clay = vec3(0.13, 0.12, 0.12);
           if (style == 6.0) clay = mix(vec3(0.36, 0.18, 0.1), vec3(0.42, 0.27, 0.17), dice);
+          if (later) clay = mix(vec3(0.33, 0.16, 0.095), vec3(0.4, 0.22, 0.14), dice);
+          if (farm) clay = mix(vec3(0.27, 0.19, 0.125), vec3(0.34, 0.26, 0.18), dice);
           // Each tile its own shade; lichen and soot in patches.
           vec2 tile = vec2(along / 0.24, fall / 0.4);
           c = clay * (0.72 + 0.5 * mix(0.5, tHash(floor(tile)), smoothstep(0.3, 0.1, max(pa, pf)))) * rows(along, 0.24, pa);
-          c = mix(c, vec3(0.2, 0.17, 0.12), 0.6 * smoothstep(0.4, 0.8, blotch));
+          c = mix(c, style == 11.0 ? vec3(0.36, 0.34, 0.3) : vec3(0.2, 0.17, 0.12), (style == 11.0 ? 0.3 : 0.6) * smoothstep(0.4, 0.8, blotch));
         } else {
-          c = style == 0.0 ? mix(vec3(0.27, 0.165, 0.12), vec3(0.36, 0.32, 0.265), step(0.45, dice)) : style == 6.0 ? mix(vec3(0.42, 0.4, 0.37), vec3(0.4, 0.22, 0.15), step(0.62, dice)) : vec3(0.25, 0.235, 0.215);
+          c = home || farm ? mix(later ? vec3(0.4, 0.22, 0.15) : vec3(0.36, 0.23, 0.165), vec3(0.47, 0.425, 0.355), step(later ? 0.65 : 0.45, dice)) : civic ? vec3(0.33, 0.315, 0.29) : style == 6.0 ? mix(vec3(0.42, 0.4, 0.37), vec3(0.4, 0.22, 0.15), step(0.62, dice)) : vec3(0.25, 0.235, 0.215);
           c *= 0.7 + 0.55 * blotch;
         }
       } else {
         float u = vWall.x, v = vWall.y, top = max(vWall.z, 2.0), all = vWall.w;
         vec2 px = vec2(fwidth(u), fwidth(v)) * 0.6 + 1e-3;
-        bool works = style == 1.0 || style == 2.0;
+        bool works = style == 1.0 || style == 2.0 || hall;
         if (style == 0.0) {
-          c = mix(vec3(0.62, 0.55, 0.44), vec3(0.55, 0.38, 0.23), smoothstep(0.45, 0.6, dice));
-          c = mix(c, vec3(0.7, 0.67, 0.6), smoothstep(0.66, 0.72, dice));
-          c = mix(c, vec3(0.45, 0.25, 0.17), step(0.92, dice));
-          // A party wall shows its rubble and brick.
-          if (vKind.z < 0.5) c = mix(c, vec3(0.36, 0.25, 0.17), 0.55);
-        } else if (style == 1.0) c = vec3(0.32, 0.135, 0.08);
-        else if (style == 2.0) c = vec3(0.56, 0.48, 0.36);
+          // Whitewash on most, as the photos of 1908 to 1930 have them; then cream, ochre and a few of a faded red.
+          c = dice < 0.5 ? mix(vec3(0.76, 0.73, 0.66), vec3(0.68, 0.64, 0.56), dice2) : dice < 0.76 ? vec3(0.69, 0.61, 0.47) : dice < 0.94 ? vec3(0.62, 0.48, 0.3) : vec3(0.52, 0.32, 0.23);
+          if (vKind.z < 0.5 && dice2 < 0.7) {
+            // A party wall is left in its rubble.
+            vec2 b = vec2(u / 0.42 + tHash(vec2(floor(v / 0.24), 1.0)), v / 0.24);
+            float joint = min(min(fract(b.x), 1.0 - fract(b.x)) * 0.42, min(fract(b.y), 1.0 - fract(b.y)) * 0.24);
+            c = vec3(0.47, 0.405, 0.315) * mix(1.0, (0.72 + 0.56 * tHash(floor(b))) * (0.78 + 0.22 * smoothstep(0.01, 0.05, joint)), smoothstep(0.2, 0.05, max(px.x, px.y)));
+          }
+        } else if (later) {
+          // Smooth plaster: cream, white, pale green, pink.
+          c = dice < 0.35 ? vec3(0.7, 0.62, 0.46) : dice < 0.65 ? vec3(0.74, 0.72, 0.66) : dice < 0.82 ? vec3(0.52, 0.57, 0.47) : vec3(0.66, 0.46, 0.37);
+          if (vKind.z < 0.5) c = mix(c, vec3(0.4, 0.21, 0.13), 0.6);
+        } else if (farm) c = mix(vec3(0.4, 0.33, 0.24), vec3(0.72, 0.69, 0.62), step(0.55, dice));
+        else if (civic) c = mix(vec3(0.6, 0.53, 0.41), vec3(0.68, 0.64, 0.55), dice);
+        else if (style == 1.0) c = vec3(0.32, 0.135, 0.08);
+        else if (style == 2.0) c = vec3(0.66, 0.61, 0.5);
+        else if (hall) c = mix(vec3(0.7, 0.645, 0.535), vec3(0.64, 0.56, 0.43), dice2);
         else if (style == 5.0) c = vec3(0.3, 0.27, 0.23);
         else if (style == 6.0) c = mix(mix(vec3(0.74, 0.72, 0.68), vec3(0.68, 0.58, 0.44), step(0.6, dice)), vec3(0.6, 0.47, 0.34), step(0.86, dice));
         else c = vec3(0.39, 0.372, 0.34);
@@ -270,12 +287,20 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
           float joint = min(min(fract(b.x), 1.0 - fract(b.x)) * 0.46, min(fract(b.y), 1.0 - fract(b.y)) * 0.24);
           c *= mix(1.0, (0.84 + 0.32 * tHash(floor(b))) * (0.82 + 0.18 * smoothstep(0.008, 0.03, joint)), smoothstep(0.16, 0.05, max(px.x, px.y)));
         }
+        if (civic || (farm && dice < 0.55)) {
+          // Dressed stone up to the first floor, or a farm's rubble.
+          vec2 size = farm ? vec2(0.38, 0.22) : vec2(0.9, 0.42);
+          float row = floor(v / size.y), joint;
+          vec2 b = vec2(u / size.x + (farm ? tHash(vec2(row, 1.0)) : 0.5 * mod(row, 2.0)), v / size.y);
+          joint = min(min(fract(b.x), 1.0 - fract(b.x)) * size.x, min(fract(b.y), 1.0 - fract(b.y)) * size.y);
+          c *= mix(1.0, (farm ? 0.75 + 0.5 * tHash(floor(b)) : 0.94 + 0.12 * tHash(floor(b))) * (0.75 + 0.25 * smoothstep(0.01, 0.04, joint)), (farm ? 1.0 : step(v, 4.2)) * smoothstep(0.16, 0.05, max(px.x, px.y)));
+        }
         // Damp from below, soot and rust that the rain washes down from the eaves.
         float streak = tNoise(vec2(u * 1.7 + seed, v * 0.12));
         c *= 0.8 + 0.4 * blotch;
-        c *= 1.0 - (style == 6.0 ? 0.35 : 1.0) * (0.4 * smoothstep(1.8, 0.0, v + blotch) + 0.38 * streak * smoothstep(3.5, 0.0, top - v));
+        c *= 1.0 - (style == 6.0 ? 0.35 : later || civic || hall ? 0.6 : 0.75) * (0.4 * smoothstep(1.8, 0.0, v + blotch) + 0.38 * streak * smoothstep(3.5, 0.0, top - v));
         // The plaster has come off here and there.
-        if (style == 0.0 || style == 2.0) c = mix(c, vec3(0.33, 0.23, 0.16), 0.75 * smoothstep(0.7, 0.76, tNoise(vec2(u, v) * 0.55 + seed * 1.7)));
+        if ((style == 0.0 && vKind.z > 0.5) || style == 2.0) c = mix(c, vec3(0.42, 0.33, 0.24), 0.6 * smoothstep(0.76, 0.82, tNoise(vec2(u, v) * 0.55 + seed * 1.7)));
         vec3 pane = vec3(0.035, 0.042, 0.047);
         if (vKind.z > 1.5) {
           // Glazing from side to side, in small panes.
@@ -284,27 +309,28 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
           c = mix(mix(vec3(0.17, 0.2, 0.2), vec3(0.075, 0.09, 0.095), tHash(floor(vec2(u / 0.8, v / 0.7)))), vec3(0.16, 0.13, 0.11), mix(0.15, bars, smoothstep(0.4, 0.1, px.x)));
           gleam = 0.7;
         } else if (vKind.z > 0.5 && all > 2.2 && v < top - 0.3) {
-          float storey = works ? 4.4 : style == 5.0 ? 3.4 : style == 6.0 ? 3.0 : 3.15, floors = max(floor(top / storey + 0.25), 1.0), tall = burnt ? storey : top / floors, level = floor(v / tall);
-          float bay = works ? 4.2 : style == 0.0 ? 2.9 + 0.8 * dice2 : style == 6.0 ? 3.6 + 0.8 * dice2 : 3.3, bays = max(floor(all / bay), 1.0), wide = all / bays, number = floor(u / wide);
+          float storey = hall ? 6.0 : works ? 4.4 : civic ? 4.3 : style == 5.0 ? 3.4 : style == 6.0 ? 3.0 : 3.15, floors = max(floor(top / storey + 0.25), 1.0), tall = burnt ? storey : top / floors, level = floor(v / tall);
+          float bay = works ? 4.2 : farm ? 4.6 + dice2 : civic ? 3.4 : later ? 3.3 + 0.7 * dice2 : style == 0.0 ? 2.9 + 0.8 * dice2 : style == 6.0 ? 3.6 + 0.8 * dice2 : 3.3, bays = max(floor(all / bay), 1.0), wide = all / bays, number = floor(u / wide);
           vec2 p = vec2((fract(u / wide) - 0.5) * wide, (fract(v / tall) - 0.5) * tall);
           float own = tHash(vec2(number + seed * 3.1, level + 11.0));
-          vec2 size = works ? vec2(1.35, min(1.45, tall * 0.34)) : style == 0.0 ? vec2(0.48, level == 1.0 ? 1.05 : 0.72) : style == 6.0 ? vec2(own < 0.6 ? 1.15 : 0.6, own < 0.6 ? 1.05 : 0.62) : vec2(0.52, 0.78);
+          vec2 size = hall ? vec2(0.95, min(1.9, tall * 0.31)) : works ? vec2(1.35, min(1.45, tall * 0.34)) : farm ? vec2(0.36, 0.42) : civic ? vec2(0.66, min(1.35, tall * 0.32)) : later ? vec2(own < 0.5 ? 0.8 : 0.55, 0.72) : style == 0.0 ? vec2(0.48, level == 1.0 ? 1.05 : 0.72) : style == 6.0 ? vec2(own < 0.6 ? 1.15 : 0.6, own < 0.6 ? 1.05 : 0.62) : vec2(0.52, 0.78);
           p.y -= works ? -0.1 : 0.1;
-          bool door = style == 0.0 && level == 0.0;
-          if (door) { size = own < 0.35 ? vec2(0.95, 1.15) : vec2(0.55, 1.1); p.y += tall * 0.5 - 1.2; }
-          bool there = door || own < 0.93;
+          bool door = (home || (farm && number == floor(bays * dice2))) && level == 0.0;
+          if (farm && door) { size = vec2(1.3, min(1.45, tall * 0.42)); p.y += tall * 0.5 - size.y - 0.1; }
+          else if (door) { size = own < 0.35 ? vec2(0.95, 1.15) : vec2(0.55, 1.1); p.y += tall * 0.5 - 1.2; }
+          bool there = door || own < (farm ? 0.6 : 0.93);
           if (there) {
             // Arched where the bay is wide.
-            float arch = works && style == 1.0 ? 0.35 * p.x * p.x : 0.0;
-            float frame = slab(p + vec2(0.0, arch), size + 0.16, px), hole = slab(p + vec2(0.0, arch), size, px);
-            vec3 trim = style == 0.0 ? mix(c * 1.25, vec3(0.62, 0.58, 0.5), 0.5) : style == 1.0 ? c * 0.65 : style == 2.0 ? c * 1.2 : vec3(0.5, 0.48, 0.44);
+            float arch = (works && style == 1.0) || (farm && door) ? 0.35 * p.x * p.x : hall ? 0.38 * p.x * p.x : style == 0.0 && door && own < 0.35 ? 0.5 * p.x * p.x : civic && dice > 0.5 ? 0.6 * p.x * p.x : 0.0;
+            float frame = slab(p + vec2(0.0, arch), size + (hall ? 0.34 : 0.16), px), hole = slab(p + vec2(0.0, arch), size, px);
+            vec3 trim = hall ? vec3(0.36, 0.165, 0.1) * (0.8 + 0.4 * tHash(floor(vec2(u / 0.29, v / 0.075)))) : home || civic ? mix(c * 1.25, vec3(0.62, 0.58, 0.5), 0.5) : style == 1.0 ? c * 0.65 : style == 2.0 ? c * 1.2 : vec3(0.5, 0.48, 0.44);
             c = mix(c, trim, frame * (1.0 - hole));
             vec3 fill = pane * (0.7 + 0.8 * own);
             if (works) {
               vec2 g = abs(fract(p / vec2(0.54, 0.48)) - 0.5);
               fill = mix(fill, vec3(0.2, 0.18, 0.15), max(smoothstep(0.42, 0.46, g.x), smoothstep(0.42, 0.46, g.y)) * smoothstep(0.3, 0.08, px.x) + 0.12);
             } else if (door) fill = mix(vec3(0.13, 0.075, 0.04), vec3(0.08, 0.1, 0.07), step(0.5, dice2));
-            else if (style == 0.0 && own < 0.55) {
+            else if (home && own < 0.55) {
               // Louvred shutters, closed.
               fill = (dice2 < 0.4 ? vec3(0.1, 0.15, 0.09) : dice2 < 0.75 ? vec3(0.2, 0.12, 0.07) : vec3(0.32, 0.3, 0.26)) * rows(v, 0.12, px.y);
             } else fill = mix(fill, vec3(0.5, 0.48, 0.44), 0.8 * smoothstep(0.05 + px.x, 0.02, abs(p.x)));
@@ -312,8 +338,8 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
             // In the thickness of the wall: shaded from above.
             fill *= 0.6 + 0.4 * smoothstep(0.0, 0.5, size.y - p.y);
             c = mix(c, fill, hole);
-            gleam = door || (style == 0.0 && own < 0.55) ? 0.0 : hole * 0.8;
-            lit = !works && style != 0.0 && own < 0.42 ? hole : 0.0;
+            gleam = door || (home && own < 0.55) ? 0.0 : hole * 0.8;
+            lit = !works && !home && !farm && own < 0.42 ? hole : 0.0;
             if (style == 6.0 && level > 0.5 && dice2 > 0.35) {
               // Terraces from side to side: the slab, the shade under it and a railing of glass or bars.
               float foot = p.y + tall * 0.5;
@@ -323,7 +349,8 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
               gleam *= smoothstep(1.0, 1.1, foot);
               lit *= smoothstep(1.0, 1.1, foot);
             }
-            if (style == 0.0 && level == 1.0 && dice > 0.3) {
+            // Tall houses of the old town have one on every floor.
+            if ((style == 0.0 && dice > 0.3 && (level == 1.0 || (level > 1.0 && top > 9.5))) || (later && level > 0.5 && dice2 > 0.5)) {
               // A balcony: its slab, the railing and the shadow below.
               float slabAt = p.y + size.y + 0.05;
               c = mix(c, vec3(0.5, 0.47, 0.4), slab(vec2(p.x, slabAt), vec2(size.x + 0.4, 0.07), px));
@@ -332,10 +359,15 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
             }
           }
           // Pilasters and a course of stone at each floor, on the works and the hotel.
-          if (works) {
+          if (works || civic) {
             float edge = min(fract(u / wide), 1.0 - fract(u / wide)) * wide, course = abs(fract(v / tall + 0.5) - 0.5) * tall;
-            c *= 1.0 + 0.16 * smoothstep(0.34 + px.x, 0.3, edge) - 0.3 * smoothstep(0.1 + px.x, 0.0, abs(edge - 0.4));
-            c *= 1.0 + 0.14 * smoothstep(0.2 + px.y, 0.15, course) - 0.28 * smoothstep(0.1 + px.y, 0.0, abs(course - 0.25));
+            if (hall) {
+              // Brick: pilasters, a foot, and under the eaves a band with teeth.
+              float under = top - v, tooth = mix(0.5, step(0.5, fract(u / 0.6)), smoothstep(0.3, 0.1, px.x));
+              float bricks = max(max(smoothstep(0.3 + px.x, 0.26, edge), smoothstep(0.7 + px.y, 0.65, v)), max(smoothstep(0.5 + px.y, 0.45, under), tooth * smoothstep(0.85 + px.y, 0.8, under)));
+              c = mix(c, vec3(0.37, 0.17, 0.105) * (0.75 + 0.5 * mix(0.5, tHash(floor(vec2(u / 0.29 + 0.5 * mod(floor(v / 0.075), 2.0), v / 0.075))), smoothstep(0.12, 0.03, px.y))), step(0.0, under) * bricks);
+            } else c *= 1.0 + 0.16 * smoothstep(0.34 + px.x, 0.3, edge) - 0.3 * smoothstep(0.1 + px.x, 0.0, abs(edge - 0.4));
+            if (!hall) c *= 1.0 + 0.14 * smoothstep(0.2 + px.y, 0.15, course) - 0.28 * smoothstep(0.1 + px.y, 0.0, abs(course - 0.25));
           }
         }
         if (burnt) c *= mix(0.3, 0.85, smoothstep(0.25, 0.75, tNoise(vec2(u * 0.35 + seed, v * 0.3))));

@@ -53,7 +53,7 @@ import { Showcase, type Free } from './showcase';
 import { TitleScreen } from './title';
 import { drawTitle, TITLE_ASPECT } from './logo';
 import { airUniforms } from './planes/coat';
-import { createSky, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
+import { createSky, daySun, skyReflections, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { useModernPhotos } from './terrain/photos';
 import { isOut, openWater } from './water';
 import { paleRock, Terrain, terrainUniforms } from './terrain/terrain';
@@ -348,6 +348,7 @@ function openBattle(b: Battle): void {
   campaign = campaigns[settings.faction];
   setColours(settings.colours, faction() === 'red');
   arcade = !!b.arcade;
+  daySun(b.arcade?.sun);
   quick = b.arcade?.mode === 'quick';
   input.steepest = arcade && !settings.realistic ? 1.15 : 1.45;
   clouds.base = cloudBase(b);

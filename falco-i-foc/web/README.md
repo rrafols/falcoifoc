@@ -252,7 +252,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/ships/` | Ships modelled in code (`models.ts`), on show in `hangar.html?ship=destroyer`, and used in every battle at sea. |
 | `src/trains/` | Trains of the 1930s modelled in code (`models.ts`), on show in `hangar.html?train=coast`. `run.ts` runs them on the railways of Catalonia (`public/rails/`, made by `scripts/build-rails.mjs` from OpenStreetMap). After changing a model: `node scripts/build-trains.mjs` |
 | `src/hall.ts`, `src/orbit.ts` | The hangar page: aircraft, cars, trains, ships, buildings and objects, each with its panel; its camera, which stays above the floor |
-| `src/assets.ts`: `WORKS`, `tramway` | The Pirelli works of Vilanova, over the air photo of 1956, with photos of 1969 and later for the shapes. The houses beside it: `python3 scripts/build-towns.py vilanova-works <cadastre dir> -` |
+| `src/assets.ts`: `WORKS`, `tramway` | The Pirelli works of Vilanova, over the air photo of 1956, with photos of 1969 and later for the shapes of the west side, and for the east side as it was before 1939 a postcard of about 1910, a photo of 1906 and an air photo of the 1930s. The houses beside it: `python3 scripts/build-towns.py vilanova-works <cadastre dir> -` |
 | `src/trees.ts` | The street and park trees of Barcelona (`?trees=0` turns them off; not on phones), and `press`, which takes the melted ones out of the 3D city and lets the walls behind them down to the pavement. Data: for each square kilometre, `sh scripts/build-trees.sh <tile.laz> <heights dir> 430582` and `touch <heights dir>/430582.ok`; then `python3 scripts/build-trees.py <lists dir> <heights dir>` |
 | `src/things.ts` | The buildings and objects of the hangar, the very models of the battles: `hangar.html?building=nuria`, `hangar.html?object=tank` |
 | `src/gear/` | Vehicles, guns, stores and places on land modelled in code (`models.ts`, `places.ts`), from shared parts (`kit.ts`) and with one paint shader (`coat.ts`: camouflage, chips, mud, rust, burnt). Foc has the Panzer IV and grey or sand paint, Falcó the T-34 and green. `gear.ts` builds the near and far versions |
@@ -332,7 +332,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../../NOTICE
 - On steep ground near the aircraft the terrain is finer: heights 0.9 m apart where Mapterhorn has them (smoothed: they hold about 6 m of real detail), cells of 1.8 m
   and photos of 0.22 m per pixel (`steep`, `closeUp` in `src/terrain/terrain.ts`). Not on phones, nor over the photos of 1956.
 - Buildings of Vilanova and of the Núria sanctuary (`public/towns/`, made by `scripts/build-towns.py`, drawn by `src/town.ts`):
-  outlines © Dirección General del Catastro (INSPIRE buildings, transformed: only those from before 1956, some replaced ones guessed) and
+  outlines © Dirección General del Catastro (INSPIRE buildings, transformed: only those from before 1956, some replaced ones guessed; `python3 scripts/style-towns.py <building.gml> <buildingpart.gml>`, after it, tells works, farms, public buildings and the houses of 1920–56 from the old ones) and
   roofs from the ICGC's LiDAR territorial v3r1 (CC BY 4.0). Walls, windows and colours are invented;
 - 3D cities (Barcelona, Tarragona 2015, Girona 2014): © Institut Cartogràfic i Geològic de Catalunya (ICGC), streamed from its servers;
   `public/cities/` holds only the index of tiles.
