@@ -270,7 +270,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     for (const f of this.pyres) {
       const k = Math.min(1, (f.left / f.whole) * 1.8);
       if (f.size) this.effects.blaze(f.at, f.size * (0.45 + 0.55 * k), k, dt);
-      else this.effects.inferno(f.at, STILL, k, dt);
+      else this.effects.inferno(f.at, STILL, k, dt * 1.4);
     }
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];

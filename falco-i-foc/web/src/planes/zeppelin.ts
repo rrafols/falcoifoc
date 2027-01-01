@@ -98,6 +98,42 @@ function frame(from: number, to: number): THREE.BufferGeometry {
   return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
 }
 
+/** s that the skin over a cell takes to burn. */
+const BURNS = 5.5;
+interface Burn { uBurn: { value: number }; uLight: { value: number }; uSoot: { value: THREE.Vector2 }; uCell: { value: THREE.Vector4 } }
+/** The same cloth, on fire: a hole with a glowing edge that grows from one point, and soot beside a cell that burns. */
+function burning(cloth: THREE.MeshStandardMaterial, x0: number, x1: number): { m: THREE.MeshStandardMaterial; u: Burn } {
+  const m = cloth.clone(), a = Math.PI * (0.15 + 0.7 * Math.random()), x = x0 + (x1 - x0) * (0.25 + 0.5 * Math.random());
+  const u: Burn = { uBurn: { value: 0 }, uLight: { value: 1 }, uSoot: { value: new THREE.Vector2() }, uCell: { value: new THREE.Vector4(x0, x1, x, a) } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
+      varying vec3 vBody; uniform float uBurn, uLight; uniform vec2 uSoot; uniform vec4 uCell;
+      float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float lumps(vec3 x) {
+        vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }`).replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+      // How far from the hole the fire still is, m; the last of it goes at 1.
+      float ragged = lumps(vBody * 0.35) * 9.0 + lumps(vBody * 1.1) * 3.5 + lumps(vBody * 3.7) * 1.2;
+      vec3 began = vec3(uCell.z, cos(uCell.w) * ${R.toFixed(1)}, sin(uCell.w) * ${R.toFixed(1)});
+      float ahead = distance(vBody, began) + ragged - uBurn * ${(R * 2 + 32).toFixed(1)};
+      if (uBurn > 0.0 && ahead < 0.0) discard;
+      float black = uBurn > 0.0 ? 1.0 - smoothstep(0.5, 7.0, ahead) : 0.0;
+      black = max(black, uSoot.x * (1.0 - smoothstep(0.0, 20.0, vBody.x - uCell.x + ragged * 0.9 - 3.0)));
+      black = max(black, uSoot.y * (1.0 - smoothstep(0.0, 20.0, uCell.y - vBody.x + ragged * 0.9 - 3.0)));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.035, 0.028, 0.024), black);`).replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+      if (uBurn > 0.0) totalEmissiveRadiance += vec3(4.0, 0.95, 0.12) * (1.0 - smoothstep(0.1, 0.75, ahead)) * (0.35 + 0.65 * lumps(vBody * 2.0 + uBurn * 30.0)) + vec3(0.5, 0.09, 0.01) * (1.0 - smoothstep(0.5, 5.0, ahead));
+      // The fire next to it shines on the cloth, most of all on top.
+      float shine = max(uSoot.x * exp(-max(0.0, vBody.x - uCell.x) / 9.0), uSoot.y * exp(-max(0.0, uCell.y - vBody.x) / 9.0));
+      totalEmissiveRadiance += (diffuseColor.rgb + 0.03) * vec3(1.9, 0.75, 0.18) * shine * uLight * (0.6 + 0.4 * vBody.z / ${R.toFixed(1)});`);
+  };
+  m.customProgramCacheKey = () => 'burning cloth';
+  return { m, u };
+}
+
 export function zeppelin(color: string): ModelFactory {
   const envMap = (MATERIALS.metal as THREE.MeshStandardMaterial).envMap;
   const cloth = new THREE.MeshStandardMaterial({ ...fabric(color), bumpScale: 3, roughness: 0.62, metalness: 0.08, envMap, side: THREE.DoubleSide });
@@ -164,6 +200,23 @@ export function zeppelin(color: string): ModelFactory {
     root.add(...solid);
     const shell = skins.map((g) => new THREE.Mesh(g, cloth)), bones = frames.map((g) => new THREE.Mesh(g, charred));
     for (const b of bones) b.visible = false;
+    const fires = new Array<number>(CELLS).fill(-1), coats: (Burn | undefined)[] = [];
+    /** Gives a cell cloth of its own, that can burn. */
+    const alight = (i: number): Burn => {
+      if (coats[i]) return coats[i];
+      const { m, u } = burning(cloth, edges[i + 1], edges[i]);
+      shell[i].material = m;
+      return (coats[i] = u);
+    };
+    let flicker = 0;
+    const smoulder = (dt: number) => fires.forEach((t, i) => {
+      if (!i) flicker += dt;
+      if (coats[i]) coats[i].uLight.value = 1 + 0.25 * Math.sin(flicker * 17 + i * 2) + 0.2 * Math.sin(flicker * 7.3 + i);
+      if (t < 0 || t >= 1) return;
+      fires[i] = Math.min(1, t + dt / BURNS);
+      coats[i]!.uBurn.value = Math.max(0.001, fires[i]);
+      if (fires[i] >= 1) shell[i].visible = false;
+    });
     root.add(...shell, ...bones);
     const props = engines.map((e) => {
       const p = new THREE.Mesh(blade, MATERIALS.dark), d = new THREE.Mesh(circle, disc);
@@ -176,9 +229,15 @@ export function zeppelin(color: string): ModelFactory {
       root,
       eye: v(52, 0, -16),
       burnCell(i) {
-        shell[i].visible = false;
+        if (fires[i] >= 0) return;
+        fires[i] = 0;
         bones[i].visible = true;
+        alight(i);
+        // Soot on those beside it: the first cell is the one at the nose, where x is largest.
+        if (i > 0) alight(i - 1).uSoot.value.x = 1;
+        if (i < CELLS - 1) alight(i + 1).uSoot.value.y = 1;
       },
+      smoulder,
       char() {
         for (const s of solid) s.material = charred;
         for (const { p, d } of props) {
@@ -187,6 +246,7 @@ export function zeppelin(color: string): ModelFactory {
         }
       },
       animate(s) {
+        smoulder(s.dt);
         for (const { p, d } of props) {
           p.rotation.x += s.dt * (s.throttle > 0 ? 14 : 0.6);
           d.visible = s.throttle > 0;
