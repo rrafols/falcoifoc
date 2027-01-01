@@ -1,17 +1,18 @@
 // The colour of each wall of public/facades/barcelona.bin, from the photos on the ICGC's 3D city: it is drawn from eight sides
 // at a slant, one square kilometre after another, and the walls that can be seen are looked up in the pictures.
-//   node scripts/facade-colours.mjs <colours.rgb> <profile folder> [port]     needs the game's server (npm run dev), and goes on where it stopped
+//   node scripts/facade-colours.mjs <colours.rgb> <profile folder> [port] [squares, as 431582,433584]     needs the game's server (npm run dev), and goes on where it stopped
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { open, sleep } from '../trailer/chrome.mjs';
 
-const [out, profile, port = '9890'] = process.argv.slice(2), SIDE = 1000;
+const [out, profile, port = '9890', squares = ''] = process.argv.slice(2), SIDE = 1000;
 const c = await open('about:blank', { profile, port: +port });
-await c.page('Page.navigate', { url: 'http://localhost:5177/?battle=barcelona&unlock=all&trees=0' });
+await c.page('Page.navigate', { url: (process.env.GAME ?? 'http://localhost:5177') + '/?battle=barcelona&unlock=all&trees=0' });
 await sleep(1500);
 for (let i = 0; i < 100 && !(await c.run('return !!window.combat').catch(() => false)); i++) await sleep(200);
 const cells = await c.run(`const c = combat; c.auto.enabled = false; await c.fronts.ready; c.fronts.visible = false; c.fronts.update = () => {};
   const { from, to } = c.fronts, n = from.length / 4, by = new Map();
-  for (let i = 0; i < n; i++) { const k = Math.floor(from[i * 4] / ${SIDE}) + ',' + Math.floor(from[i * 4 + 1] / ${SIDE}); if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
+  const only = '${squares}'.split(',').filter(Boolean);
+  for (let i = 0; i < n; i++) { if (only.length && !only.includes('' + Math.floor((from[i * 4] + to[i * 4] / 2 + c.origin[0]) / 1000) + (Math.floor((from[i * 4 + 1] + to[i * 4 + 1] / 2 + c.origin[1]) / 1000) - 4000))) continue; const k = Math.floor(from[i * 4] / ${SIDE}) + ',' + Math.floor(from[i * 4 + 1] / ${SIDE}); if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
   const THREE = await import('/node_modules/.vite/deps/three.js'); const R = c.renderer, S = 2048;
   const target = () => new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const shot = target(), deep = target(), paint = new Float32Array(S * S * 4), where = new Float32Array(S * S * 4), scene = new THREE.Scene();

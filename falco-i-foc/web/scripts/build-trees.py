@@ -2,6 +2,7 @@
 """The trees of a place, one by one: public/trees/<place>.bin, read by src/trees.ts.
 
   python3 scripts/build-trees.py barcelona <lists dir> <heights dir>
+  python3 scripts/build-trees.py barcelona <lists dir> <heights dir> only   (the squares in <heights dir> again; the others stay as they are)
   python3 scripts/build-trees.py girona|tarragona|montserrat|nuria - <heights dir>
   python3 scripts/build-trees.py vilanova <photo.raw> <heights dir>
 
@@ -23,6 +24,7 @@ from multiprocessing import Pool
 import numpy as np
 
 place, lists, heights = sys.argv[1:4]
+ONLY = sys.argv[4:] == ['only']
 SIDE, CELL = 1000, 10
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PLANE, AIRY, ROUND, PALM, PINE, FIR = range(6)
@@ -98,6 +100,7 @@ def sort_of(x, y, h):
 def square(tile):
     E, N = int(tile[:3]) * 1000, 4000000 + int(tile[3:]) * 1000
     veg, top, gnd = grid(tile, 'veg', 0.5), grid(tile, 'top', 0.5), grid(tile, 'gnd', 2)
+    if place == 'barcelona' and not (top > -50).any(): sys.exit(f'{tile}: without buildings, its roofs would be woods; run build-trees.sh on it again')
     gnd = np.where(gnd < -50, np.nan, gnd)
     G = SIDE // CELL + 1  # corners
     ground = np.zeros((G, G))
@@ -182,6 +185,20 @@ def works(x, y):
     return on
 
 
+def replaced(done):
+    """The squares of the file there is, with those of `done` instead of its own."""
+    b = gzip.open(f'{ROOT}/public/trees/{place}.bin').read(); n = int(np.frombuffer(b, '<i4', 1)[0]); head = np.frombuffer(b, '<i4', n * 3, 4).reshape(n, 3)
+    first = np.cumsum([0, *head[:, 2]]); m = first[-1]; o = 4 + n * 12; cols = []
+    for t, by in (('<u2', 50), ('<u2', 50), ('u1', 5), ('u1', 10), ('u1', 1)): cols.append(np.frombuffer(b, t, m, o) / by); o += m * np.dtype(t).itemsize
+    o += o % 2; T = np.stack(cols, 1); G = SIDE // CELL + 1; new = {(q[0] // 1000, q[1] // 1000): q for q in done}
+    out = []
+    for i, (e, k, _) in enumerate(head):
+        ground = np.frombuffer(b, '<i2', G * G, o + i * G * G * 2).astype(int).cumsum().reshape(G, G) / 20
+        free = np.unpackbits(np.frombuffer(b, 'u1', SIDE * SIDE // 8, o + n * G * G * 2 + i * SIDE * SIDE // 8), bitorder='little').reshape(SIDE, SIDE)
+        out.append(new.pop((int(e), int(k)), None) or (int(e) * 1000, int(k) * 1000, T[first[i]:first[i + 1]], 0, ground, free, 0))
+    return out + list(new.values())
+
+
 EVERY = load()  # each worker reads them
 DARK = dark() if place == 'vilanova' else None
 if __name__ == '__main__':
@@ -189,6 +206,7 @@ if __name__ == '__main__':
     if REACH: tiles = [t for t in tiles if np.hypot(int(t[:3]) * 1000 + 500 - CX, 4000500 + int(t[3:]) * 1000 - CY) < REACH + 710]
     else: tiles = [t for t in tiles if np.hypot(EVERY[:, 0] - int(t[:3]) * 1000 - 500, EVERY[:, 1] - 4000500 - int(t[3:]) * 1000).min() < 600]
     with Pool(6) as pool: done = [q for q in pool.map(square, tiles, chunksize=1) if len(q[2])]
+    if ONLY: done = replaced(done)
     o = np.concatenate([q[2] for q in done]); sort = o[:, 4] % 8
     for k in np.unique(sort).astype(int): print(['plane', 'airy', 'round', 'palm', 'pine', 'fir'][k], int((sort == k).sum()), 'height', np.percentile(o[sort == k][:, 2], [5, 50, 95]).round(1), 'radius', np.percentile(o[sort == k][:, 3], [5, 50, 95]).round(1))
     print(len(done), 'squares,', len(o), 'trees of', len(EVERY), ',', sum(q[3] for q in done), 'without a crown in the scan;', sum(q[6] for q in done), 'in no list; most in a square', max(len(q[2]) for q in done))
