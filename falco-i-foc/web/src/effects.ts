@@ -48,7 +48,7 @@ export class Effects extends THREE.Points {
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
   private look = new Float32Array(MAX * 4); // r, g, b, alpha
-  private size = new Float32Array(MAX);
+  private size = new Float32Array(MAX * 2); // m, and a number of its own, 0..1
   private data: { age: number; rank: number; p: Puff }[] = Array.from({ length: MAX }, () => ({ age: 1, rank: 0, p: { size: 1, life: 1, color: [0, 0, 0] } }));
 
   constructor(private pixelHeight: () => number) {
@@ -62,34 +62,51 @@ export class Effects extends THREE.Points {
           #include <logdepthbuf_pars_vertex>
           ${ATMOSPHERE_GLSL}
           ${VEIL_GLSL}
-          attribute vec4 look; attribute float size;
+          attribute vec4 look; attribute vec2 size;
           uniform float uScale;
           // The scene's target holds sRGB (output.ts).
           vec3 encoded(vec3 c) { return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.41666)) - 0.055, 12.92 * c, vec3(lessThanEqual(c, vec3(0.0031308)))); }
           // The same all over a puff, so worked out here: the fragments, millions of them, only mix.
-          varying mediump vec3 vTop, vBottom; varying mediump float vAlpha;
+          varying mediump vec3 vTop, vBottom; varying mediump float vAlpha; varying mediump vec2 vFire;
           void main() {
+            float seed = size.y;
             vec3 air, glow;
             atmAir(cameraPosition, position, air, glow);
             // Smoke and dust need light; fire (orange) has its own.
-            vec3 seen = look.rgb * (look.r > 0.7 && look.r > look.b * 2.0 ? 1.0 : DAYLIGHT);
+            bool fire = look.r > 0.7 && look.r > look.b * 2.0;
+            vec3 seen = look.rgb * (fire ? 1.0 : DAYLIGHT);
             vTop = encoded(seen * 1.18 * air + glow); // lit from above
             vBottom = encoded(seen * 0.82 * air + glow);
             vec4 mvPosition = viewMatrix * vec4(position, 1.0);
             // Large ones as near as their front, or the ground would cut them along a straight line.
-            gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.5, max(0.0, size - 1.2) * 0.95 / max(-mvPosition.z, 0.1))), 1.0);
-            float px = size * uScale / max(-mvPosition.z, 0.1);
+            gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.5, max(0.0, size.x - 1.2) * 0.95 / max(-mvPosition.z, 0.1))), 1.0);
+            float px = size.x * uScale / max(-mvPosition.z, 0.1);
             gl_PointSize = clamp(px, 1.5, 700.0);
+            // Flames large enough to have a shape: how much of one, and which.
+            vFire = vec2(fire ? smoothstep(5.0, 14.0, px) : 0.0, seed * 40.0);
             vAlpha = look.a * min(1.0, px / 1.5) * cloudVeil(gl_Position, -mvPosition.z);
             if (look.a <= 0.0) gl_Position = vec4(0.0, 0.0, 9.0, 1.0); // left out
             #include <logdepthbuf_vertex>
           }`,
         fragmentShader: /* glsl */ `
           #include <logdepthbuf_pars_fragment>
-          varying mediump vec3 vTop, vBottom; varying mediump float vAlpha;
+          varying mediump vec3 vTop, vBottom; varying mediump float vAlpha; varying mediump vec2 vFire;
           void main() {
             #include <logdepthbuf_fragment>
             mediump vec2 q = gl_PointCoord * 2.0 - 1.0;
+            if (vFire.x > 0.0) {
+              // A tongue: ragged, narrow at the top, white-hot low in the middle and red at the edge.
+              mediump float s = vFire.y, up = 0.5 - q.y * 0.5;
+              mediump vec2 k = q;
+              k.x += (sin(q.y * 4.3 + s) * 0.2 + sin(q.y * 9.1 - s * 1.7) * 0.1) * (0.3 + up);
+              k.x *= 1.0 + up * up * 1.5;
+              k.y = k.y * 1.05 + sin(k.x * 7.0 + s * 2.3) * 0.13 + sin(k.x * 15.0 - s) * 0.06;
+              mediump float d = dot(k, k), body = 1.0 - smoothstep(0.25, 0.95, d), heat = clamp(1.0 - d * 1.5 - up * 0.35, 0.0, 1.0);
+              mediump vec3 hot = mix(vTop * vec3(1.0, 0.72, 0.6), vec3(1.0, 0.9, 0.55), heat * heat);
+              mediump float r0 = dot(q, q), soft = max(0.0, 1.0 - r0) * (1.0 - r0 * 0.5);
+              gl_FragColor = vec4(mix(vTop, hot, vFire.x), vAlpha * mix(soft, body, vFire.x));
+              return;
+            }
             mediump float r = dot(q, q);
             gl_FragColor = vec4(mix(vTop, vBottom, gl_PointCoord.y), vAlpha * max(0.0, 1.0 - r) * (1.0 - r * 0.5));
           }`,
@@ -97,7 +114,7 @@ export class Effects extends THREE.Points {
         depthWrite: false,
       }),
     );
-    for (const [name, arr, n] of [['position', this.pos, 3], ['look', this.look, 4], ['size', this.size, 1]] as const) {
+    for (const [name, arr, n] of [['position', this.pos, 3], ['look', this.look, 4], ['size', this.size, 2]] as const) {
       g.setAttribute(name, new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage));
     }
     this.frustumCulled = false;
@@ -128,7 +145,7 @@ export class Effects extends THREE.Points {
       fire = smoke = 5;
     }
     for (let i = 0; i < fire; i++) this.puff(at, null, { size: size * 0.7, grow: size * 1.2, life: 0.35 + Math.random() * 0.35, color: [1, 0.62, 0.2], to: [0.75, 0.13, 0.02], alpha: 0.9, drag: 3 }, size * 0.25, size * 1.2);
-    for (let i = 0; i < smoke; i++) this.puff(at, null, { size: size * 0.8, grow: size * 0.45, life: 2.5 + Math.random() * 3.5, color: [0.09, 0.08, 0.07], to: [0.25, 0.24, 0.23], alpha: 0.65, drag: 1.4, rise: 1.5 }, size * 0.3, size * 0.8);
+    for (let i = 0; i < smoke; i++) this.puff(at, null, { size: size * 0.8, grow: size * 0.45, life: 2.5 + Math.random() * 3.5, color: [0.03, 0.027, 0.024], to: [0.12, 0.115, 0.11], alpha: 0.65, drag: 1.4, rise: 1.5 }, size * 0.3, size * 0.8);
     if (ground) for (let i = 0; i < 16; i++) this.puff(at, new THREE.Vector3(0, 0, size * 1.6), { size: size * 0.5, grow: size * 0.4, life: 1.5 + Math.random() * 1.8, color: [0.3, 0.24, 0.16], alpha: 0.75, drag: 1.2, rise: -6 }, size * 0.2, size * 0.9);
   }
 
@@ -159,11 +176,21 @@ export class Effects extends THREE.Points {
     this.puff(at, away.clone().multiplyScalar(3).setZ(2.5), { size: 0.7, grow: 2.6, life: 0.9, color: [0.34, 0.31, 0.27], alpha: 0.55, drag: 2 }, 0.2, 1.2);
     if (Math.random() < 0.4) this.puff(at, away.clone().multiplyScalar(6), { size: 0.5, grow: 1, life: 0.12, color: [1, 0.75, 0.35], alpha: 0.9 }, 0.1, 2);
   }
+  /** One gas cell of an airship on fire, as it falls and where it lies. */
+  inferno(at: THREE.Vector3, vel: THREE.Vector3, strength: number, dt: number): void {
+    const big = 0.55 + 0.45 * strength;
+    if (Math.random() < dt * 75 * big) this.puff(at, vel.clone().multiplyScalar(0.6), { size: (17 + Math.random() * 10) * big, grow: -9 * big, life: 1.3, color: [1, 0.52, 0.12], to: [0.75, 0.12, 0.01], alpha: 0.85, rise: 16 * big }, 9 * big, 4);
+    if (Math.random() < dt * 14 * Math.max(0.5, this.share)) this.puff(at.clone().setZ(at.z + 12 * big), vel.clone().multiplyScalar(0.4), { size: 16 * big, grow: 9 * big, life: 8, color: [0.004, 0.0037, 0.0034], to: [0.02, 0.019, 0.018], alpha: 0.8 * big, drag: 0.7, rise: 5 }, 8 * big, 3);
+  }
   /** A fire that stays in one place, and its column of smoke. */
   blaze(at: THREE.Vector3, size: number, strength: number, dt: number): void {
-    dt *= this.share;
-    if (Math.random() < dt * 9) this.puff(at, new THREE.Vector3(2.2, 1, 7), { size: size * 1.3, grow: size * 0.75, life: 5 + 4 * strength, color: [0.03, 0.028, 0.026], to: [0.075, 0.072, 0.07], alpha: 0.35 + 0.3 * strength, drag: 0.08 }, size * 0.35, 0.9);
-    if (Math.random() < dt * 34 * strength) this.puff(at, new THREE.Vector3(0.6, 0.3, size * 1.6), { size: size * 0.9, grow: -size * 0.9, life: 0.65, color: [1, 0.5, 0.1], to: [0.8, 0.12, 0.01], alpha: 0.8 }, size * 0.4, 1);
+    // Where there is too much smoke, there is less of it, but the flames stay.
+    const flames = dt * Math.max(0.75, this.share) * strength;
+    // Black and thick from below, and high before it thins out.
+    if (Math.random() < dt * this.share * 10) this.puff(at, new THREE.Vector3(2.2, 1, 7 + size * 0.5), { size: size * 1.4, grow: size * 0.6 + 1, life: 5 + 5 * strength, color: [0.003, 0.0028, 0.0026], to: [0.014, 0.013, 0.012], alpha: 0.5 + 0.35 * strength, drag: 0.07 }, size * 0.45, 0.9);
+    // Large flames low down, and tongues that get away.
+    if (Math.random() < flames * 38) this.puff(at, new THREE.Vector3(0.6, 0.3, size * (0.7 + Math.random())), { size: size * (1.1 + Math.random() * 0.9), grow: -size * 0.8, life: 0.7 + Math.random() * 0.5, color: [1, 0.46, 0.08], to: [0.85, 0.14, 0.01], alpha: 0.9 }, size * 0.45, 1);
+    if (Math.random() < flames * 20) this.puff(at, new THREE.Vector3(1, 0.5, size * 2.6), { size: size * 0.8, grow: -size * 0.45, life: 1 + Math.random() * 0.5, color: [1, 0.36, 0.05], to: [0.75, 0.09, 0.01], alpha: 0.8 }, size * 0.4, 1.5);
   }
   /** Dust and rubble thrown out of a building. */
   rubble(at: THREE.Vector3, away: THREE.Vector3, size: number): void {
@@ -209,15 +236,16 @@ export class Effects extends THREE.Points {
       // Those left out fade away; the others make up for them.
       if (keep < 1) alpha = (1 - (1 - Math.min(alpha, 0.98)) ** Math.min(1 / keep, 3)) * THREE.MathUtils.clamp((keep - d.rank) * 6 + 1, 0, 1);
       look[i * 4 + 3] = alpha;
-      size[i] = Math.max(0.05, p.size + (p.grow ?? 0) * d.age);
+      const wideNow = (size[i * 2] = Math.max(0.05, p.size + (p.grow ?? 0) * d.age));
+      size[i * 2 + 1] = d.rank;
       const ahead = (eye[0] - pos[i * 3]) * e[8] + (eye[1] - pos[i * 3 + 1]) * e[9] + (eye[2] - pos[i * 3 + 2]) * e[10];
-      if (ahead > 1) cover += Math.min(0.5, (size[i] / ahead) ** 2 * wide);
+      if (ahead > 1) cover += Math.min(0.5, (wideNow / ahead) ** 2 * wide);
     }
     this.cover += (cover - this.cover) * Math.min(1, dt * 4);
     this.share = THREE.MathUtils.clamp((BUDGET * this.limit) / Math.max(this.cover, 0.01), 0.25, 1);
     (this.material as THREE.ShaderMaterial).uniforms.uScale.value = this.pixelHeight() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     this.geometry.setDrawRange(0, this.n);
-    for (const [name, n] of [['position', 3], ['look', 4], ['size', 1]] as const) {
+    for (const [name, n] of [['position', 3], ['look', 4], ['size', 2]] as const) {
       const a = this.geometry.getAttribute(name) as THREE.BufferAttribute;
       a.clearUpdateRanges();
       a.addUpdateRange(0, this.n * n);
