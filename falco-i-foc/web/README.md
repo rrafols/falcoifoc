@@ -194,7 +194,14 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 Point the mouse where you want to fly. Left button or Space fires, F or the middle button launches a missile
 at the enemy in the diamond, right button or Z zooms, Shift or W boosts, S brakes, arrows are the stick (for
 loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes view, Esc pauses.
-A gamepad flies and works in every menu: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
+
+**Controllers** (`src/gamepad.ts`), by Bluetooth or cable: pair it in the system's Bluetooth settings, open the game and press any button,
+since browsers hide controllers until then. Xbox, PlayStation and Switch buttons are called by their own names. The left stick points
+where to fly, like the mouse, and the right one aims finely; near an enemy the aim leans a little towards it. RT fires, LT zooms, A
+launches a missile or bomb, B changes view, X selects the next enemy and Y looks at it, RB boosts, LB brakes, the cross is the stick of
+the aircraft (for loops and rolls) and Start pauses. In Settings: other buttons, sensitivity, vibration, and a left stick that rolls and
+pulls by itself. The battle pauses if the controller in use is lost. In the menus: stick or cross to move, A to choose, B to go back,
+LB/RB to change step, Start to go on.
 
 **Graphics quality** (Settings) is automatic: resolution, detail, smoke, traffic and smooth edges go down when the frame rate does, and up
 again when there is room. Where it settles is remembered. High, medium and low fix it. The settings show the level and the frame rate now.
@@ -227,6 +234,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/daily.ts`, `src/progress.ts` | The daily challenge; points, medals and what they open |
 | `src/ground.ts` | Targets on the ground and at sea |
 | `src/touch.ts`, `src/device.ts` | Controls on the screen; is this a phone? |
+| `src/gamepad.ts` | Controllers: which one is in use, the order and names of its buttons, vibration |
 | `src/padmenu.ts` | The menus with a gamepad |
 | `src/upgrades.ts` | The upgrades and what each one changes |
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |

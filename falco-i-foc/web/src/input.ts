@@ -1,6 +1,7 @@
-// Keyboard, mouse (pointer lock) and gamepad.
+// Keyboard, mouse (pointer lock) and gamepad (gamepad.ts).
 import * as THREE from 'three';
 import { touch } from './device';
+import { Pads, START } from './gamepad';
 
 export type Action = 'fire' | 'missile' | 'zoom' | 'boost' | 'brake' | 'next' | 'look' | 'view' | 'rudderL' | 'rudderR' | 'pitchUp' | 'pitchDown' | 'rollL' | 'rollR' | 'pause';
 export type Keys = Record<Action, string[]>;
@@ -8,6 +9,9 @@ export const DEFAULT_KEYS: Keys = {
   fire: ['Space'], missile: ['KeyF', 'KeyR'], zoom: ['KeyZ'], boost: ['ShiftLeft', 'KeyW', 'ShiftRight'], brake: ['KeyS'], next: ['Tab'], look: ['KeyV'], view: ['KeyC'],
   rudderL: ['KeyQ'], rudderR: ['KeyE'], pitchUp: ['ArrowDown'], pitchDown: ['ArrowUp'], rollL: ['ArrowLeft', 'KeyA'], rollR: ['ArrowRight', 'KeyD'], pause: ['KeyP'],
 };
+/** The button of each action on a controller (gamepad.ts has the numbers); -1, none. Start is always the pause. */
+export type PadKeys = Record<Exclude<Action, 'pause'>, number>;
+export const DEFAULT_PAD: PadKeys = { fire: 7, missile: 0, zoom: 6, boost: 5, brake: 4, next: 2, look: 3, view: 1, rudderL: -1, rudderR: -1, pitchUp: 13, pitchDown: 12, rollL: 14, rollR: 15 };
 const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt' };
 /** What is written on a key. */
 export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
@@ -34,7 +38,7 @@ export interface PlayerInput {
   zoom: boolean;
 }
 
-/** Fastest turn of the aim with the stick on the screen (radians/s). */
+/** Fastest turn of the aim with a stick, on the screen or on a controller (radians/s). */
 const TOUCH_TURN = 1.9;
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
@@ -44,6 +48,14 @@ export class Input {
   /** Pulling the mouse back lifts the nose. */
   invert = false;
   keysFor: Keys = structuredClone(DEFAULT_KEYS);
+  readonly pads = new Pads();
+  padFor: PadKeys = { ...DEFAULT_PAD };
+  /** How fast a controller's stick moves the aim. */
+  padTurn = 1;
+  /** The controller's stick is that of the aircraft: it rolls and pulls, rather than pointing where to fly. */
+  padDirect = false;
+  /** At a gun there is nothing to roll. */
+  atGun = false;
   onAction?: (action: Action) => void;
   /** Where the mouse points in the world: azimuth (radians from east) and elevation. */
   azimuth = 0;
@@ -58,7 +70,6 @@ export class Input {
   readonly touch = { x: 0, y: 0, fire: false, boost: false, brake: false, look: false };
   private keys = new Set<string>();
   private buttons = new Set<number>();
-  private pad: boolean[] = [];
   private smooth = { pitch: 0, roll: 0, yaw: 0 };
 
   constructor(private element: HTMLElement) {
@@ -72,6 +83,7 @@ export class Input {
       if (e.code.startsWith('Arrow') || ['Space', 'Tab'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('pointerdown', () => this.pads.use(false), true);
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.buttons.clear();
@@ -85,6 +97,7 @@ export class Input {
       if (!this.locked) return;
       // Browsers sometimes report one huge jump when the pointer is captured.
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) this.pads.use(false);
       this.turn(e.movementX, e.movementY);
     });
     document.addEventListener('pointerlockchange', () => {
@@ -99,20 +112,28 @@ export class Input {
     this.azimuth -= (x * k) / Math.max(0.3, Math.cos(this.elevation));
     this.elevation = THREE.MathUtils.clamp(this.elevation - y * k * (this.invert ? -1 : 1), -this.steepest, this.steepest);
   }
-  /** The aircraft follows the aim: the mouse is captured, or there are controls on the screen. */
+  /** Moves the aim with a stick, by up to `most`: gentle near the middle, for aiming. */
+  private push(x: number, y: number, most: number): void {
+    const by = (most * Math.hypot(x, y) ** 0.7) / 0.0021; // in pixels of the mouse, so that its settings count too
+    if (by) this.turn(x * by, y * by);
+  }
+  get direct(): boolean {
+    return this.padDirect && !this.atGun;
+  }
+  /** The aircraft follows the aim: the mouse is captured, or a stick moves it. */
   get aiming(): boolean {
-    return touch || this.locked;
+    return touch || this.locked || (this.pads.inUse && !this.direct);
   }
   get locked(): boolean {
     return document.pointerLockElement === this.element;
   }
   lock(): void {
-    if (touch) return;
+    if (touch || this.pads.inUse) return;
     // Refused without a recent click, or just after Esc: the keyboard works meanwhile.
     void Promise.resolve(this.element.requestPointerLock() as unknown).catch(() => {});
   }
   held(action: Action): boolean {
-    return this.keysFor[action].some((c) => this.keys.has(c)) || (this.touch as Partial<Record<Action, unknown>>)[action] === true;
+    return this.keysFor[action].some((c) => this.keys.has(c)) || (this.touch as Partial<Record<Action, unknown>>)[action] === true || this.pads.held(action === 'pause' ? START : this.padFor[action]);
   }
   /** Gives a key to an action; whoever had it gets this action's old one. */
   assign(action: Action, code: string): void {
@@ -122,6 +143,12 @@ export class Input {
       this.keysFor[a] = rest.length ? rest : [this.keysFor[action][0]];
     }
     this.keysFor[action] = [code];
+  }
+
+  /** The same with the buttons of a controller. */
+  assignPad(action: keyof PadKeys, button: number): void {
+    for (const a of Object.keys(this.padFor) as (keyof PadKeys)[]) if (a !== action && this.padFor[a] === button) this.padFor[a] = this.padFor[action];
+    this.padFor[action] = button;
   }
 
   aim(out: THREE.Vector3): THREE.Vector3 {
@@ -145,22 +172,15 @@ export class Input {
   /** The gamepad outside the flight. */
   menuPad(): MenuPad {
     const out: MenuPad = { x: 0, y: 0, ok: false, back: false, start: false, page: 0 }, side = { x: 0, y: 0 };
-    for (const gp of navigator.getGamepads?.() ?? []) {
-      if (!gp) continue;
-      const now = (i: number) => {
-        const down = !!gp.buttons[i]?.pressed, fresh = down && !this.pad[i];
-        this.pad[i] = down;
-        return fresh;
-      };
-      const held = (i: number) => (gp.buttons[i]?.pressed ? 1 : 0), stick = (v = 0) => (Math.abs(v) > 0.55 ? Math.sign(v) : 0);
-      side.x ||= held(15) - held(14) || stick(gp.axes[0]);
-      side.y ||= held(13) - held(12) || stick(gp.axes[1]);
-      out.ok = now(0) || out.ok;
-      out.back = now(1) || out.back;
-      out.start = now(9) || out.start;
-      out.page += (now(5) ? 1 : 0) - (now(4) ? 1 : 0);
-      now(2);
-    }
+    const { pads } = this;
+    pads.poll();
+    const now = (b: number) => pads.fresh.includes(b), held = (b: number) => (pads.held(b) ? 1 : 0), stick = (v: number) => (Math.abs(v) > 0.5 ? Math.sign(v) : 0);
+    side.x = held(15) - held(14) || stick(pads.sticks.lx);
+    side.y = held(13) - held(12) || stick(pads.sticks.ly);
+    out.ok = now(pads.yes);
+    out.back = now(1 - pads.yes);
+    out.start = now(START);
+    out.page = (now(5) ? 1 : 0) - (now(4) ? 1 : 0);
     // Once, and again and again after a while.
     const t = this.tilt, time = performance.now(), fresh = side.x !== t.x || side.y !== t.y;
     if ((side.x || side.y) && (fresh || time > t.again)) {
@@ -174,34 +194,27 @@ export class Input {
   }
 
   read(dt: number): PlayerInput {
+    this.pads.poll();
+    const { fresh, sticks: pad } = this.pads;
+    if (fresh.includes(START)) this.onAction?.('pause');
+    for (const a of Object.keys(this.padFor) as (keyof PadKeys)[]) if (fresh.includes(this.padFor[a])) this.onAction?.(a);
     const k = (a: Action) => (this.held(a) ? 1 : 0);
     let pitch = k('pitchUp') - k('pitchDown'); // stick back = nose up
     let roll = k('rollR') - k('rollL');
     let yaw = k('rudderR') - k('rudderL');
     let throttle = k('boost') - k('brake');
-    const { x, y } = this.touch, far = Math.hypot(x, y);
-    if (far > 0.06) {
-      // Gentle near the middle, for aiming. In pixels of the mouse, so that the settings count too.
-      const by = (TOUCH_TURN * dt * far ** 0.7) / 0.0021;
-      this.turn(x * by, y * by);
-    }
-    let fire = this.buttons.has(0) || !!k('fire');
-    let zoom = this.buttons.has(2) || !!k('zoom');
-    for (const gp of navigator.getGamepads?.() ?? []) {
-      if (!gp) continue;
-      const dz = (v: number | undefined) => (Math.abs(v ?? 0) < 0.12 ? 0 : v!);
-      roll += dz(gp.axes[0]);
-      pitch += dz(gp.axes[1]) * (this.invert ? -1 : 1);
-      yaw += dz(gp.axes[2]);
-      throttle -= dz(gp.axes[3]);
-      fire ||= (gp.buttons[7]?.value ?? 0) > 0.3;
-      zoom ||= (gp.buttons[6]?.value ?? 0) > 0.3;
-      // A = missile (or bomb), B = camera, X = next target, Start = pause.
-      ([['missile', 0], ['view', 1], ['next', 2], ['pause', 9]] as const).forEach(([action, i]) => {
-        const down = !!gp.buttons[i]?.pressed;
-        if (down && !this.pad[i]) this.onAction?.(action);
-        this.pad[i] = down;
-      });
+    const { x, y } = this.touch;
+    if (Math.hypot(x, y) > 0.06) this.push(x, y, TOUCH_TURN * dt);
+    const fire = this.buttons.has(0) || !!k('fire');
+    const zoom = this.buttons.has(2) || !!k('zoom');
+    if (this.direct) {
+      roll += pad.lx;
+      pitch += pad.ly * (this.invert ? -1 : 1);
+      yaw += pad.rx;
+      throttle -= pad.ry;
+    } else {
+      this.push(pad.lx, pad.ly, (TOUCH_TURN * this.padTurn * dt) / this.sensitivity);
+      this.push(pad.rx, pad.ry, (TOUCH_TURN * 0.35 * this.padTurn * dt) / this.sensitivity);
     }
     const a = 1 - Math.exp(-dt * 9), s = this.smooth;
     s.pitch += (clamp(pitch) - s.pitch) * a;

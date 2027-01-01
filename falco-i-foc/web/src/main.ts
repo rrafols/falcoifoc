@@ -13,7 +13,8 @@ import { Fleet } from './fleet';
 import { setZone, toUTM } from './geo';
 import { Hud, setColours } from './hud';
 import { browserLanguage, FLAGS, LANGS, language, missing, number, setLanguage, t, translatePage, type Lang } from './i18n';
-import { DEFAULT_KEYS, Input, keyName, type Action, type Keys, type MenuPad } from './input';
+import { START } from './gamepad';
+import { DEFAULT_KEYS, DEFAULT_PAD, Input, keyName, type Action, type Keys, type MenuPad, type PadKeys } from './input';
 import { dailyFor, today } from './daily';
 import { KillCam } from './killcam';
 import { Marks } from './marks';
@@ -67,7 +68,7 @@ import { World, type WorldEvents } from './world';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- Settings ----------
-const settings = { side: 'rep' as Side, faction: 'blue' as Faction, plane: '' as string, skill: '0.5', helper: true, real: false, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, passing: true, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys> };
+const settings = { side: 'rep' as Side, faction: 'blue' as Faction, plane: '' as string, skill: '0.5', helper: true, real: false, mouse: 1, volume: 0.6, quickPlanes: 40, quickBlue: 50, quickGame: 'teams' as 'teams' | 'all', quickBosses: {} as Partial<Record<PlaneId, number>>, quickGround: 0, lang: browserLanguage(), time: 'day' as TimeId, passing: true, weather: 'sunny' as WeatherId | 'changing', music: 0.5, radio: 0.8, voice: true, invert: false, colours: false, killcam: true, quality: 'auto' as Quality, flown: false, realistic: false, keys: {} as Partial<Keys>, pad: {} as Partial<PadKeys>, padTurn: 1, padShake: true, padDirect: false };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('combat') ?? '{}'));
 } catch {
@@ -544,8 +545,12 @@ async function startBattle(): Promise<void> {
       audio.play(heard, at, camera);
       recorder.heard(heard, at);
       if (kind === 'hit' || kind === 'struck') hud.flash(kind);
+      if (kind === 'struck') input.pads.shake(0.7, 0.5, 170);
     },
-    playerDown: () => (downFor = 0.001),
+    playerDown: () => {
+      downFor = 0.001;
+      input.pads.shake(1, 1, 600);
+    },
     announce: (text, seconds) => hud.announce(text, seconds),
     bounced: () => input.aimAt(world!.player!.fwd),
     struckByLightning: (at) => weather.strike(camera.position, at),
@@ -1180,7 +1185,22 @@ if (screenPad) document.body.insertBefore(screenPad.root, $('veil'));
 /** A phone held upright has no room to fly: the battle waits. */
 const upright = () => touch && window.innerHeight > window.innerWidth;
 let asking: Action | null = null; // waiting for its new key
-function drawControls(): void {
+let askingPad: keyof PadKeys | null = null; // or its new button
+const padLabel = (a: Action) => input.pads.label(a === 'pause' ? START : input.padFor[a]);
+/** What the controls are, for what the player has in their hands. */
+function drawHelp(): void {
+  const { pads } = input, button = (i: number) => `<kbd>${pads.label(i)}</kbd>`;
+  document.body.classList.toggle('padded', pads.inUse);
+  $('c-pad').innerHTML = t('Stick to choose, {ok} to take it', { ok: button(pads.yes) });
+  $('st-pad').innerHTML = t('Left stick moves you, right stick looks round · {down} {up} down and up · {ok} picture · {back} done', { down: button(6), up: button(7), ok: button(pads.yes), back: button(1 - pads.yes) });
+  if (pads.inUse) {
+    const list = ACTIONS.filter(([a]) => a === 'pause' || (input.padFor[a] >= 0 && (a !== 'missile' || !gunsOnly() || !!(battle.arcade?.bombs || battle.arcade?.torpedoes))));
+    $('controls').innerHTML = [
+      input.padDirect ? t('<b>Left stick</b> rolls and pulls · <b>Right stick</b> rudder and throttle') : t('<b>Left stick</b> point where you want to fly · <b>Right stick</b> aim finely'),
+      list.map(([a, name]) => `<kbd>${padLabel(a)}</kbd> ${t(name)}`).join(' · '),
+    ].join('<br />');
+    return;
+  }
   const kbd = Object.fromEntries(ACTIONS.map(([a]) => [a, `<kbd>${firstKey(a)}</kbd>`]));
   $('controls').innerHTML = touch ? [
     t('<b>Left thumb</b> anywhere on the left: a stick to steer · <b>Right thumb</b> fire, and slide it to aim finely'),
@@ -1190,6 +1210,9 @@ function drawControls(): void {
     realistic() ? t('{boost} throttle up, and hold for emergency power · {brake} throttle down · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd) : t('{boost} boost · {brake} brake, to turn tighter · {next} next enemy · {look} look at it · {view} cockpit or chase view · <kbd>Esc</kbd> or {pause} pause', kbd),
     t('{rollL} {rollR} {pitchDown} {pitchUp} stick instead of the mouse, for loops and rolls · {rudderL} {rudderR} rudder · gamepads work too', kbd),
   ].join('<br />');
+}
+function drawControls(): void {
+  drawHelp();
   $('keys').replaceChildren(...ACTIONS.map(([a, name]) => {
     const el = document.createElement('button');
     el.innerHTML = `<span>${t(name)}</span><kbd>${asking === a ? t('Press a key') : [...new Set(input.keysFor[a].map(keyName))].join(' / ')}</kbd>`;
@@ -1201,9 +1224,68 @@ function drawControls(): void {
     };
     return el;
   }));
+  const { pads } = input, had = [...$('pad-keys').children].indexOf(document.activeElement!);
+  $('pad-name').textContent = pads.name || t('Connect it to the computer by Bluetooth or cable, and press any of its buttons.');
+  $('pad-keys').replaceChildren(...ACTIONS.flatMap(([a, name]) => {
+    if (a === 'pause') return [];
+    const el = document.createElement('button');
+    el.innerHTML = `<span>${t(name)}</span><kbd>${askingPad === a ? t('Press a button') : padLabel(a)}</kbd>`;
+    el.setAttribute('aria-pressed', String(askingPad === a));
+    el.onclick = () => {
+      askingPad = a;
+      drawControls();
+    };
+    return [el];
+  }));
+  if (had >= 0) ($('pad-keys').children[had] as HTMLElement).focus();
 }
+/** A button for the action that waits for one; Start leaves it as it was. */
+function takeButton(): void {
+  const [b] = input.pads.fresh;
+  if (!askingPad || b === undefined) return;
+  if (b !== START) {
+    input.assignPad(askingPad, b);
+    settings.pad = input.padFor;
+    save();
+  }
+  askingPad = null;
+  drawControls();
+}
+$('pad-reset').onclick = () => {
+  input.padFor = { ...DEFAULT_PAD };
+  settings.pad = {};
+  askingPad = null;
+  save();
+  drawControls();
+};
+let padMade = '', noted = 0;
+input.pads.onChange = () => {
+  drawHelp();
+  // Not each time: a click on one of the buttons would be lost.
+  const made = `${input.pads.name}${input.pads.label(0)}`;
+  if (made !== padMade) drawControls();
+  padMade = made;
+};
+input.pads.onNote = (what, name) => {
+  const el = $('pad-note');
+  el.textContent = t(what === 'on' ? 'Controller connected: {name}' : 'Controller disconnected: {name}', { name });
+  el.classList.add('on');
+  clearTimeout(noted);
+  noted = window.setTimeout(() => el.classList.remove('on'), 4000);
+};
+const holdOn = () => {
+  if (mode === 'flying' && !studio.open && world?.outcome === 'running') show('paused');
+};
+input.pads.onLost = holdOn;
+// With the mouse, letting go of the pointer does it.
+window.addEventListener('blur', () => input.pads.inUse && holdOn());
 // Before the game or the page sees it.
 window.addEventListener('keydown', (e) => {
+  if (askingPad) {
+    askingPad = null;
+    drawControls();
+    if (e.code === 'Escape') return e.stopImmediatePropagation();
+  }
   if (!asking) return;
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -1267,7 +1349,7 @@ $('m-close').onclick = () => {
 };
 $('open-settings').onclick = $('p-settings').onclick = openSettings;
 $('s-close').onclick = () => {
-  asking = null;
+  asking = askingPad = null;
   drawControls();
   $('settings').hidden = true;
 };
@@ -1278,11 +1360,15 @@ document.addEventListener('fullscreenchange', () => {
   translatePage();
 });
 // Browsers allow sound only after a click.
-$('menu').addEventListener('pointerdown', () => audio.start(), { once: true });
+for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => audio.start(), { once: true });
 document.addEventListener('click', (e) => (e.target as Element).closest?.('button') && audio.click());
 for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
   const mine = settings.keys?.[a];
   if (Array.isArray(mine) && mine.length && mine.every((k) => typeof k === 'string')) input.keysFor[a] = mine;
+}
+for (const a of Object.keys(DEFAULT_PAD) as (keyof PadKeys)[]) {
+  const mine = settings.pad?.[a];
+  if (Number.isInteger(mine) && mine! >= -1 && mine! < 18 && mine !== START) input.padFor[a] = mine!;
 }
 drawMenu();
 goStep('battle');
@@ -1473,7 +1559,7 @@ $('quality').onclick = () => {
   drawQuality();
 };
 setInterval(() => $('settings').hidden || drawQuality(), 1000);
-const bind = <K extends 'helper' | 'mouse' | 'volume' | 'music' | 'radio' | 'voice' | 'invert' | 'colours' | 'killcam'>(id: K, get: (el: HTMLInputElement) => (typeof settings)[K]) => {
+const bind = <K extends 'helper' | 'mouse' | 'volume' | 'music' | 'radio' | 'voice' | 'invert' | 'colours' | 'killcam' | 'padTurn' | 'padShake' | 'padDirect'>(id: K, get: (el: HTMLInputElement) => (typeof settings)[K]) => {
   const el = $<HTMLInputElement>(id);
   if (el.type === 'checkbox') el.checked = settings[id] as boolean;
   else el.value = String(settings[id]);
@@ -1490,6 +1576,10 @@ const apply = () => {
   radio.volume = settings.radio;
   radio.voice = settings.voice;
   input.invert = settings.invert;
+  input.padTurn = settings.padTurn;
+  input.padDirect = settings.padDirect;
+  input.pads.vibrate = settings.padShake;
+  drawHelp();
   setColours(settings.colours, faction() === 'red');
 };
 $('passing').addEventListener('input', () => {
@@ -1504,8 +1594,9 @@ $('real').addEventListener('input', () => {
   if (!world) void prepare(); // or else from the next battle on
 });
 bind('mouse', (e) => Number(e.value));
+bind('padTurn', (e) => Number(e.value));
 for (const id of ['volume', 'music', 'radio'] as const) bind(id, (e) => Number(e.value));
-for (const id of ['voice', 'invert', 'colours', 'killcam'] as const) bind(id, (e) => e.checked);
+for (const id of ['voice', 'invert', 'colours', 'killcam', 'padShake', 'padDirect'] as const) bind(id, (e) => e.checked);
 apply();
 
 // ---------- Keys ----------
@@ -1553,7 +1644,7 @@ input.onAction = (action) => {
     else if (mode === 'paused' && $('settings').hidden) $('resume').click();
     return;
   }
-  if (mode !== 'flying' || !world || choosing || killcam.active) return;
+  if (mode !== 'flying' || !world || choosing || skipKillcam()) return;
   if (action === 'view') cockpit = !cockpit;
   else if (action === 'missile' && world instanceof ArcadeWorld) world.fireMissile(locked);
   else if (action === 'missile' && world.player?.alive) world.dropBomb(world.player);
@@ -1668,15 +1759,19 @@ function nextTarget(): Plane | null {
 
 // ---------- The player's aircraft ----------
 const aim = new THREE.Vector3(1, 0, 0);
+/** Sticks are less exact than a mouse. */
+const helped = () => touch || (input.pads.inUse && !input.direct);
 function flyPlayer(dt: number): void {
-  const w = world!, me = w.player!, i = input.read(dt), c = me.controls;
+  const w = world!, me = w.player!, c = me.controls;
+  input.atGun = isGunner();
+  const i = input.read(dt);
   zoomed = i.zoom;
   if (!me.alive) return;
   const a = me.arcade;
   if (w instanceof ArcadeWorld && w.gunner) {
     // The pilot flies; keys and sticks move the gun too.
     if (i.stick) input.turn(i.roll * dt * 900, -i.pitch * dt * 700);
-    if (touch) magnet(w, me, dt);
+    if (helped()) magnet(w, me, dt);
     w.aimTurret(input.aim(aim), i.fire && !a!.jammed && !killcam.active, i.fire && !killcam.active);
     return;
   }
@@ -1701,7 +1796,7 @@ function flyPlayer(dt: number): void {
     const edge = w.nearEdge(me), mouse = input.aiming && !i.stick;
     a.raw = !mouse && edge <= 0.6;
     if (mouse) {
-      if (touch) magnet(w, me, dt);
+      if (helped()) magnet(w, me, dt);
       input.leash(me.fwd, 1.25);
       steer(me, w.confine(me, input.aim(aim)), 1, 3);
       if (edge > 0.7) input.aimAt(aim); // the view turns back too
@@ -1722,7 +1817,7 @@ function flyPlayer(dt: number): void {
     if (w instanceof ArcadeWorld) {
       const edge = w.nearEdge(me);
       if (input.aiming && !i.stick) {
-        if (touch) magnet(w, me, dt);
+        if (helped()) magnet(w, me, dt);
         input.leash(me.fwd, 1.25);
         a.aim = w.confine(me, input.aim(aim)).clone();
         if (edge > 0.7) input.aimAt(a.aim); // the view turns back too
@@ -1751,7 +1846,7 @@ function flyPlayer(dt: number): void {
   }
 }
 
-/** Thumbs are less exact than a mouse: near the spot to aim at, the aim leans towards it. */
+/** Near the spot to aim at, the aim leans towards it. */
 const MAGNET = 0.1; // radians
 const lead = new THREE.Vector3();
 function magnet(w: ArcadeWorld, me: Plane, dt: number): void {
@@ -1983,6 +2078,8 @@ let killsHeard = 0;
 
 /** The gamepad in the menus. */
 function workMenu(pad: MenuPad): void {
+  if (askingPad) return takeButton();
+  if (pad.ok || pad.start) audio.start();
   if (title) {
     if (pad.ok || pad.start || pad.back || pad.page) leaveTitle();
     return;
@@ -2094,12 +2191,16 @@ function nextPicture(ms: number, now: number): void {
   const dt = Math.min(0.1, ms / 1000);
   const running = mode === 'flying' && world && !choosing && !upright();
   const dropping = !!(battle.arcade?.bombs || battle.arcade?.torpedoes);
-  screenPad?.show(mode === 'flying' && !choosing, !isGunner() && (!gunsOnly() || dropping), dropping, isGunner());
+  screenPad?.show(mode === 'flying' && !choosing && !input.pads.inUse, !isGunner() && (!gunsOnly() || dropping), dropping, isGunner());
   /** Smaller steps rather than fewer: slow motion stays smooth. */
   const slow = killcam.active ? KillCam.SLOW : 1;
   if (studio.open) {
     const pad = input.menuPad(), mine = !filming && $('film').hidden;
-    studio.update(dt, mine && pad.ok, mine && pad.start, mine && pad.back);
+    studio.update(dt, mine && pad.ok, mine && pad.start, mine && pad.back, input.pads.sticks, input.pads.held(10));
+    if (!filming && !$('film').hidden) {
+      if (pad.back) $('f-close').click();
+      else padMenu($('film'), pad);
+    }
     $('st-wait').hidden = terrain.stats.loading + (cities?.stats.loading ?? 0) < 3;
   } else if (mode !== 'flying') workMenu(input.menuPad());
   else if (choosing) {
@@ -2195,11 +2296,12 @@ function nextPicture(ms: number, now: number): void {
     talking: !!radio.caption, friend: (p) => p.side === me?.side && !arena?.freeForAll,
   });
   audio.lock(!!arena && arena.missiles > 0 && !!(arena.lock || arena.groundLock));
+  if (running && me?.alive && me.controls.fire && me.ammo > 0 && !me.arcade?.jammed) input.pads.shake(0.08, 0.28, 90);
   drawScene();
   pressPhoto(dt);
   hud.draw(mode === 'menu' || studio.open ? null : world, {
     camera, locked, cockpit, fps, helper: settings.helper, cinema: killcam.active || choosing, radio: choosing || killcam.active ? null : radio.caption,
-    keys: touch ? { boost: '', missile: '' } : { boost: firstKey('boost'), missile: firstKey('missile') },
+    keys: input.pads.inUse ? { boost: padLabel('boost'), missile: padLabel('missile') } : touch ? { boost: '', missile: '' } : { boost: firstKey('boost'), missile: firstKey('missile') },
     aim: me?.alive && input.aiming && !input.held('look') ? input.aim(aim) : null,
     message: choosing ? '' : downFor > 0 ? (atPost() ? t('Gun knocked out') : t('Shot down')) : null,
   });
