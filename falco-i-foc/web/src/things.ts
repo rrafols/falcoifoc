@@ -76,6 +76,7 @@ const BUILDINGS: Thing[] = [
     },
   },
   { id: 'vilanova', name: 'Vilanova', about: 'The houses of Vilanova i la Geltrú, with their outlines from the land registry and their heights from laser measurements.', make: town('vilanova', 620) },
+  { id: 'guixols', name: 'Sant Feliu de Guíxols, 1938', about: 'The town around the port, with the houses that the land registry dates from before 1939, the monastery and the old town hall.', make: town('guixols', 620) },
   { id: 'mallorca', name: 'Porto Cristo, 1936', about: 'The village of the landing: the houses that the land registry dates from before the war, with roofs measured by laser in its centre.', make: town('mallorca', 420) },
   { id: 'mallorca-today', name: 'Porto Cristo today', about: 'The same coast as it is now, for the quick and endless fights.', make: town('mallorca-today', 620) },
   { id: 'suspension', name: 'Bridge of Amposta', about: 'The suspension bridge over the Ebro.', make: asset('suspension', 0) },

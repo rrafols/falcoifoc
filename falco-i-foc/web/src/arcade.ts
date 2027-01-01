@@ -271,12 +271,12 @@ export const HISTORIC: Battle[] = [
   {
     ...common, id: 'hist-guixols', name: 'Sant Feliu de Guíxols, winter 1938', date: 'January–February 1938 · 4 waves', centre: [41.777, 3.035],
     history: 'Italian aircraft based in Mallorca raided the ports of the Costa Brava again and again. In January 1938 the alarm sounded in Sant Feliu de Guíxols every day. On the 22nd, about midday, three aircraft dropped ten bombs on the square and the town hall: 13 people were killed and 45 wounded. On 27 February the merchant ship Cabo Tres Forcas was sunk in the port.',
-    simplified: 'We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships.',
+    simplified: 'We found no record of fighters defending the town: your squadron, the escorts and the number of waves are invented, and so are the names of the ships. The houses are those from before 1939 that still stand, as the land registry has them, with others by guess where there are newer ones; their heights go by the number of floors. The old town hall and the towers of the monastery follow photos, with approximate heights.',
     sources: [['Arxiu Municipal de Sant Feliu de Guíxols: la Guerra Civil', 'https://www.arxiumunicipal.guixols.cat/attachments/arxiu_guixols_jimenez_guerra_civil.pdf'], ['Estudis del Baix Empordà', 'https://raco.cat/index.php/EBE/article/download/365012/497485/588274']],
     orders: { rep: 'Defend the port of Sant Feliu.', nat: '' },
     flak: [{ side: BLUE, at: [-0.35, -0.55] }, { side: BLUE, at: [0.45, 0.3] }],
     arcade: {
-      mode: 'mission', radius: 3300, ceiling: 1700, assets: 'ships', at: [150, -200], sites: [[20, 170, 0.32], [110, -260, 0.6], [440, -480, 0.95]], from: [-110, -40], bombersAt: 560, level: 520, planes: REPUBLIC, gunsOnly: true, friends: 4, old: true, coast: true,
+      mode: 'mission', radius: 3300, ceiling: 1700, assets: 'ships', at: [150, -200], sites: [[20, 170, 0.32], [110, -260, 0.6], [440, -480, 0.95]], from: [-110, -40], bombersAt: 560, level: 520, planes: REPUBLIC, gunsOnly: true, friends: 4, old: true, coast: true, sun: [180, 28],
       waves: [
         { fighters: [['cr32', 3]], bombers: ['sm81', 3] },
         { fighters: [['cr32', 5]], ground: 3 },

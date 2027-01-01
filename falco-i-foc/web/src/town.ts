@@ -275,13 +275,14 @@ float rows(float x, float wide, float pixel) { return mix(1.0, 0.72 + 0.4 * abs(
         else if (hall) c = mix(vec3(0.7, 0.645, 0.535), vec3(0.64, 0.56, 0.43), dice2);
         else if (style == 5.0) c = vec3(0.3, 0.27, 0.23);
         else if (style == 6.0) c = mix(mix(vec3(0.74, 0.72, 0.68), vec3(0.68, 0.58, 0.44), step(0.6, dice)), vec3(0.6, 0.47, 0.34), step(0.86, dice));
+        else if (style == 12.0) c = vec3(0.52, 0.425, 0.29);
         else c = vec3(0.39, 0.372, 0.34);
         if (style == 1.0) {
           vec2 b = vec2(u / 0.29 + 0.5 * mod(floor(v / 0.075), 2.0), v / 0.075);
           c *= mix(1.0, 0.75 + 0.5 * tHash(floor(b)), smoothstep(0.12, 0.03, max(px.x, px.y)));
           c *= 0.8 + 0.4 * tHash(floor(b / vec2(5.0, 14.0)));
         }
-        if (style == 3.0 || style == 4.0) {
+        if (style == 3.0 || style == 4.0 || style == 12.0) {
           float row = floor(v / 0.24);
           vec2 b = vec2(u / 0.46 + tHash(vec2(row, 1.0)), v / 0.24);
           float joint = min(min(fract(b.x), 1.0 - fract(b.x)) * 0.46, min(fract(b.y), 1.0 - fract(b.y)) * 0.24);
@@ -433,7 +434,7 @@ export interface House {
 const MOST_DOWN = lite ? 16 : 60;
 
 /** Where there is a file, and half the side of the ground that it covers (m). */
-const TOWNS: Record<string, [half: number, x?: number, y?: number]> = { vilanova: [1700], nuria: [230, 30, 20], mallorca: [900, -2550, -2000], 'mallorca-today': [3450, -400, 300] };
+const TOWNS: Record<string, [half: number, x?: number, y?: number]> = { vilanova: [1700], guixols: [1700, -750, 900], nuria: [230, 30, 20], mallorca: [900, -2550, -2000], 'mallorca-today': [3450, -400, 300] };
 /** Where the numbers of a file are counted from, if not from the middle of the battle (m). */
 const SHIFT: Record<string, [number, number]> = { mallorca: [-400, 300], 'mallorca-today': [-400, 300] };
 /** Beside a battle, and not under it: where the numbers are counted from (UTM, m). They throw no shade. */

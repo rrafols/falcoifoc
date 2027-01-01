@@ -8,6 +8,7 @@
                                                                                 by cadastre.py with `parts`, and covered.raw, by scripts/city-cover.mjs, says where the 3D city is
   python3 scripts/build-towns.py mallorca <cadastre dir> <heights dir>          the houses of 1956
   python3 scripts/build-towns.py mallorca-today <cadastre dir> <heights dir>    all of today's
+  python3 scripts/build-towns.py guixols <cadastre dir> <heights dir>           Sant Feliu in 1938, with its town hall and monastery
 
 Mallorca has no LiDAR here: the ground is the one that the game shows (Mapterhorn, downloaded into <heights dir>), and the roofs go by
 the number of floors. If <heights dir> has a top.tif, the highest point of the buildings (UTM 31N, 0.5 m, from the LAZ of the IGN,
@@ -28,7 +29,7 @@ import numpy as np
 place, cadastre, heights = sys.argv[1:4]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 HOUSE, SLATE, STONE, SHED, MODERN = 0, 3, 4, 5, 6
-CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365), 'hospitalet': (41.3597, 2.1003)}[place.split('-')[0]]
+CENTRE = {'vilanova': (41.2170, 1.7262), 'nuria': (42.397, 2.153), 'mallorca': (39.558, 3.365), 'hospitalet': (41.3597, 2.1003), 'guixols': (41.777, 3.035)}[place.split('-')[0]]
 
 
 def utm(lat, lon):
@@ -123,6 +124,41 @@ def fit(p, top, step, kinds=('flat', 'gable', 'shed'), turn=None):
                     planes += [(-s * cx, -s * cy, r + s * (q + h)), (s * cx, s * cy, r - s * (q - h))]
                 best = (err, planes)
     return best[1], flat, best[0]
+
+
+# The land of the places without LiDAR: a box in UTM (m), and the corners of the tiles that cover it.
+if place.startswith('mallorca'): (W, E, S, N), NORTHWEST, SOUTHEAST = (527500, 535000, 4375500, 4382500), (39.60, 3.315), (39.525, 3.412)
+if place == 'guixols': (W, E, S, N), NORTHWEST, SOUTHEAST = (499000, 505000, 4623500, 4627800), (41.803, 2.985), (41.762, 3.062)
+
+
+def raster(name, tif, step):
+    raw = f'{heights}/{name}-{place}.raw'
+    subprocess.run(['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:25831', '-te', *map(str, (W, S, E, N)), '-tr', str(step), str(step), '-r', 'bilinear' if step > 0.5 else 'near', '-dstnodata', '-99', '-ot', 'Float32', '-of', 'ENVI', tif, raw], check=True)
+    return Grid(W, N, step, np.fromfile(raw, np.float32).reshape(round((N - S) / step), round((E - W) / step)))
+
+def ground():
+    z, n = 15, 2 ** 15; tif = f'{heights}/gnd.tif'; R = 20037508.342789244
+    tile = lambda lat, lon: (int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n))
+    (x0, y0), (x1, y1) = tile(*NORTHWEST), tile(*SOUTHEAST)
+    if not os.path.exists(tif):
+        big = np.zeros(((y1 - y0 + 1) * 512, (x1 - x0 + 1) * 512), np.float32)
+        for x in range(x0, x1 + 1):
+            for y in range(y0, y1 + 1):
+                f = f'{heights}/{z}_{x}_{y}'
+                if not os.path.exists(f + '.webp'):
+                    try: data = urllib.request.urlopen(urllib.request.Request(f'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', headers={'User-Agent': 'town-bake/1.0'}), timeout=30).read()
+                    except urllib.error.HTTPError as e:
+                        if e.code == 404: continue
+                        raise
+                    open(f + '.webp', 'wb').write(data)
+                subprocess.run(['gdal_translate', '-q', '-of', 'ENVI', '-co', 'INTERLEAVE=BSQ', f + '.webp', f + '.raw'], check=True)
+                r, g, b = np.fromfile(f + '.raw', np.uint8)[:3 * 512 * 512].reshape(3, 512, 512).astype(np.float32)
+                big[(y - y0) * 512:(y - y0 + 1) * 512, (x - x0) * 512:(x - x0 + 1) * 512] = np.maximum(r * 256 + g + b / 256 - 32768, 0)
+        big.tofile(f'{heights}/merc.raw')
+        open(f'{heights}/merc.hdr', 'w').write(f'ENVI\nsamples = {big.shape[1]}\nlines = {big.shape[0]}\nbands = 1\nheader offset = 0\nfile type = ENVI Standard\ndata type = 4\ninterleave = bsq\nbyte order = 0\n')
+        side = 2 * R / n
+        subprocess.run(['gdal_translate', '-q', '-a_srs', 'EPSG:3857', '-a_ullr', *map(str, (x0 * side - R, R - y0 * side, (x1 + 1) * side - R, R - (y1 + 1) * side)), f'{heights}/merc.raw', tif], check=True)
+    return raster('gnd', tif, 1)
 
 
 out, log = [], []
@@ -224,38 +260,96 @@ elif place == 'hospitalet':
         d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
         put(p, planes, style, g, ~(H.at(mid[:, 0], mid[:, 1]) >= tall - 1.5), seed, tall)
     t = np.array([q[3] for q in done]); print(len(done), 'of', len(z['part_floors']), 'parts; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'walls', sum(len(q[0]) for q in done), 'sloping', sum(len(q[1]) > 1 for q in done))
+elif place == 'guixols':
+    from halls import BRICK, CIVIC, WORKS, bays, features, style
+    RUBBLE = 12; gnd = ground(); known, parts = {}, {}
+    for f in glob.glob(f'{cadastre}/*.building.gml'):
+        for m in features(f, 'Building'):
+            k = re.search(r'gml:id="ES\.SDGC\.BU\.(\w+)"', m); y = re.search(r'dateOfConstruction>.*?beginning>(\d+)', m, re.S); u = re.search(r'currentUse>([^<]+)<', m)
+            if k: known[k[1]] = (int(y[1]) if y else 9999, u[1].strip() if u else '')
+    for f in glob.glob(f'{cadastre}/*.buildingpart.gml'):
+        for m in features(f, 'BuildingPart'):
+            k = re.search(r'gml:id="ES\.SDGC\.BU\.(\w+?)_part(\d+)"', m); n = re.search(r'numberOfFloorsAboveGround>(\d+)<', m); line = re.search(r'<gml:posList[^>]*>([^<]+)<', m)
+            if k and n and line and int(n[1]) > 0 and k[1] in known: parts[k[1], k[2]] = (tidy(np.array(line[1].split(), float).reshape(-1, 2)), int(n[1]))
+    M, done = np.zeros((N - S, E - W), np.float32), []
+
+    def level(p):
+        g = np.append(gnd.at(p[:, 0], p[:, 1]), gnd.at(*p.mean(0)))
+        return None if np.isnan(g).all() else float(np.nanmedian(g))
+
+    def mark(p, tall):
+        j0, j1 = int(p[:, 0].min() - W), int(p[:, 0].max() - W) + 1; i0, i1 = int(N - p[:, 1].max()), int(N - p[:, 1].min()) + 1
+        if i0 < 0 or j0 < 0 or i1 >= N - S or j1 >= E - W: return False
+        J, I = np.meshgrid(np.arange(j0, j1 + 1), np.arange(i0, i1 + 1)); ins = inside(p, W + 0.5 + J, N - 0.5 - I); M[I[ins], J[ins]] = np.maximum(M[I[ins], J[ins]], tall)
+        return True
+
+    def add(p, planes, g, tall, seed, kind, blind=False):
+        if mark(p, tall): done.append((p, planes, g, tall, seed, kind, blind))
+
+    def gable(p, eave, s, along=None):
+        """Two slopes down to the long walls, or to those along a direction."""
+        if along is None: d = np.roll(p, -1, 0) - p; along = d[int(np.argmax(np.hypot(*d.T)))]
+        n = np.array([-along[1], along[0]]) / np.hypot(*along); across = (p - p[0]) @ n; lo, hi = across.min(), across.max()
+        return [(-s * n[0], -s * n[1], eave + s * hi), (s * n[0], s * n[1], eave - s * lo)]
+
+    def block(at, e, d, e0, e1, d0, d1): return tidy([at + e * u + d * v for u, v in ((e0, d0), (e1, d0), (e1, d1), (e0, d1))])
+
+    HALL, MONASTERY, CHURCH = '2555301', ('2255103', '2255109'), {('2255109', '6'), ('2255109', '4'), ('2255103', '9')}
+    halls = cut = 0
+    for key, (p, floors) in sorted(parts.items()):
+        built, use = known[key[0]]; size = abs(area(p)); parcel = key[0][:7]; seed = int(parcel, 36) % 30000
+        if not 1000 < built <= 1938 or len(p) > 90 or size < 7 or (parcel, key[1]) in CHURCH: continue
+        g = level(p)
+        if g is None: continue
+        # Storeys added since: in the photos hardly any house has more than four.
+        floors = min(floors, 4); tall = 3.3 * floors + 0.7
+        if (parcel, key[1]) == ('2255103', '4'):
+            # Its two wings, each under a roof of its own.
+            at, e, d = np.array([X0 - 720.6, Y0 + 294.5]), np.array([0.893, -0.45]), np.array([0.45, 0.893])
+            for q, along in ((block(at, e, d, 0, 11.6, 0, 48), d), (block(at, e, d, -25.8, 0, 34.5, 47.5), e)): add(q, gable(q, g + 13.2, 0.3, along), g, 13.9, seed, CIVIC)
+            continue
+        if parcel in MONASTERY: add(p, gable(p, g + tall, 0.25) if size > 60 and len(p) < 12 else [(0, 0, g + tall)], g, tall, seed, CIVIC if floors > 1 else RUBBLE, floors == 1); continue
+        # The cork factories and their stores are also among the dwellings, as halls too wide for a house of one floor.
+        kind = (BRICK if seed % 3 == 0 else WORKS) if use == '1_residential' and floors == 1 and size > 250 else style(built, use, size, floors, seed)
+        if kind in (WORKS, BRICK) and floors == 1 and size > 350:
+            halls += 1
+            for at, walls, slopes, high in bays(p - [X0, Y0], [1] * len(p), 5.2, size):
+                q = at / 10 + [X0, Y0]; cut += 1
+                if mark(q, high): done.append((q, [(a, b, g + c) for a, b, c in slopes], g, high, seed, kind, walls))
+            continue
+        d = np.roll(p, -1, 0) - p; n = d[int(np.argmax(np.hypot(*d.T)))]; across = (p - p[0]) @ np.array([-n[1], n[0]]) / np.hypot(*n); wide = np.ptp(across)
+        tiled = len(p) <= 8 and 3.5 < wide < 16 and (kind in (WORKS, BRICK) or seed % 10 < 8)
+        add(p, gable(p, g + tall, 0.27) if tiled else [(0, 0, g + tall)], g, tall, seed, kind)
+    kept = len(done)
+
+    # The old town hall, as in a photo of the end of the 19th century: a low front of ashlar with a gable, the tower of the clock to its
+    # right and a higher house behind. The bombs of 22 January 1938 brought it down, and the one of 1950 stands on the whole plot.
+    at, e, d = np.array([X0 - 514.5, Y0 + 361.9]), np.array([0.796, 0.606]), np.array([0.606, -0.796]); g = level(block(at, e, d, 0, 25.8, 0, 23.9))
+    front, tower, back = block(at, e, d, 4.6, 23.5, 0, 13), block(at, e, d, 0, 4.6, 0, 4.6), block(at, e, d, 0, 25.8, 13, 23.9)
+    add(front, gable(front, g + 8, 0.31, d), g, 9.5, 555, CIVIC); add(tower, [(0, 0, g + 18)], g, 18, 555, CIVIC); add(back, gable(back, g + 11.5, 0.27, e), g, 12.5, 555, HOUSE)
+    # The monastery: its church, the Porta Ferrada before it and its two towers. That of Fum is 25 m high (campaners.com); the rest by photos.
+    part = {(k[0][:7], k[1]): v[0] for k, v in parts.items()}; church, corn, porta = part['2255109', '6'], part['2255109', '4'], part['2255103', '9']; g = level(church)
+    axis = np.array([0.88, -0.475]); add(church, gable(church, g + 16, 0.4, axis), g, 18, 666, RUBBLE, True); add(corn, [(0, 0, g + 17)], g, 17, 666, RUBBLE, True); add(porta, [(0, 0, g + 9)], g, 9, 666, RUBBLE, True)
+    turn = np.arange(14) * 2 * np.pi / 14; fum = np.array([X0 - 697, Y0 + 359.5]) + 5.1 * np.stack([np.cos(turn), np.sin(turn)], 1); add(fum, [(0, 0, g + 25)], g, 25, 666, RUBBLE, True)
+
+    # In streets that are still mostly old, a new block has taken the place of a house, by guess: see vilanova.
+    Q = np.zeros((N - S + 1, E - W + 1)); Q[1:, 1:] = (M > 0).cumsum(0).cumsum(1); r, before = 32, len(done)
+    for key, (p, floors) in sorted(parts.items()):
+        if 1000 < known[key[0]][0] <= 1938 or key[0][:7] == HALL or len(p) > 30 or not 25 < abs(area(p)) < 420: continue
+        c = p.mean(0); j, i = int(c[0] - W), int(N - c[1])
+        if not (r < i < N - S - r and r < j < E - W - r) or M[i, j] > 0: continue
+        if (Q[i + r, j + r] - Q[i - r, j + r] - Q[i + r, j - r] + Q[i - r, j - r]) / (4 * r * r) < 0.2: continue
+        g = level(p); seed = int(key[0][:7], 36) % 30000; tall = (6.4, 6.9, 9.6, 7.2)[seed % 4]
+        if g is not None: add(p, [(0, 0, g + tall)] if seed % 5 < 1 or len(p) > 8 else gable(p, g + tall, 0.27), g, tall, seed, HOUSE)
+    H = Grid(W, N, 1, M)
+    for p, planes, g, tall, seed, kind, blind in done:
+        d = np.roll(p, -1, 0) - p; n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; mid = p + d / 2 + n * 1.6
+        free = ~(H.at(mid[:, 0], mid[:, 1]) >= tall - 1.5)
+        put(p, planes, kind, g, [0] * len(p) if blind is True else free if blind is False else [f and (f == 2 or o) and f for f, o in zip(blind, free)], seed, tall)
+    t = np.array([q[3] for q in done]); c = np.array([q[0].mean(0) - [X0, Y0] for q in done]); low = np.array([q[2] for q in done])
+    print(len(known), 'buildings;', kept, 'old pieces,', halls, 'halls in', cut, 'bays;', len(done) - before, 'by guess; heights', np.percentile(t, [5, 50, 95, 100]).round(1), 'ground', np.percentile(low, [0, 5, 50, 100]).round(1), 'from', c.min(0).round(), 'to', c.max(0).round())
 elif place.startswith('mallorca'):
     today = place.endswith('today')
-    W, E, S, N = 527500, 535000, 4375500, 4382500
-
-    def raster(name, tif, step):
-        raw = f'{heights}/{name}-{place}.raw'
-        subprocess.run(['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:25831', '-te', *map(str, (W, S, E, N)), '-tr', str(step), str(step), '-r', 'bilinear' if step > 0.5 else 'near', '-dstnodata', '-99', '-ot', 'Float32', '-of', 'ENVI', tif, raw], check=True)
-        return Grid(W, N, step, np.fromfile(raw, np.float32).reshape(round((N - S) / step), round((E - W) / step)))
-
-    def ground():
-        z, n = 15, 2 ** 15; tif = f'{heights}/gnd.tif'; R = 20037508.342789244
-        tile = lambda lat, lon: (int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n))
-        (x0, y0), (x1, y1) = tile(39.60, 3.315), tile(39.525, 3.412)
-        if not os.path.exists(tif):
-            big = np.zeros(((y1 - y0 + 1) * 512, (x1 - x0 + 1) * 512), np.float32)
-            for x in range(x0, x1 + 1):
-                for y in range(y0, y1 + 1):
-                    f = f'{heights}/{z}_{x}_{y}'
-                    if not os.path.exists(f + '.webp'):
-                        try: data = urllib.request.urlopen(urllib.request.Request(f'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', headers={'User-Agent': 'town-bake/1.0'}), timeout=30).read()
-                        except urllib.error.HTTPError as e:
-                            if e.code == 404: continue
-                            raise
-                        open(f + '.webp', 'wb').write(data)
-                    subprocess.run(['gdal_translate', '-q', '-of', 'ENVI', '-co', 'INTERLEAVE=BSQ', f + '.webp', f + '.raw'], check=True)
-                    r, g, b = np.fromfile(f + '.raw', np.uint8)[:3 * 512 * 512].reshape(3, 512, 512).astype(np.float32)
-                    big[(y - y0) * 512:(y - y0 + 1) * 512, (x - x0) * 512:(x - x0 + 1) * 512] = np.maximum(r * 256 + g + b / 256 - 32768, 0)
-            big.tofile(f'{heights}/merc.raw')
-            open(f'{heights}/merc.hdr', 'w').write(f'ENVI\nsamples = {big.shape[1]}\nlines = {big.shape[0]}\nbands = 1\nheader offset = 0\nfile type = ENVI Standard\ndata type = 4\ninterleave = bsq\nbyte order = 0\n')
-            side = 2 * R / n
-            subprocess.run(['gdal_translate', '-q', '-a_srs', 'EPSG:3857', '-a_ullr', *map(str, (x0 * side - R, R - y0 * side, (x1 + 1) * side - R, R - (y1 + 1) * side)), f'{heights}/merc.raw', tif], check=True)
-        return raster('gnd', tif, 1)
     gnd = ground(); top = raster('top', f'{heights}/top.tif', 0.5) if os.path.exists(f'{heights}/top.tif') else None
     part, kept = None, []
     if top:
