@@ -45,18 +45,10 @@ for (const t of [lamps, reach]) {
 }
 export const lampUniforms = { uLamps: { value: lamps }, uFloods: { value: floods }, uFloodCount: { value: 0 }, uFloodReach: { value: reach }, uFloodShapes: { value: outlines } };
 
-/** Needs uAtm. `lampLight` and `floodLight`: light given off at p (world) by something of this colour. */
-export const LAMP_LIGHT_GLSL = /* glsl */ `
+/** `lampSum(p)`: light of the nearest lamps at a place. Also for vertex shaders. */
+export const LAMP_SUM_GLSL = /* glsl */ `
   uniform highp sampler2D uLamps;
-  uniform vec4 uFloods[${FLOODS * 3}];
-  uniform sampler2D uFloodShapes;
-  uniform int uFloodCount;
-  uniform sampler2D uFloodReach;
-  float lampsOn() { return smoothstep(0.75, 0.5, uAtm[4].x); }
-  vec3 lampLight(vec3 p, vec3 paint) {
-    // Little by little, or the last lit streets would end in a line.
-    float near = smoothstep(${(HALF - 200).toFixed(1)}, ${(HALF * 0.3).toFixed(1)}, distance(p.xy, cameraPosition.xy));
-    if (near <= 0.0) return vec3(0.0);
+  float lampSum(vec3 p) {
     ivec2 cell = ivec2(floor(p.xy / ${CELL.toFixed(1)}));
     float sum = 0.0;
     for (int i = 0; i < 9; i++) {
@@ -66,7 +58,21 @@ export const LAMP_LIGHT_GLSL = /* glsl */ `
       float r2 = dot(d.xy, d.xy);
       sum += l.w * exp(-r2 / 70.0) * smoothstep(400.0, 100.0, r2) * smoothstep(13.0, 3.0, abs(d.z));
     }
-    return vec3(1.0, 0.66, 0.34) * sum * near * 0.3 * (0.35 + 1.6 * paint);
+    return sum;
+  }`;
+/** Needs uAtm. `lampLight` and `floodLight`: light given off at p (world) by something of this colour. */
+export const LAMP_LIGHT_GLSL = /* glsl */ `
+  ${LAMP_SUM_GLSL}
+  uniform vec4 uFloods[${FLOODS * 3}];
+  uniform sampler2D uFloodShapes;
+  uniform int uFloodCount;
+  uniform sampler2D uFloodReach;
+  float lampsOn() { return smoothstep(0.75, 0.5, uAtm[4].x); }
+  vec3 lampLight(vec3 p, vec3 paint) {
+    // Little by little, or the last lit streets would end in a line.
+    float near = smoothstep(${(HALF - 200).toFixed(1)}, ${(HALF * 0.3).toFixed(1)}, distance(p.xy, cameraPosition.xy));
+    if (near <= 0.0) return vec3(0.0);
+    return vec3(1.0, 0.66, 0.34) * lampSum(p) * near * 0.3 * (0.35 + 1.6 * paint);
   }
   /** Pitches and the stands that face them, and the walls of churches and castles, from below. n: the way the surface faces;
       flatly: it is only a photo on the ground, without walls. */

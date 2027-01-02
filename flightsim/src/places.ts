@@ -11,7 +11,7 @@ export interface Place {
 
 export const PLACES: Place[] = [
   { name: 'Pedraforca (LiDAR detail)', lat: 42.23001, lon: 1.74704, heading: 288, alt: 2505 },
-  { name: 'Vilanova i la Geltrú (LiDAR 1 m)', lat: 41.20057, lon: 1.72983, heading: 0, alt: 180 },
+  { name: 'Vilanova i la Geltrú (3D buildings)', lat: 41.20057, lon: 1.72983, heading: 0, alt: 180 },
   { name: 'Montserrat', lat: 41.555, lon: 1.79, heading: 25, alt: 1350 },
   { name: 'Barcelona from the sea', lat: 41.33, lon: 2.2, heading: 330, alt: 600 },
   { name: 'Montseny', lat: 41.71, lon: 2.37, heading: 45, alt: 1800 },

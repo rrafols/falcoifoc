@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import { Aircraft, BOOST } from './aircraft';
 import { Input } from './input';
-import { Terrain, terrainUniforms } from './terrain/terrain';
+import { MOST_CASTLES, Terrain, terrainUniforms } from './terrain/terrain';
 import { Cities, cityLight } from './cities';
+import { lite } from './device';
 import { Lamps } from './lamps';
+import { Town } from './town';
+import { Trees } from './trees';
 import { Turbines } from './turbines';
+import { Power } from './power';
+import { HistoryCard } from './history';
+import { Names, type Named } from './names';
 import { Lighthouses } from './lighthouses';
 import { ROUTES, RouteGuide } from './route';
 import type { DemRegion } from './terrain/dem';
@@ -79,8 +85,16 @@ scene.add(aircraft.model);
 const cities = new Cities(renderer, camera, WORLD_ORIGIN, terrainUniforms);
 scene.add(cities);
 terrain.isCovered = (box) => cities.covers(box);
+/** Towns that the ICGC has no 3D city of. */
+const towns = [new Town('Vilanova i la Geltrú', `${import.meta.env.BASE_URL}towns/vilanova.bin`, [392500, 4564500], 4200, WORLD_ORIGIN, renderer.capabilities.getMaxAnisotropy())];
+scene.add(...towns);
+/** And their trees; too many for a phone. */
+const woods = lite ? [] : [new Trees(renderer, `${import.meta.env.BASE_URL}towns/vilanova-trees.bin`, [392500, 4564500], 4200, WORLD_ORIGIN, (x, y) => terrain.heightAt(x, y), (x, y) => terrain.zoomAt(x, y))];
+if (woods.length) scene.add(...woods);
+/** Share of the distance that they are seen at, from the automatic quality control. */
+let treeShare = 1;
 void cities.load().then(
-  () => (minimap.cities = cities.list),
+  () => (minimap.cities = [...cities.list, ...towns]),
   (err) => console.warn('3D city models unavailable', err),
 );
 
@@ -88,12 +102,20 @@ const lamps = new Lamps(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(lamps);
 const turbines = new Turbines(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(turbines);
+const power = new Power(WORLD_ORIGIN, import.meta.env.BASE_URL);
+scene.add(power);
+const names = new Names($('names'), WORLD_ORIGIN, import.meta.env.BASE_URL);
 const lighthouses = new Lighthouses(WORLD_ORIGIN);
 scene.add(lighthouses);
 
 /** Visible ground: the 3D city mesh where one is loaded, otherwise the terrain. */
 function groundAt(x: number, y: number): number | null {
-  return cities.visible ? cities.heightAt(x, y) ?? terrain.heightAt(x, y) : terrain.heightAt(x, y);
+  const ground = (cities.visible ? cities.heightAt(x, y) : null) ?? terrain.heightAt(x, y);
+  for (const t of towns) {
+    const roof = t.heightAt(x, y);
+    if (roof !== null) return ground === null ? roof : Math.max(roof, ground);
+  }
+  return ground;
 }
 
 const guide = new RouteGuide(WORLD_ORIGIN);
@@ -110,6 +132,20 @@ interface RegionManifest {
   bounds: [number, number, number, number];
   dem: { url: string; width: number; height: number; resolution: number; originE: number; originN: number };
   copc?: string; // absent in the GitHub Pages build (too large to host)
+}
+
+/** Castles in 3D (scripts/build-castles.py): the terrain takes their shape, half a metre fine. */
+async function loadCastles(): Promise<DemRegion[]> {
+  const base = `${import.meta.env.BASE_URL}castles/`;
+  const list = (await (await fetch(`${base}index.json`)).json()) as (Omit<DemRegion, 'data'> & { base: number; stone: string })[];
+  return Promise.all(list.slice(0, MOST_CASTLES).map(async ({ base: low, stone, ...c }, i) => {
+    const packed = (await fetch(`${base}${c.name}.bin`)).body!;
+    const cm = new Int16Array(await new Response(packed.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const e = (c.width * c.resolution) / 2, n = (c.height * c.resolution) / 2;
+    terrainUniforms.uCastles.value[i].set(c.originE + e - WORLD_ORIGIN[0], c.originN - n - WORLD_ORIGIN[1], e, n);
+    terrainUniforms.uStone.value[i].set(stone);
+    return { ...c, data: Float32Array.from(cm, (v) => low + v / 100) };
+  }));
 }
 
 async function loadRegions() {
@@ -151,7 +187,13 @@ async function loadRegions() {
       console.warn(`Region ${r.name}: point cloud unavailable`, err);
     }
   }
-  terrain.setRegions(dems);
+  // First, so that they win over a region around them.
+  terrain.setRegions([...(await loadCastles().catch((err) => (console.warn('Castles in 3D unavailable', err), []))), ...dems]);
+  // The LiDAR has the same buildings, as points.
+  if (there.some((r) => r.name === 'vilanova')) {
+    scene.remove(...towns.splice(0), ...woods.splice(0));
+    minimap.cities = cities.list;
+  }
   regionNames = there.map((r) => ({ name: r.name, b: r.bounds }));
   minimap.regions = regionNames;
 }
@@ -173,9 +215,10 @@ let detail = Number($<HTMLInputElement>('quality').value); // starts at maximum 
 const auto = new AutoQuality((scale, share, clouds) => {
   heaps.quality = clouds;
   output.scale = scale;
+  treeShare = share;
   const v = Math.max(1.2, detail * share);
   terrain.lodFactor = v;
-  cities.errorTarget = (6 * 2.4) / v;
+  cities.errorTarget = (lite ? 14.4 : 6.4) / v; // 1.6 px at full detail, as in the combat game
 });
 auto.reset();
 $<HTMLInputElement>('quality').addEventListener('input', (e) => {
@@ -192,6 +235,7 @@ $<HTMLInputElement>('points').addEventListener('change', (e) => {
 });
 $<HTMLInputElement>('cities').addEventListener('change', (e) => {
   cities.visible = (e.target as HTMLInputElement).checked;
+  for (const t of [...towns, ...woods]) t.visible = cities.visible;
   if (!cities.visible) {
     terrainUniforms.uCityCount.value = 0;
     terrainUniforms.uMaskRect.value.z = 0;
@@ -199,6 +243,25 @@ $<HTMLInputElement>('cities').addEventListener('change', (e) => {
 });
 $<HTMLInputElement>('invert').addEventListener('change', (e) => {
   input.invertPitch = (e.target as HTMLInputElement).checked;
+});
+
+{
+  const box = $<HTMLInputElement>('power');
+  power.visible = box.checked = localStorage.getItem('flightsim-power') !== '0';
+  box.addEventListener('change', () => {
+    power.visible = box.checked;
+    localStorage.setItem('flightsim-power', box.checked ? '1' : '0');
+  });
+}
+const namesBox = $<HTMLInputElement>('show-names');
+function showNames(on: boolean) {
+  names.visible = namesBox.checked = on;
+  localStorage.setItem('flightsim-names', on ? '1' : '0');
+}
+showNames(localStorage.getItem('flightsim-names') !== '0');
+namesBox.addEventListener('change', () => {
+  showNames(namesBox.checked);
+  namesBox.blur();
 });
 
 // ---------- Visit statistics ----------
@@ -270,8 +333,10 @@ function updateWeather(dt: number, frame: number) {
 // ---------- Routes ----------
 const routeSel = $<HTMLSelectElement>('route');
 ROUTES.forEach((r, i) => routeSel.add(new Option(r.name, String(i))));
+routeSel.add(new Option('Castles near here', 'castles'));
 routeSel.addEventListener('change', () => {
   if (routeSel.value === '') stopRoute();
+  else if (routeSel.value === 'castles') castleTrip();
   else startRoute(Number(routeSel.value));
   routeSel.blur();
 });
@@ -305,8 +370,61 @@ function stopRoute() {
   minimap.route = [];
   routeEl.hidden = true;
 }
+// ---------- Castles and monasteries to find ----------
+const TRIP = 8, foundEl = $('found');
+let trip: Named[] = [];
+const htmlOf = (s: string) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+const countFound = () => `${names.sights.filter((s) => s.found).length} of ${names.sights.length}`;
+/** A route over the nearest ones not found yet, from where the aircraft is. */
+function castleTrip() {
+  const near = (trip = names.trip(aircraft.position.x, aircraft.position.y, TRIP));
+  stopRoute();
+  if (!near.length) return toast(names.sights.length ? '🏰 You have found them all' : 'The castles are not loaded yet');
+  guide.start({
+    name: 'Castles near here',
+    waypoints: near.map((s) => {
+      const [lat, lon] = fromUTM(s.x + WORLD_ORIGIN[0], s.y + WORLD_ORIGIN[1]);
+      // Reached only when it is found (below), and not by flying high over it.
+      return { name: s.name, lat, lon, alt: Math.round((terrain.heightAt(s.x, s.y) ?? 300) + 250), radius: 0 };
+    }),
+  });
+  routeSel.value = 'castles';
+  minimap.route = guide.points;
+  toast(`<b>${near.length} castles and monasteries near here</b><br>First: <b>${htmlOf(near[0].name)}</b><br><small>Fly low over each · N skips one · B ends</small>`, 5000);
+}
+const card = new HistoryCard($('card'), import.meta.env.BASE_URL);
+/** Key I: what is known of the nearest one, found or not. */
+async function aboutNearest() {
+  if (card.open) return card.close();
+  const { x, y } = aircraft.position, away = (s: Named) => Math.hypot(s.x - x, s.y - y);
+  const s = names.sights.reduce<Named | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
+  if (!s || away(s) > 5000) return toast('No castle or monastery within 5 km<br><small>B: a route to the nearest ones</small>');
+  if (!(await card.show(s, s.found ? 'Already found' : 'Not found yet: fly low over it'))) toast(`<b>${htmlOf(s.name)}</b><br>Nothing written about it`);
+}
+let counted = -1;
+function updateSights() {
+  const s = names.discover(aircraft.position, agl === null ? null : aircraft.position.z - agl);
+  if (s) {
+    const note = `Found · ${countFound()}`;
+    void card.show(s, note).then((known) => known || toast(`${s.kind === 'castle' ? '🏰' : '⛪'} <b>${htmlOf(s.name)}</b><br>${note}`, 4000));
+  }
+  const old = s ? null : names.again(aircraft.position, agl === null ? null : aircraft.position.z - agl);
+  if (old && !card.open) void card.show(old, 'Already found');
+  // Also those found out of turn.
+  while (routeSel.value === 'castles' && trip[guide.index]?.found) guide.skip();
+  const n = names.sights.length && names.sights.filter((v) => v.found).length;
+  if (!names.sights.length || n === counted) return;
+  counted = n;
+  foundEl.textContent = countFound();
+  minimap.sights = names.sights;
+}
+
 guide.onReach = (wp, next) => {
   const st = guide.current;
+  if (routeSel.value === 'castles') {
+    if (!next) toast(`🏰 <b>${htmlOf(wp.name)}</b> was the last of this route<br>${countFound()} found · B for more`, 6000);
+    return;
+  }
   if (next) toast(`✓ <b>${wp.name}</b><br>Next: <b>${next.name}</b>`);
   else {
     statistics.count('route_end', { route: guide.route!.name });
@@ -323,14 +441,47 @@ function goTo(i: number, chosen = true) {
   camInit = false;
 }
 
-// ---------- To any location (key G): what key L copies, coordinates or a map link ----------
-const gotoEl = $('goto'), gotoText = $<HTMLInputElement>('goto-text'), gotoError = $('goto-error');
+// ---------- To any location (key G): a name, what key L copies, coordinates or a map link ----------
+const gotoEl = $('goto'), gotoText = $<HTMLInputElement>('goto-text'), gotoError = $('goto-error'), gotoNames = $('goto-names');
+let found: Named[] = [], picked = 0;
 function askLocation() {
   document.exitPointerLock();
   gotoEl.hidden = false;
   gotoError.hidden = true;
+  suggest();
   // Later, or the G itself would be written there.
   setTimeout(() => (gotoText.focus(), gotoText.select()));
+}
+/** The names that match what is written; the one picked goes with Enter. */
+function suggest() {
+  gotoError.hidden = true;
+  found = readLocation(gotoText.value) ? [] : names.find(gotoText.value);
+  picked = 0;
+  gotoNames.replaceChildren(...found.map((n) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    const near = n.kind === 'city' || n.kind === 'town' ? null : names.nearest(n.x, n.y)?.place;
+    b.textContent = `${n.name} · ${n.kind}${n.kind === 'peak' && n.ele ? ` ${n.ele.toLocaleString('en')} m` : ''}${near && near !== n ? ` · near ${near.name}` : ''}`;
+    b.setAttribute('role', 'option');
+    b.addEventListener('click', () => visit(n));
+    return b;
+  }));
+  gotoNames.hidden = !found.length;
+  pick(0);
+}
+function pick(i: number) {
+  picked = found.length ? (i + found.length) % found.length : 0;
+  [...gotoNames.children].forEach((b, k) => b.setAttribute('aria-selected', String(k === picked)));
+}
+gotoText.addEventListener('input', suggest);
+/** From the south, with the sun behind, looking at it. */
+function visit(n: Named) {
+  const peak = n.kind === 'peak', y = n.y - (peak ? 4000 : 2500), ground = terrain.heightAt(n.x, n.y) ?? 0;
+  const z = Math.max(peak ? Math.max(n.ele, ground) + 150 : (n.ele || ground) + 450, (terrain.heightAt(n.x, y) ?? 0) + 200);
+  aircraft.reset(new THREE.Vector3(n.x, y, z), 0, 60);
+  resetClouds();
+  camInit = false;
+  closeLocation();
+  toastEl.hidden = true;
 }
 function closeLocation() {
   gotoEl.hidden = true;
@@ -338,9 +489,10 @@ function closeLocation() {
 }
 gotoEl.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (found.length) return visit(found[picked]);
   const at = readLocation(gotoText.value), there = at && at.lat > 39 && at.lat < 44.5 && at.lon > -2 && at.lon < 5.5;
   if (!there) {
-    gotoError.textContent = at ? 'That is too far from Catalonia' : 'Not a location. Try 41.2106, 1.6581';
+    gotoError.textContent = at ? 'That is too far from Catalonia' : 'Neither a name on the map nor a location. Try Puigmal, or 41.2106, 1.6581';
     gotoError.hidden = false;
     return;
   }
@@ -353,6 +505,10 @@ gotoEl.addEventListener('submit', (e) => {
 });
 gotoText.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeLocation();
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    pick(picked + (e.key === 'ArrowDown' ? 1 : -1));
+  }
 });
 $('goto-close').addEventListener('click', closeLocation);
 
@@ -420,6 +576,7 @@ input.onKey = (code) => {
   else if (code === 'KeyM') minimap.visible = !minimap.visible;
   else if (code === 'KeyX') {
     terrain.wireframe = cities.wireframe = !terrain.wireframe;
+    for (const t of [...towns, ...woods]) t.wireframe = terrain.wireframe;
     toast(terrain.wireframe ? 'Wireframe on' : 'Wireframe off', 1200);
   }
   else if (code === 'KeyR') (guide.route ? stopRoute() : startRoute(0));
@@ -438,6 +595,12 @@ input.onKey = (code) => {
     toast(`Position copied<br><small class="mono">${w.place}</small>`);
   }
   else if (code === 'KeyG') askLocation();
+  else if (code === 'KeyB') (routeSel.value === 'castles' ? stopRoute() : castleTrip());
+  else if (code === 'KeyI') void aboutNearest();
+  else if (code === 'KeyK') {
+    showNames(!names.visible);
+    toast(names.visible ? 'Names on' : 'Names off', 1200);
+  }
   else if (/^Digit[1-9]$/.test(code)) goTo(Number(code.slice(5)) - 1);
   if (!help.hidden && code !== 'KeyH') help.hidden = true;
 };
@@ -468,6 +631,17 @@ function compass(h: number, turn: number | null = null): string {
   return `${s}\n             ${String(Math.round(h)).padStart(3, '0')}°`;
 }
 
+const SIDES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+/** "Ripoll", or "2.4 km NE of Ripoll". Names come from a map that anyone can edit: no HTML in them. */
+function placeAt(x: number, y: number): string {
+  const near = names.nearest(x, y);
+  if (!near || near.distance > 25_000) return ' ';
+  const name = htmlOf(near.place.name);
+  if (near.distance < 800) return `<b>${name}</b>`;
+  const side = SIDES[Math.round(((Math.atan2(x - near.place.x, y - near.place.y) * 180) / Math.PI + 360) / 45) % 8];
+  return `${(near.distance / 1000).toFixed(1)} km ${side} of <b>${name}</b>`;
+}
+
 function updateHud(now: number) {
   frames++;
   if (now - fpsT0 < 250) return;
@@ -492,8 +666,8 @@ function updateHud(now: number) {
   if (rs) {
     const n = rs.route.waypoints.length;
     routeEl.innerHTML = rs.done
-      ? `🏁 ${rs.route.name} · complete in <b>${fmtTime(rs.elapsed)}</b>   (R to close)`
-      : `${rs.route.name} · ${rs.index + 1}/${n}  ▸ <b>${rs.target.name}</b>\n` +
+      ? `🏁 ${rs.route.name} · complete in <b>${fmtTime(rs.elapsed)}</b>   (${routeSel.value === 'castles' ? 'B' : 'R'} to close)`
+      : `${rs.route.name} · ${rs.index + 1}/${n}  ▸ <b>${htmlOf(rs.target.name)}</b>\n` +
         `${(rs.distance / 1000).toFixed(1).padStart(5)} km · ${String(Math.round(rs.bearing)).padStart(3, '0')}° · ` +
         `${Math.abs(rs.turn) < 5 ? 'ahead' : `turn ${rs.turn > 0 ? 'right' : 'left'} ${Math.abs(rs.turn).toFixed(0)}°`}` +
         `   ⏱ ${fmtTime(rs.elapsed)}` +
@@ -501,14 +675,18 @@ function updateHud(now: number) {
   }
   const region = regionNames.find((r) => E >= r.b[0] && E <= r.b[2] && N >= r.b[1] && N <= r.b[3]);
   const town = cities.visible ? cities.list.find((c) => c.tiles && Math.hypot(p.x - c.x, p.y - c.y) < c.radius) : undefined;
+  const built = towns.find((t) => t.has(p.x, p.y));
   whereEl.innerHTML =
+    `${placeAt(p.x, p.y)}\n` +
     `${lat.toFixed(5)}°N  ${lon.toFixed(5)}°E\n` +
     `UTM 31N  E ${E.toFixed(0)}  N ${N.toFixed(0)}\n` +
     (town
       ? `<span id="city">■ 3D city: ${town.name}${town.year ? ` (${town.year})` : ''}</span>`
       : region
         ? `<span id="lidar">● LiDAR detail: ${region.name}</span>`
-        : `○ ${terrain.sourceAt(p.x, p.y)}`) +
+        : built
+          ? `<span id="city">■ 3D buildings: ${built.title}</span>`
+          : `○ ${terrain.sourceAt(p.x, p.y)}`) +
     `   cam: ${camMode}${input.mouseFlying ? ' · mouse flight' : ''}${paused ? ' · PAUSED' : ''}`;
   const ts = terrain.stats;
   const cs = cities.stats;
@@ -540,6 +718,10 @@ function updateMinimap() {
 }
 
 // ---------- Loop ----------
+/** Names are not read through the rain and the fog. */
+const SEEN: Partial<Record<WeatherId, number>> = { fog: 0.15, mist: 0.4, snow: 0.3, storm: 0.4, rain: 0.5, low: 0.6 };
+const was = new THREE.Vector3();
+let lastUnder = 0;
 let last = performance.now(), frameCount = 0;
 function tick(now: number) {
   requestAnimationFrame(tick);
@@ -550,22 +732,36 @@ function tick(now: number) {
 
   const controls = input.read(dt);
   const ground = groundAt(aircraft.position.x, aircraft.position.y);
+  was.copy(aircraft.position);
   if (!paused) aircraft.update(dt, controls, ground);
+  const below = power.visible && now > lastUnder + 3000 ? power.under(was, aircraft.position) : null;
+  if (below !== null) {
+    lastUnder = now;
+    toast(`⚡ Under the wires!<br><small>${below.toFixed(0)} m below them</small>`, 1800);
+  }
   agl = ground === null ? null : aircraft.position.z - ground;
 
   updateCamera(dt);
+  const overFog = (weather.kind === 'fog' || weather.kind === 'mist') && camera.position.z > weather.mistTop;
+  names.clearness = overFog ? 1 : SEEN[weather.kind] ?? 1;
+  names.fogTop = overFog ? weather.mistTop : -Infinity;
+  names.update(camera, (x, y) => terrain.heightAt(x, y));
+  if (frameCount % 6 === 0) updateSights();
   guide.update(aircraft.position, aircraft.heading, camera);
   // City tiles and orthophotos share ICGC's 6 connections: while city detail is downloading, keep
   // the terrain to a few requests so the city meshes aren't queued behind dozens of photos.
   terrain.concurrency = cities.visible && cities.stats.loading > 0 ? 4 : terrain.maxConcurrent;
   terrain.update(camera);
   if (cities.visible) cities.update();
+  for (const t of towns) if (t.visible) t.update(camera);
+  for (const w of woods) if (w.visible) w.update(camera, treeShare);
   for (const c of clouds) if (c.visible) c.update(camera, output.height);
   updateShadow();
   updateWeather(paused ? 0 : dt, frameCount++);
   lamps.update(camera, output.height, (x, y) => terrain.heightAt(x, y));
   turbines.update(camera, weather.wind.length(), paused ? 0 : dt, (x, y) => terrain.heightAt(x, y));
   lighthouses.update(camera, output.height);
+  power.update(camera, output.height, weather.now.day, (x, y) => terrain.heightAt(x, y));
   output.render(scene, camera);
   updateHud(now);
   updateMinimap();
@@ -622,5 +818,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { lighthouses, lamps, turbines, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { towns, woods, power, castleTrip, lighthouses, lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

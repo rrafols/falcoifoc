@@ -14,9 +14,12 @@ https://creativecommons.org/licenses/by/4.0/):
   - flightsim/public/cities/ and falco-i-foc/web/public/cities/  (index of ICGC's 3D city model tilesets,
     merged into one file per town; the meshes themselves are streamed from
     ICGC and are not included)
+  - flightsim/public/castles/  (shape of Cardona castle, from LiDAR territorial v3r1, transformed)
   - falco-i-foc/web/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
     buildings of Vilanova, Sant Feliu de Guíxols, L'Estartit, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro
     (Ministerio de Hacienda), author and owner of that information, transformed)
+  - flightsim/public/towns/  (buildings and trees of Vilanova i la Geltrú and les Roquetes: roofs and trees from LiDAR
+    territorial v3r1; outlines, floors and dates © Dirección General del Catastro (Ministerio de Hacienda), transformed)
   - falco-i-foc/web/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
     General del Catastro, transformed; heights from LiDAR territorial v3r1 and colours from the 3D
     city model, both ICGC)
@@ -45,6 +48,14 @@ https://www.icgc.cat/en/ICGC/Public-Information/Transparency/Re-use-information
 The 3D city models are assumed to fall under ICGC's general CC BY 4.0 terms;
 ICGC does not state this for them explicitly.
 
+Texts from Wikipedia
+--------------------
+NOT covered by the Apache License: flightsim/public/history.json (and its copy under docs/) holds the first
+lines of articles of Wikipedia, shortened, by their authors, under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/); each card links to its article. Dates are from
+Wikidata (CC0). The photos aren't in the repository: they come from Wikimedia Commons, and each is
+shown with its author, its licence and a link to its page.
+
 Data from OpenStreetMap
 -----------------------
 © OpenStreetMap contributors, https://www.openstreetmap.org/copyright
@@ -60,13 +71,18 @@ OpenStreetMap and are made available under the Open Database License (ODbL)
   - falco-i-foc/web/public/water/  (distance to the shore, from coastlines and water)
   - flightsim/public/lamps/  (street lamps placed along the streets, floodlit
     places, runways and other lights; from an extract by Geofabrik)
+  - flightsim/public/names.json  and sights.json  (names of peaks and places, castles and monasteries; from
+    the same extract)
+  - flightsim/public/power.bin and falco-i-foc/web/public/power/  (power lines and their pylons; from the same
+    extract, and for Mallorca from that of the Balearic Islands)
   - falco-i-foc/ios/Packages/Terrain/Sources/Terrain/Lamps/  (from falco-i-foc/web/public/lamps/)
   - the copies of these files in the builds under docs/
 
 Changes: selected, reprojected to ETRS89 / UTM 31N, simplified and converted to
 compact formats; the lamps are placed at regular distances, not surveyed. The
 scripts that make them are falco-i-foc/web/scripts/build-roads.mjs, build-rails.mjs,
-build-lamps.mjs and build-water.py, and flightsim/scripts/build-lamps.mjs.
+build-lamps.mjs and build-water.py, and flightsim/scripts/build-lamps.mjs,
+build-names.mjs, build-sights.mjs and build-power.mjs.
 If you publish a changed version of these files, the ODbL asks you to offer it
 under the ODbL too.
 

@@ -26,7 +26,9 @@ npm run build:pages   # static build for GitHub Pages → ../docs/flightsim (no 
 | F | save a screenshot (PNG) of the view, without the aircraft, route markers or panels |
 | X | wireframe: city meshes as edges, terrain as its triangle grid (tile borders only where the grid is denser than 3 px) |
 | L | copy the current position as a `places.ts` line (also `where()` in the browser console) |
-| G | go to a location: paste what L copies, coordinates (latitude, longitude, altitude, heading) or a Google Maps link |
+| B | route to the nearest castles and monasteries not found yet (again: end it) |
+| K | names of peaks and places on or off |
+| G | go to a location: type the name of a peak, town or village of Catalonia, or paste what L copies, coordinates (latitude, longitude, altitude, heading) or a Google Maps link |
 | P / H | pause / help |
 
 A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle, A / B toggle turbo / super turbo.
@@ -52,11 +54,30 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
      wherever a top-down coverage mask of the loaded tiles (±4 km around the camera) shows a mesh,
      behind everything, so slopes seen at grazing angles don't poke through;
    - the visible ground (camera clamp, skimming) is the city mesh where there is one;
-   - the "Detail" slider also sets their screen-space error (3.6 px at the starting, maximum setting);
+   - the "Detail" slider also sets their screen-space error (1.6 px at the starting, maximum setting; 3.6 on phones);
    - city tiles and orthophotos share ICGC's 6 HTTP/1.1 connections, so while city tiles download
      the terrain is held to 4 requests at a time;
-   - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered, nor is
-     L'Hospitalet de Llobregat (a flat strip between Sant Joan Despí's and Barcelona's meshes).
+   - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered (see
+     below), nor is L'Hospitalet de Llobregat (a flat strip between Sant Joan Despí's and Barcelona's meshes).
+- **Vilanova i la Geltrú** (`src/town.ts`), with les Roquetes: 30,000 parts of buildings, with the outlines and floors of the land
+  registry and roofs fitted to the ICGC's LiDAR. Roofs wear the same orthophoto as the ground (0.9 m per pixel, 0.22 m nearby); walls, windows
+  and balconies are invented. `python3 scripts/build-town.py vilanova <folder> --download` makes `public/towns/vilanova.bin` (1.6 MB) from
+  8 GB of LiDAR. Its 100,000 trees (`src/trees.ts`, `public/towns/vilanova-trees.bin`, 0.5 MB, by the same script) have their places, heights
+  and widths from the LiDAR and a guessed kind, and are drawn as in the combat game: full near the camera, pictures up to 1.4 km. Not on phones. With the LiDAR region of Vilanova built (below), its points are shown instead.
+
+5. **Names** (`src/names.ts`, `public/names.json`): peaks with their height, cities, towns, villages and hamlets of Catalonia, over the view.
+   Places are seen from farther the larger they are, and peaks the farther they are from a higher one; not behind hills, and from nearer in bad
+   weather. Key G searches them, and the panel below says which town is nearest. From OpenStreetMap (© OpenStreetMap contributors, ODbL) with
+   `node scripts/build-names.mjs <folder>`, which needs GDAL.
+6. **Castles and monasteries** (`public/sights.json`, `node scripts/build-sights.mjs <folder>`): to be found by flying within 700 m of them, less than
+   1,000 m above the ground. Orange in the view and on the minimap, green once found; the browser remembers them. Key B makes a route over the
+   eight nearest ones left. Their places and names are OpenStreetMap's too; some are only a few stones.
+7. **Castles in 3D** (`public/castles/`, `python3 scripts/build-castles.py <folder>`): the shape of Cardona's, half a metre fine, from the ICGC's LiDAR,
+   which the terrain takes instead of its own heights. The photo lies on roofs and yards; steep faces are painted as stone, as neither the
+   photo nor the laser see them: gates and windows are missing.
+8. **Power lines** (`src/power.ts`, `public/power.bin`, `node scripts/build-power.mjs <folder>`): about 48,800 pylons and poles where OpenStreetMap has
+   them, and their wires up to 5 km away. Their size and shape are usual ones for their voltage, or for the distance between them where
+   the map has no voltage. Flying under the wires of a line of pylons is noticed; they don't stop the aircraft.
 
 The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. Web Mercator tile vertices are projected into it.
 

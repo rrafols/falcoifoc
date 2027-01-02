@@ -7,6 +7,7 @@ import { TilesRenderer } from '3d-tiles-renderer';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
+import { lite } from './device';
 import { ecefToGeodetic, toUTM } from './geo';
 import { geoidHeight } from './geoid';
 import { LAMP_LIGHT_GLSL, lampUniforms } from './lamps';
@@ -17,6 +18,8 @@ const ACTIVATE = 12_000; // load a town when the camera is this close to its edg
 const DEACTIVATE = 16_000;
 /** Concurrent requests to ICGC: about the browser's HTTP/1.1 limit, so the nearest tiles go first. */
 const MAX_DOWNLOADS = 8;
+/** Memory for tiles, shared by all towns. Once it is full the library loads nothing more: low over Barcelona takes 0.3 GB. */
+const CACHE_BYTES = lite ? 2.6e8 : 8e8;
 
 const NAMES: Record<string, string> = {
   Rubi: 'Rubí', LloretdeMar: 'Lloret de Mar', Tarrega: 'Tàrrega', StaColomaFarners: 'Santa Coloma de Farners',
@@ -380,6 +383,8 @@ export class Cities extends THREE.Group {
     t.registerPlugin(new PlacementPlugin(this.origin, g, new THREE.Vector3(c.x, c.y, c.radius), this.uniforms, () => this._wireframe));
     // The download queue is shared by all towns.
     (t.downloadQueue as unknown as { maxJobsPerOrigin: number }).maxJobsPerOrigin = MAX_DOWNLOADS;
+    t.lruCache.maxBytesSize = CACHE_BYTES;
+    t.lruCache.minBytesSize = CACHE_BYTES * 0.8;
     t.errorTarget = this.errorTarget;
     t.setCamera(this.camera);
     t.setResolutionFromRenderer(this.camera, this.renderer);

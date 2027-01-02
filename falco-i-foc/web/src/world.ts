@@ -111,6 +111,10 @@ export class World extends THREE.Group {
   ground(x: number, y: number): number | null {
     return this.terrain.heightAt(x, y);
   }
+  /** What pilots have to stay above: the ground, and what stands on it. */
+  floor(x: number, y: number): number | null {
+    return this.ground(x, y);
+  }
   targetOf(p: Plane): Plane | null {
     return this.pilots.get(p)?.target ?? null;
   }
@@ -446,6 +450,8 @@ export class World extends THREE.Group {
 
   /** While two aircraft are colliding, for the news. */
   protected rammed = false;
+  /** While one is hitting a power line. */
+  protected snagged = false;
   /** An aircraft is lost: shot down, or flown into the ground. */
   protected down(p: Plane, crashed: boolean): void {
     p.state = crashed ? 'gone' : 'falling';
@@ -453,7 +459,7 @@ export class World extends THREE.Group {
     const prey = this.targetOf(p);
     if (prey) prey.chasers--;
     this.losses[p.side]++;
-    const { rammed } = this;
+    const { rammed, snagged } = this;
     const by = this.time - p.lastHitTime < 20 ? p.lastHitBy : null;
     const mine = p === this.player, victim = `${p.pilot} (${p.spec.nick})`;
     if (by) {
@@ -464,7 +470,7 @@ export class World extends THREE.Group {
         : mine ? (rammed ? t('{by} rammed you', names) : t('{by} shot you down', names)) : rammed ? t('{by} rammed {victim}', names) : t('{by} shot down {victim}', names);
       this.events.news(text, p.side);
     } else {
-      this.events.news(mine ? (rammed ? t('You collided with a friend') : t('You crashed')) : rammed ? t('{victim} collided with a friend', { victim }) : crashed ? t('{victim} crashed', { victim }) : t('{victim} was shot down', { victim }), p.side);
+      this.events.news(snagged ? (mine ? t('You hit a power line') : t('{victim} hit a power line', { victim })) : mine ? (rammed ? t('You collided with a friend') : t('You crashed')) : rammed ? t('{victim} collided with a friend', { victim }) : crashed ? t('{victim} crashed', { victim }) : t('{victim} was shot down', { victim }), p.side);
     }
     if (!crashed) this.effects.explosion(p.pos, Math.min(6, p.spec.length * 0.4), false);
     this.events.sound('boom', p.pos);

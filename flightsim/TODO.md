@@ -33,3 +33,23 @@ Done 2026-12-11 (`src/cities.ts`, see README). Possible improvements:
   water shader leaves them as photo: consider masking water cells (low z + no ground return) to sea level.
 - Rivers, reservoirs and lakes above sea level are still plain photo: they need a water mask.
 - Test in a real browser (only headless Chrome so far) and with a gamepad.
+
+## More from OpenStreetMap
+
+One at a time, each tried by a person before the next. Counts are of Catalonia, 2027-01-02.
+
+- [x] **Names of peaks and places** (flight sim).
+- [x] **Castles and monasteries** (flight sim).
+- [x] **Castles in 3D** (flight sim): Cardona, as a trial.
+- [x] **Power lines** (both): in combat, not where the photos are of 1956, and aircraft can hit them.
+- [ ] **History of the castles** (flight sim): a card when one is found; to be tried.
+- [ ] **Woods, crops and fields** (both): trees beyond the areas made from LiDAR, vineyards in rows, fires only where there is forest.
+- [ ] **Airfields** (both): 38 aerodromes, 60 runways. For taking off and landing.
+- [ ] **Rivers and reservoirs** (both): water inland.
+- [ ] **Chimneys and masts** (both): 303 chimneys, 80 with a height; 268 masts.
+- [ ] **Ski lifts and cable cars** (flight sim): 136 lifts, 614 pistes.
+- [x] **All the lighthouses** (both): made in the branch `lighthouses`.
+- [ ] **Real sizes of wind turbines** (flight sim): 109 of 840 have one, 270 a maker or model.
+- [ ] **A batch of castles in 3D** (flight sim), for later: some 25 more, a line each in `scripts/build-castles.py`. About 300 MB of LiDAR to download for each km², 9 GB or more in all,
+  and some 10 MB for the site: first make each load only when one flies near it. Candidates: Sant Ferran (Figueres), Ciutadella de Roses, Hostalric, La Suda, Miravet, Gardeny, Montsoriu,
+  Requesens, Escornalbou, Palafolls, Burriac, Peratallada, Sant Pere de Rodes, Poblet. Walls and trees could be told apart better; small ruins may come out as lumps.

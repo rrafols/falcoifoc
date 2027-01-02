@@ -47,6 +47,19 @@ function absolutise(node, baseUrl) {
   for (const c of node.children ?? []) absolutise(c, baseUrl);
 }
 
+/**
+ * Puts a tile in the place of an empty one that holds nothing else. The library stops at an empty tile
+ * whose error is small enough, and shows a hole: a ring of flat photo between the meshes.
+ */
+function collapse(node) {
+  while (!node.content && node.children?.length === 1) {
+    const [only] = node.children;
+    delete node.children;
+    Object.assign(node, only);
+  }
+  for (const c of node.children ?? []) collapse(c);
+}
+
 /** Loads a town tileset and inlines the first external tileset found down each branch. */
 async function bakeTown(url) {
   const json = await getJson(url);
@@ -67,6 +80,7 @@ async function bakeTown(url) {
     node.children = [...(node.children ?? []), ext.root];
     inlined++;
   });
+  collapse(json.root);
   return { json, inlined };
 }
 

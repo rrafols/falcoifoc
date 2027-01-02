@@ -541,6 +541,7 @@ export class Hud {
     else if (w.stalk.state === 'hidden') this.text(t('HIDDEN · they are looking for you'), mid, 148, 15, GOOD, 'center', true);
     if (w.low) this.text(t('LOW FLYING'), mid, this.h * 0.64, 14, FRIEND, 'center', true);
     if (w.rocketNear < 1500 && w.time % 0.4 < 0.27) this.text(t('ROCKET AFTER YOU · turn hard'), mid, this.h * 0.58, 20, BAD, 'center', true);
+    if (w.wiresAhead && w.time % 0.4 < 0.27) this.text(t('POWER LINE AHEAD'), mid, this.h * 0.7, 20, BAD, 'center', true);
     if (w.goals.length) this.text(t('To destroy: {list}', { list: w.listed }), mid, w.rules.torpedoes ? 108 : 92, 13, FOE, 'center', true);
     if (w.rules.torpedoes) this.text(t('Ships in port: {k}, {most} at most', { k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? BAD : '#dfe7ee', 'center', true);
     else if (w.rules.leak) this.text(t('Lorries: {n} on the road   ·   {k} got through, {most} at most', { n: w.lorries, k: w.leaked, most: w.rules.leak ?? 0 }), mid, 92, 13, w.leaked > (w.rules.leak ?? 0) * 0.6 ? BAD : '#dfe7ee', 'center', true);
