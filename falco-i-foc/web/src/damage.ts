@@ -448,6 +448,7 @@ export class Debris extends THREE.Group {
     for (const h of [...this.hulks]) {
       h.age += dt;
       // All the skin is gone within some seconds.
+      h.p.model.smoulder?.(dt);
       while (h.cells < CELLS && h.age > 1 + h.cells * 1.6) h.p.model.burnCell?.(h.cells++);
       if (h.age > 11 && h.age - dt <= 11) h.p.model.char?.();
       this.settle(h, h.p.spec.hull!.radius);

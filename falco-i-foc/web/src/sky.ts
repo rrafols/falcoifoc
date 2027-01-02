@@ -1,6 +1,7 @@
 // Sky, sun, high clouds and aerial perspective. One set of GLSL functions drives the sky dome, the
 // haze on every fogged material and the reflections in the water, so they always agree.
 import * as THREE from 'three';
+import { FIRE_COLOUR, FIRELIGHT_GLSL, uFires } from './firelight';
 import { POLE } from './moon';
 
 export const HORIZON = new THREE.Color('#c3d3e2');
@@ -126,7 +127,7 @@ vec3 atmHaze(vec3 color, vec3 cam, vec3 pos) {
  */
 export function installHaze(): void {
   const c = THREE.ShaderChunk as Record<string, string>;
-  for (const s of Object.values(THREE.ShaderLib)) s.uniforms.uAtm = uAtm;
+  for (const s of Object.values(THREE.ShaderLib)) Object.assign(s.uniforms, { uAtm, uFires });
   c.fog_pars_vertex = '#ifdef USE_FOG\n  varying vec3 vHazePos;\n#endif';
   c.fog_vertex = `#ifdef USE_FOG
     vec4 hazePos = vec4(transformed, 1.0);
@@ -135,8 +136,17 @@ export function installHaze(): void {
     #endif
     vHazePos = (modelMatrix * hazePos).xyz;
   #endif`;
-  c.fog_pars_fragment = `#ifdef USE_FOG\n  varying vec3 vHazePos;\n${ATMOSPHERE_GLSL}\n#endif`;
+  c.fog_pars_fragment = `#ifdef USE_FOG\n  varying vec3 vHazePos;\n${ATMOSPHERE_GLSL}\n${FIRELIGHT_GLSL}\n#endif`;
   c.fog_fragment = '#ifdef USE_FOG\n  gl_FragColor.rgb = atmHaze(gl_FragColor.rgb, cameraPosition, vHazePos);\n#endif';
+  // And the light of the fires, on all of them.
+  c.opaque_fragment = `#ifdef USE_FOG
+    if (uFires[0].w > 0.0) {
+      vec3 litFace = cross(dFdx(vHazePos), dFdy(vHazePos));
+      litFace *= (dot(litFace, cameraPosition - vHazePos) < 0.0 ? -1.0 : 1.0) / max(length(litFace), 1e-9);
+      outgoingLight += diffuseColor.rgb * ${FIRE_COLOUR} * 3.6 * firesAt(vHazePos, litFace, 0.25);
+    }
+  #endif
+  ${c.opaque_fragment}`;
 }
 
 /** Reflections of the sky and the ground for physically based materials (the aircraft). */

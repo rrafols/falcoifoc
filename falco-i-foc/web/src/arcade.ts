@@ -2260,11 +2260,9 @@ export class ArcadeWorld extends World {
         if (k > 0 && (p.alive || b.burning < 0.3 + part.i * 0.45)) continue;
         if (!p.alive) p.model.burnCell?.(part.i);
         at.addScaledVector(p.fwd, (Math.random() - 0.5) * 26);
-        if (!p.alive) this.effects.inferno(at, p.vel, 1, dt);
-        else {
-          if (Math.random() < dt * 45) this.effects.puff(at, p.vel, { size: 15, grow: -7, life: 1.3, color: [1, 0.52, 0.12], to: [0.75, 0.12, 0.01], alpha: 0.6, rise: 16 }, 9, 4);
-          if (Math.random() < dt * 8) this.effects.puff(at.setZ(at.z + 12), tmp.copy(p.vel).multiplyScalar(0.4), { size: 12, grow: 7, life: 5, color: [0.004, 0.0037, 0.0034], to: [0.02, 0.019, 0.018], alpha: 0.6, drag: 0.7, rise: 5 }, 8, 3);
-        }
+        // The gas goes in seconds; then what burns is the skin, and what is left on the frame.
+        part.burnt = (part.burnt ?? 0) + dt;
+        this.effects.inferno(at, p.vel, p.alive ? 0.35 + 0.65 * Math.exp(-Math.max(0, part.burnt - 3) / 5) : 1, dt);
       } else if (k < 0.6) this.effects.trail(at, p.vel, 1 - k, k < 0.25, 2.2, dt);
     }
     if (p.alive) {
