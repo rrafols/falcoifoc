@@ -63,7 +63,8 @@ OpenStreetMap and are made available under the Open Database License (ODbL)
     places, runways and other lights; from an extract by Geofabrik)
   - flightsim/public/names.json  and sights.json  (names of peaks and places, castles and monasteries; from
     the same extract)
-  - flightsim/public/power.bin  (power lines and their pylons; from the same extract)
+  - flightsim/public/power.bin and falco-i-foc/web/public/power/  (power lines and their pylons; from the same
+    extract, and for Mallorca from that of the Balearic Islands)
   - falco-i-foc/ios/Packages/Terrain/Sources/Terrain/Lamps/  (from falco-i-foc/web/public/lamps/)
   - the copies of these files in the builds under docs/
 

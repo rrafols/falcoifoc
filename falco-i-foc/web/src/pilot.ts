@@ -154,7 +154,7 @@ export class Pilot {
     const p = this.plane, o = this.orders;
     if (p.arcade) this.scanGround(world);
     const t = Math.min(5, 350 / Math.max(p.speed, 40) + 1);
-    const g0 = world.ground(p.pos.x, p.pos.y), g1 = world.ground(p.pos.x + p.vel.x * t, p.pos.y + p.vel.y * t);
+    const g0 = world.floor(p.pos.x, p.pos.y), g1 = world.floor(p.pos.x + p.vel.x * t, p.pos.y + p.vel.y * t);
     this.groundAhead = g0 === null && g1 === null ? null : Math.max(g0 ?? -1e4, g1 ?? -1e4);
     if (o.role === 'bomber') return;
 
@@ -436,21 +436,21 @@ export class Pilot {
     // Realistic: coming out of a dive takes height, more the faster and the steeper; and some time to react.
     const room = p.arcade?.real ? 55 + (p.vel.z < 0 ? ((p.speed * p.speed) / (4 * G)) * (1 - flat / Math.max(flat, p.speed)) - p.vel.z * 0.5 : 0) : 55;
     for (const t of p.arcade?.real ? FAR : NEAR) {
-      const g = world.ground(p.pos.x + p.vel.x * t, p.pos.y + p.vel.y * t);
+      const g = world.floor(p.pos.x + p.vel.x * t, p.pos.y + p.vel.y * t);
       if (g !== null) this.climb = Math.max(this.climb, Math.atan2(g + room - p.pos.z, Math.max(60, flat * t)));
     }
     if (p.arcade?.real) {
       // No valleys narrower than the turn at this speed: over what is ahead and to the sides within reach of it.
       const h = Math.atan2(p.vel.y, p.vel.x), wide = (2.4 * p.speed * p.speed) / (5 * G);
       for (const a of [-1.5, -0.75, 0, 0.75, 1.5]) for (const d of [wide * 0.5, wide]) {
-        const g = world.ground(p.pos.x + Math.cos(h + a) * d, p.pos.y + Math.sin(h + a) * d);
+        const g = world.floor(p.pos.x + Math.cos(h + a) * d, p.pos.y + Math.sin(h + a) * d);
         if (g !== null && g + 60 > p.pos.z) this.climb = Math.max(this.climb, Math.min(0.34, (g + 60 - p.pos.z) / 250));
       }
     }
     this.around = 0;
     if (this.climb < (p.arcade?.real ? 0.35 : 0.8)) return; // steeper than it can go on climbing: round it
     const h = Math.atan2(p.vel.y, p.vel.x);
-    const side = (a: number) => Math.max(...[200, 450].map((d) => world.ground(p.pos.x + Math.cos(h + a) * d, p.pos.y + Math.sin(h + a) * d) ?? 0));
+    const side = (a: number) => Math.max(...[200, 450].map((d) => world.floor(p.pos.x + Math.cos(h + a) * d, p.pos.y + Math.sin(h + a) * d) ?? 0));
     this.around = side(1.2) < side(-1.2) ? 1.2 : -1.2;
   }
 

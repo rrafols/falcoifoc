@@ -1,5 +1,6 @@
 // The power lines of Catalonia (public/power.bin), from OpenStreetMap: pylons are corners of a line.
-//   node scripts/build-power.mjs <folder>     needs GDAL (ogr2ogr), and the map that build-names.mjs leaves in that folder
+//   node scripts/build-power.mjs <folder> [map.osm.pbf out.bin]     needs GDAL (ogr2ogr), and the map that build-names.mjs leaves in that folder;
+//   or another map in it and where to put its lines: Mallorca, for the combat game, is in Geofabrik's islas-baleares-latest.osm.pbf
 // Line after line: int32 kind (0 poles, 1 to 3 pylons of up to 132, 220 and 400 kV) + 4 if it has two circuits + corners * 8; int32 E, N of the first
 // corner in dm (UTM 31N); and for each of the others, int16 E, N from the one before, in quarters of a metre;
 // then a byte for each corner, filled up to a multiple of four: 0 nothing stands there (mostly in substations), 1 pylon, 2 pole.
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { toUTM } from '../src/geo.ts';
 
-const folder = process.argv[2], pbf = folder && join(folder, 'cataluna.osm.pbf');
+const [folder, map = 'cataluna.osm.pbf', to] = process.argv.slice(2), pbf = folder && join(folder, map);
 if (!folder || !existsSync(pbf)) throw new Error('Which folder? node scripts/build-names.mjs <folder> first: it downloads the map');
 const config = join(folder, 'power.ini');
 writeFileSync(config, '[points]\nosm_id=yes\nattributes=power\nother_tags=no\n[lines]\nosm_id=yes\nattributes=power,voltage,cables,circuits,location\nother_tags=no\n');
@@ -78,5 +79,5 @@ for (const { kind, two, at } of lines) {
   out.push(b);
 }
 const all = Buffer.concat(out);
-writeFileSync(fileURLToPath(new URL('../public/power.bin', import.meta.url)), all);
+writeFileSync(to ?? fileURLToPath(new URL('../public/power.bin', import.meta.url)), all);
 console.log(`${lines.length} lines (${before} pieces, ${guessed} without a voltage), ${Math.round(all.length / 1e3)} kB; km and supports by kind:`, km.map(Math.round), seen);

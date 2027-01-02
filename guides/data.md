@@ -86,6 +86,7 @@ Run in `falco-i-foc/web/`. All of it is in the repository.
 | `roads/` | `node scripts/build-roads.mjs [folder [places…]]` | OpenStreetMap |
 | `lamps/`, and `src/floodlit.ts` | `node scripts/build-lamps.mjs [folder [places…]]` | OpenStreetMap |
 | `rails/` | `node scripts/build-rails.mjs [folder]` | OpenStreetMap |
+| `power/` | `node scripts/build-power.mjs [mallorca.bin]` | `flightsim/public/power.bin`; Mallorca, from `flightsim/scripts/build-power.mjs` with the map of the Balearic Islands |
 | `water/` | `python3 scripts/build-water.py <place> <folder>` | OpenStreetMap, answers of Overpass |
 | `towns/` | `python3 scripts/build-towns.py <place> …` | Cadastre and LiDAR |
 | `trees/` | `scripts/build-trees.sh`, then `python3 scripts/build-trees.py <place> …` | Open Data BCN and LiDAR |
