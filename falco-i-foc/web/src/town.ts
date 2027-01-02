@@ -530,7 +530,11 @@ export class Town extends THREE.Group {
   }
   /** Where each building stands, and the height of its ground. */
   feet(): [x: number, y: number, ground: number][] {
-    return [...new Set([...this.cells.values()].flat())].map(({ corners, ground }) => [corners[0][0], corners[0][1], ground]);
+    return this.all().map(({ corners, ground }) => [corners[0][0], corners[0][1], ground]);
+  }
+  /** All of them, once each. */
+  all(): House[] {
+    return [...new Set([...this.cells.values()].flat())];
   }
   /** The highest house over a place. */
   houseAt(x: number, y: number): House | null {

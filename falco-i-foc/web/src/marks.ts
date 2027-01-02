@@ -1,9 +1,10 @@
 // What a battle leaves on the city: chips where bullets hit, and fires where missiles and aircraft did
-// (their soot is drawn by the city itself: Cities.burn). Only to be seen: nothing depends on it.
+// (their soot is drawn by the city itself: Cities.burn). To be seen; and what it does to the town is written down (harm.ts).
 import * as THREE from 'three';
 import type { Cities } from './cities';
 import { lite } from './device';
 import type { Effects } from './effects';
+import { Harm } from './harm';
 import { LOWEST } from './ruins';
 import { clearScorches, scorch, type Scorch, showScorches } from './scorch';
 import { ATMOSPHERE_GLSL, uAtm } from './sky';
@@ -46,6 +47,8 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
   private pyres: { at: THREE.Vector3; size: number; left: number; whole: number }[] = [];
   private wild: Wild[] = [];
   private seen = new WeakSet<object>();
+  /** What the town has been through in this battle. */
+  readonly harm = new Harm();
   /** What else there is to be hit. */
   traffic: Traffic | null = null;
   trains: Trains | null = null;
@@ -142,6 +145,10 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     // Where it came in; otherwise straight down on the roof.
     const hit = city.strike(from.copy(pos).addScaledVector(dir, -40), dir, 60) ?? (roof === null ? null : city.strike(from.set(pos.x, pos.y, roof + 30), dir.set(0, 0, -1), 60));
     if (!hit) return false;
+    if (!(hit.point.z < 4 && this.effects.sea?.isSea(hit.point.x, hit.point.y))) {
+      this.harm.add('blast', hit.point.x, hit.point.y);
+      if (under === null || hit.point.z >= under + 3) this.harm.add('hit', hit.point.x, hit.point.y);
+    }
     city.burn(hit.point, size);
     this.effects.rubble(hit.point, hit.normal, size);
     // Not every small bomb brings a house down.
@@ -204,6 +211,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
   }
 
   private light(at: THREE.Vector3, size: number, burns: number, house?: House, jumps = 0): void {
+    this.harm.add('fire', at.x, at.y);
     if (this.fires.length >= MAX_FIRES) this.fires.shift();
     this.fires.push({ at, size, left: burns, whole: burns, house, jumps, next: 5 + Math.random() * 6 });
   }
@@ -211,6 +219,8 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
   private onTown(pos: THREE.Vector3, size: number, burns: number): boolean {
     const house = this.town()?.blast(pos, size);
     if (!house) return false;
+    this.harm.add('blast', pos.x, pos.y);
+    if (house.hp > 0) this.harm.add('hit', house.x, house.y, 1);
     const top = this.town()!.roofAt(house.x, house.y) ?? house.ground;
     this.effects.rubble(from.set(pos.x, pos.y, Math.max(pos.z, top)), Z, size);
     scorch(pos.x, pos.y, size * 0.75, 0.7);
@@ -235,6 +245,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     if (roof === null || ground === null || roof - ground < LOWEST) return;
     const radius = THREE.MathUtils.clamp(size * 0.7 + 5 + Math.random() * 3, 12, 22);
     if (!city.ruins.collapse(at, radius, roof, ground, this.viewer)) return;
+    this.harm.add('down', at.x, at.y);
     city.burn(at.clone().setZ(roof), radius * 0.95);
     this.traffic?.block(at.x, at.y, radius * 0.8);
   }
@@ -253,6 +264,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
       if (!this.seen.has(h)) {
         // Rubble in the street: it buries the cars that are there, and stops the others.
         this.seen.add(h);
+        this.harm.add('down', h.x, h.y, 1);
         const r = Math.min(14, Math.sqrt(h.size) * 0.5 + 2);
         this.traffic?.blast(from.set(h.x, h.y, h.ground), r);
         this.traffic?.block(h.x, h.y, r);
@@ -291,6 +303,7 @@ export class Marks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Shader
     this.next = this.count = 0;
     this.fires.length = this.pyres.length = this.wild.length = 0;
     this.seen = new WeakSet();
+    this.harm.clear();
     clearScorches();
     this.traffic?.mend();
     this.trains?.mend();
