@@ -198,7 +198,7 @@ loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes 
 **Controllers** (`src/gamepad.ts`), by Bluetooth or cable: pair it in the system's Bluetooth settings, open the game and press any button,
 since browsers hide controllers until then. Xbox, PlayStation and Switch buttons are called by their own names. The left stick points
 where to fly, like the mouse, and the right one aims finely; near an enemy the aim leans a little towards it. RT fires, LT zooms, A
-launches a missile or bomb, B changes view, X selects the next enemy and Y looks at it, RB boosts, LB brakes, the right stick pressed looks
+launches a missile or bomb, B changes view, X selects the next enemy and Y looks at it, LB boosts, RB brakes, the right stick pressed looks
 round, the cross is the stick of the aircraft (for loops and rolls) and Start pauses. The battle pauses if the controller in use is lost.
 In the menus: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
 

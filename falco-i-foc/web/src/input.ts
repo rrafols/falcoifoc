@@ -11,7 +11,7 @@ export const DEFAULT_KEYS: Keys = {
 };
 /** The button of each action on a controller (gamepad.ts has the numbers); -1, none. Start is always the pause. */
 export type PadKeys = Record<Exclude<Action, 'pause'>, number>;
-export const DEFAULT_PAD: PadKeys = { fire: 7, missile: 0, zoom: 6, boost: 5, brake: 4, next: 2, look: 3, around: 11, view: 1, rudderL: -1, rudderR: -1, pitchUp: 13, pitchDown: 12, rollL: 14, rollR: 15 };
+export const DEFAULT_PAD: PadKeys = { fire: 7, missile: 0, zoom: 6, boost: 4, brake: 5, next: 2, look: 3, around: 11, view: 1, rudderL: -1, rudderR: -1, pitchUp: 13, pitchDown: 12, rollL: 14, rollR: 15 };
 const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt' };
 /** What is written on a key. */
 export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
