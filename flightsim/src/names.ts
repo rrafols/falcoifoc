@@ -92,9 +92,21 @@ export class Names {
     const n = this.sights.find((s) => !s.found && Math.hypot(s.x - p.x, s.y - p.y) < CLOSE);
     if (!n) return null;
     n.found = true;
+    this.passed.add(n);
     n.label?.classList.add('found');
     localStorage.setItem(FOUND, JSON.stringify(this.sights.filter((s) => s.found).map((s) => s.id)));
     return n;
+  }
+
+  private passed = new Set<Named>();
+  /** One found before that is flown over again: once each time, until it is left well behind. */
+  again(p: THREE.Vector3, ground: number | null): Named | null {
+    const away = (s: Named) => Math.hypot(s.x - p.x, s.y - p.y);
+    for (const s of this.passed) if (away(s) > 2500) this.passed.delete(s);
+    if (ground === null || p.z - ground > LOW) return null;
+    const n = this.sights.find((s) => s.found && !this.passed.has(s) && away(s) < CLOSE);
+    if (n) this.passed.add(n);
+    return n ?? null;
   }
 
   /** Up to `most` of those not found yet: the nearest, then the nearest to that one, and so on. */

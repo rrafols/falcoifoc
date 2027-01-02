@@ -385,6 +385,8 @@ function updateSights() {
     const note = `Found · ${countFound()}`;
     void card.show(s, note).then((known) => known || toast(`${s.kind === 'castle' ? '🏰' : '⛪'} <b>${htmlOf(s.name)}</b><br>${note}`, 4000));
   }
+  const old = s ? null : names.again(aircraft.position, agl === null ? null : aircraft.position.z - agl);
+  if (old && !card.open) void card.show(old, 'Already found');
   // Also those found out of turn.
   while (routeSel.value === 'castles' && trip[guide.index]?.found) guide.skip();
   const n = names.sights.length && names.sights.filter((v) => v.found).length;
