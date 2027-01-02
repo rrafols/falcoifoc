@@ -4,7 +4,7 @@ import type { MenuPad } from './input';
 const shown = (el: HTMLElement) => el.offsetParent !== null || el.getClientRects().length > 0;
 
 /** What can be reached inside a screen. */
-const reachable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), summary')].filter(shown);
+const reachable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary')].filter(shown);
 
 function enter(el: HTMLElement): void {
   el.focus({ focusVisible: true } as FocusOptions);
@@ -49,5 +49,9 @@ export function padMenu(root: HTMLElement, pad: MenuPad): void {
     if (group && !group.contains(here)) to = group.querySelector<HTMLElement>('[aria-checked=true]') ?? to; // not another choice by accident
     enter(to);
     if (group?.contains(here)) to.click();
+  } else if (pad.ok && here instanceof HTMLSelectElement) {
+    // Their lists can't be opened from here: on to the next one.
+    here.selectedIndex = (here.selectedIndex + 1) % here.options.length;
+    here.dispatchEvent(new Event('change', { bubbles: true }));
   } else if (pad.ok) here?.click();
 }

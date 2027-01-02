@@ -1,5 +1,6 @@
 // Photo mode: the battle stands still, or its last kill is played again, and the camera goes where the player wants.
 import * as THREE from 'three';
+import type { Sticks } from './gamepad';
 import type { Replay } from './replay';
 import { t } from './i18n';
 
@@ -166,8 +167,8 @@ export class Studio {
     left.set(-Math.sin(this.yaw), Math.cos(this.yaw), 0);
   }
 
-  /** Each picture: `dt` in real seconds; `ok` and `play` come from the gamepad. */
-  update(dt: number, ok: boolean, play: boolean, back: boolean): void {
+  /** Each picture: `dt` in real seconds; the rest comes from the gamepad. */
+  update(dt: number, ok: boolean, play: boolean, back: boolean, pad: Sticks, fast: boolean): void {
     if (back) return this.close();
     if (ok) this.wanted = true;
     if (play) this.toggle();
@@ -175,18 +176,15 @@ export class Studio {
     move.set(key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown'), key('KeyA', 'ArrowLeft') - key('KeyD', 'ArrowRight'), key('KeyE') - key('KeyQ'));
     let quick = key('ShiftLeft', 'ShiftRight');
     if (document.activeElement instanceof HTMLInputElement) move.set(0, 0, 0);
-    for (const gp of navigator.getGamepads?.() ?? []) {
-      if (!gp) continue;
-      const axis = (i: number) => (Math.abs(gp.axes[i] ?? 0) > 0.15 ? gp.axes[i] : 0), turn = (dt * 1.6 * this.fov) / 60;
-      move.x -= axis(1);
-      move.y -= axis(0);
-      move.z += (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
-      if (axis(2) || axis(3)) {
-        this.hold();
-        this.turn(-axis(2) * turn, -axis(3) * turn);
-      }
-      quick ||= gp.buttons[10]?.pressed ? 1 : 0;
+    const turn = (dt * 1.6 * this.fov) / 60;
+    move.x -= pad.ly;
+    move.y -= pad.lx;
+    move.z += pad.rt - pad.lt;
+    if (pad.rx || pad.ry) {
+      this.hold();
+      this.turn(-pad.rx * turn, -pad.ry * turn);
     }
+    if (fast) quick = 1;
     if (move.lengthSq() > 0) {
       this.hold();
       this.axes();

@@ -1,16 +1,23 @@
-// Keyboard, mouse (pointer lock) and gamepad.
+// Keyboard, mouse (pointer lock) and gamepad (gamepad.ts).
 import * as THREE from 'three';
 import { touch } from './device';
+import { Pads, START } from './gamepad';
 
-export type Action = 'fire' | 'missile' | 'zoom' | 'boost' | 'brake' | 'next' | 'look' | 'view' | 'rudderL' | 'rudderR' | 'pitchUp' | 'pitchDown' | 'rollL' | 'rollR' | 'pause';
+export type Action = 'fire' | 'missile' | 'zoom' | 'boost' | 'brake' | 'next' | 'look' | 'around' | 'view' | 'rudderL' | 'rudderR' | 'pitchUp' | 'pitchDown' | 'rollL' | 'rollR' | 'pause';
 export type Keys = Record<Action, string[]>;
 export const DEFAULT_KEYS: Keys = {
-  fire: ['Space'], missile: ['KeyF', 'KeyR'], zoom: ['KeyZ'], boost: ['ShiftLeft', 'KeyW', 'ShiftRight'], brake: ['KeyS'], next: ['Tab'], look: ['KeyV'], view: ['KeyC'],
+  fire: ['Space'], missile: ['KeyF', 'KeyR'], zoom: ['KeyZ'], boost: ['ShiftLeft', 'KeyW', 'ShiftRight'], brake: ['KeyS'], next: ['Tab'], look: ['KeyV'], around: ['KeyX'], view: ['KeyC'],
   rudderL: ['KeyQ'], rudderR: ['KeyE'], pitchUp: ['ArrowDown'], pitchDown: ['ArrowUp'], rollL: ['ArrowLeft', 'KeyA'], rollR: ['ArrowRight', 'KeyD'], pause: ['KeyP'],
 };
+/** The button of each action on a controller (gamepad.ts has the numbers); -1, none. Start is always the pause. */
+export type PadKeys = Record<Exclude<Action, 'pause'>, number>;
+export const DEFAULT_PAD: PadKeys = { fire: 7, missile: 0, zoom: 6, boost: 4, brake: 5, next: 2, look: 3, around: 11, view: 1, rudderL: -1, rudderR: -1, pitchUp: 13, pitchDown: 12, rollL: 14, rollR: 15 };
 const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt' };
 /** What is written on a key. */
 export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+
+/** What the right stick of a controller does: aims finely, looks round, or is rudder and throttle. */
+export type RightStick = 'aim' | 'look' | 'rudder';
 
 /** What a gamepad asks for in the menus: just pressed, or held and repeating (directions). */
 export interface MenuPad {
@@ -30,20 +37,50 @@ export interface PlayerInput {
   yaw: number;
   stick: boolean;
   throttle: number; // change, -1..1
+  /** Boost is asked for: a trigger pressed halfway only opens the throttle. */
+  boost: boolean;
   fire: boolean;
   zoom: boolean;
 }
 
-/** Fastest turn of the aim with the stick on the screen (radians/s). */
+/** How far round and up or down one can look (radians). */
+const ROUND = 2.6, UP = 1.1;
+/** Of a trigger, for the boost. */
+const PRESSED = 0.6;
+/** Fastest turn of the aim with a stick, on the screen or on a controller (radians/s). */
 const TOUCH_TURN = 1.9;
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 export class Input {
   sensitivity = 1;
+  /** 0..1: slow movements of the mouse move the aim less, to aim finely; quick ones, as always. */
+  fine = 0;
+  /** How much slower the aim goes when zoomed in: 0, not at all; 1, by as much as things look larger. */
+  zoomSlow = 1;
+  /** How far the keys push the stick, 0..1, and how fast, compared with the usual. */
+  keyForce = 1;
+  keySpeed = 1;
   /** Pulling the mouse back lifts the nose. */
   invert = false;
+  /** The same with the sticks of a controller. */
+  padInvert = false;
   keysFor: Keys = structuredClone(DEFAULT_KEYS);
+  readonly pads = new Pads();
+  padFor: PadKeys = { ...DEFAULT_PAD };
+  /** How fast a controller's stick moves the aim. */
+  padTurn = 1;
+  /** The controller's stick is that of the aircraft: it rolls and pulls, rather than pointing where to fly. */
+  padDirect = false;
+  padRight: RightStick = 'aim';
+  /** How gentle the sticks are near the middle: 0, not at all. */
+  padCurve = 0.7;
+  /** Looking round: to the right and up, radians. */
+  readonly around = { x: 0, y: 0 };
+  private glance = { x: 0, y: 0 };
+  private moved = { at: 0, speed: 0 };
+  /** At a gun there is nothing to roll. */
+  atGun = false;
   onAction?: (action: Action) => void;
   /** Where the mouse points in the world: azimuth (radians from east) and elevation. */
   azimuth = 0;
@@ -58,7 +95,6 @@ export class Input {
   readonly touch = { x: 0, y: 0, fire: false, boost: false, brake: false, look: false };
   private keys = new Set<string>();
   private buttons = new Set<number>();
-  private pad: boolean[] = [];
   private smooth = { pitch: 0, roll: 0, yaw: 0 };
 
   constructor(private element: HTMLElement) {
@@ -72,6 +108,7 @@ export class Input {
       if (e.code.startsWith('Arrow') || ['Space', 'Tab'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('pointerdown', () => this.pads.use(false), true);
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.buttons.clear();
@@ -85,7 +122,18 @@ export class Input {
       if (!this.locked) return;
       // Browsers sometimes report one huge jump when the pointer is captured.
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
-      this.turn(e.movementX, e.movementY);
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) this.pads.use(false);
+      if (this.held('around')) {
+        this.glance.x = THREE.MathUtils.clamp(this.glance.x + e.movementX * 0.003 * this.sensitivity, -ROUND, ROUND);
+        this.glance.y = THREE.MathUtils.clamp(this.glance.y - e.movementY * 0.003 * this.sensitivity, -UP, UP);
+        return;
+      }
+      // px/ms, over the last few events: mice report at very different rates.
+      const ms = Math.max(1, e.timeStamp - this.moved.at), speed = Math.hypot(e.movementX, e.movementY) / Math.min(ms, 50);
+      this.moved.speed = ms > 120 ? speed : this.moved.speed + (speed - this.moved.speed) * Math.min(1, ms / 30);
+      this.moved.at = e.timeStamp;
+      const k = 1 - 0.7 * this.fine * Math.exp(-this.moved.speed / 0.5);
+      this.turn(e.movementX * k, e.movementY * k);
     });
     document.addEventListener('pointerlockchange', () => {
       this.buttons.clear();
@@ -94,25 +142,44 @@ export class Input {
   }
 
   /** Moves the aim, by so many pixels of the mouse. */
-  turn(x: number, y: number): void {
-    const k = 0.0021 * this.sensitivity * this.zoomFactor;
+  turn(x: number, y: number, invert = this.invert): void {
+    const k = 0.0021 * this.sensitivity * Math.min(1.2, this.zoomFactor) ** this.zoomSlow;
     this.azimuth -= (x * k) / Math.max(0.3, Math.cos(this.elevation));
-    this.elevation = THREE.MathUtils.clamp(this.elevation - y * k * (this.invert ? -1 : 1), -this.steepest, this.steepest);
+    this.elevation = THREE.MathUtils.clamp(this.elevation - y * k * (invert ? -1 : 1), -this.steepest, this.steepest);
   }
-  /** The aircraft follows the aim: the mouse is captured, or there are controls on the screen. */
+  /** Moves the aim with a stick, by up to `most`: gentle near the middle, for aiming. */
+  private push(x: number, y: number, most: number, curve = 0.7, invert = this.invert): void {
+    const by = (most * Math.hypot(x, y) ** curve) / 0.0021; // in pixels of the mouse, so that its settings count too
+    if (by) this.turn(x * by, y * by, invert);
+  }
+  /** A stick as the game takes it: gentle near the middle. */
+  shaped(x: number, y: number): [number, number] {
+    const k = Math.hypot(x, y) ** this.padCurve;
+    return [x * k, y * k];
+  }
+  /** Boost or brake, 0..1: on a trigger, as far as it is pressed. */
+  private amount(a: 'boost' | 'brake'): number {
+    const b = this.padFor[a], trigger = b === 6 || b === 7 ? this.pads.value(b) : 0;
+    if (this.keysFor[a].some((c) => this.keys.has(c)) || this.touch[a] || (b !== 6 && b !== 7 && this.pads.held(b))) return 1;
+    return trigger < 0.08 ? 0 : Math.min(1, (trigger - 0.08) / 0.87);
+  }
+  get direct(): boolean {
+    return this.padDirect && !this.atGun;
+  }
+  /** The aircraft follows the aim: the mouse is captured, or a stick moves it. */
   get aiming(): boolean {
-    return touch || this.locked;
+    return touch || this.locked || (this.pads.inUse && !this.direct);
   }
   get locked(): boolean {
     return document.pointerLockElement === this.element;
   }
   lock(): void {
-    if (touch) return;
+    if (touch || this.pads.inUse) return;
     // Refused without a recent click, or just after Esc: the keyboard works meanwhile.
     void Promise.resolve(this.element.requestPointerLock() as unknown).catch(() => {});
   }
   held(action: Action): boolean {
-    return this.keysFor[action].some((c) => this.keys.has(c)) || (this.touch as Partial<Record<Action, unknown>>)[action] === true;
+    return this.keysFor[action].some((c) => this.keys.has(c)) || (this.touch as Partial<Record<Action, unknown>>)[action] === true || this.pads.held(action === 'pause' ? START : this.padFor[action]);
   }
   /** Gives a key to an action; whoever had it gets this action's old one. */
   assign(action: Action, code: string): void {
@@ -145,22 +212,15 @@ export class Input {
   /** The gamepad outside the flight. */
   menuPad(): MenuPad {
     const out: MenuPad = { x: 0, y: 0, ok: false, back: false, start: false, page: 0 }, side = { x: 0, y: 0 };
-    for (const gp of navigator.getGamepads?.() ?? []) {
-      if (!gp) continue;
-      const now = (i: number) => {
-        const down = !!gp.buttons[i]?.pressed, fresh = down && !this.pad[i];
-        this.pad[i] = down;
-        return fresh;
-      };
-      const held = (i: number) => (gp.buttons[i]?.pressed ? 1 : 0), stick = (v = 0) => (Math.abs(v) > 0.55 ? Math.sign(v) : 0);
-      side.x ||= held(15) - held(14) || stick(gp.axes[0]);
-      side.y ||= held(13) - held(12) || stick(gp.axes[1]);
-      out.ok = now(0) || out.ok;
-      out.back = now(1) || out.back;
-      out.start = now(9) || out.start;
-      out.page += (now(5) ? 1 : 0) - (now(4) ? 1 : 0);
-      now(2);
-    }
+    const { pads } = this;
+    pads.poll();
+    const now = (b: number) => pads.fresh.includes(b), held = (b: number) => (pads.held(b) ? 1 : 0), stick = (v: number) => (Math.abs(v) > 0.5 ? Math.sign(v) : 0);
+    side.x = held(15) - held(14) || stick(pads.sticks.lx);
+    side.y = held(13) - held(12) || stick(pads.sticks.ly);
+    out.ok = now(pads.yes);
+    out.back = now(1 - pads.yes);
+    out.start = now(START);
+    out.page = (now(5) ? 1 : 0) - (now(4) ? 1 : 0);
     // Once, and again and again after a while.
     const t = this.tilt, time = performance.now(), fresh = side.x !== t.x || side.y !== t.y;
     if ((side.x || side.y) && (fresh || time > t.again)) {
@@ -174,39 +234,41 @@ export class Input {
   }
 
   read(dt: number): PlayerInput {
+    this.pads.poll();
+    const { fresh, sticks: pad } = this.pads;
+    if (fresh.includes(START)) this.onAction?.('pause');
+    for (const a of Object.keys(this.padFor) as (keyof PadKeys)[]) if (fresh.includes(this.padFor[a])) this.onAction?.(a);
     const k = (a: Action) => (this.held(a) ? 1 : 0);
-    let pitch = k('pitchUp') - k('pitchDown'); // stick back = nose up
-    let roll = k('rollR') - k('rollL');
-    let yaw = k('rudderR') - k('rudderL');
-    let throttle = k('boost') - k('brake');
-    const { x, y } = this.touch, far = Math.hypot(x, y);
-    if (far > 0.06) {
-      // Gentle near the middle, for aiming. In pixels of the mouse, so that the settings count too.
-      const by = (TOUCH_TURN * dt * far ** 0.7) / 0.0021;
-      this.turn(x * by, y * by);
-    }
-    let fire = this.buttons.has(0) || !!k('fire');
-    let zoom = this.buttons.has(2) || !!k('zoom');
-    for (const gp of navigator.getGamepads?.() ?? []) {
-      if (!gp) continue;
-      const dz = (v: number | undefined) => (Math.abs(v ?? 0) < 0.12 ? 0 : v!);
-      roll += dz(gp.axes[0]);
-      pitch += dz(gp.axes[1]) * (this.invert ? -1 : 1);
-      yaw += dz(gp.axes[2]);
-      throttle -= dz(gp.axes[3]);
-      fire ||= (gp.buttons[7]?.value ?? 0) > 0.3;
-      zoom ||= (gp.buttons[6]?.value ?? 0) > 0.3;
-      // A = missile (or bomb), B = camera, X = next target, Start = pause.
-      ([['missile', 0], ['view', 1], ['next', 2], ['pause', 9]] as const).forEach(([action, i]) => {
-        const down = !!gp.buttons[i]?.pressed;
-        if (down && !this.pad[i]) this.onAction?.(action);
-        this.pad[i] = down;
-      });
-    }
-    const a = 1 - Math.exp(-dt * 9), s = this.smooth;
+    let pitch = (k('pitchUp') - k('pitchDown')) * this.keyForce; // stick back = nose up
+    let roll = (k('rollR') - k('rollL')) * this.keyForce;
+    let yaw = (k('rudderR') - k('rudderL')) * this.keyForce;
+    const open = this.amount('boost');
+    let throttle = open - this.amount('brake'), rate = 9 * this.keySpeed;
+    const { x, y } = this.touch;
+    if (Math.hypot(x, y) > 0.06) this.push(x, y, TOUCH_TURN * dt);
+    const fire = this.buttons.has(0) || !!k('fire');
+    const zoom = this.buttons.has(2) || !!k('zoom');
+    // At a gun the right stick always aims.
+    const glancing = !this.atGun && (this.padRight === 'look' || this.pads.held(this.padFor.around)), most = (TOUCH_TURN * this.padTurn * dt) / this.sensitivity;
+    if (this.direct) {
+      const [x, y] = this.shaped(pad.lx, pad.ly);
+      if (x || y) rate = 9;
+      roll += x * Math.min(1, this.padTurn);
+      pitch += y * Math.min(1, this.padTurn) * (this.padInvert ? -1 : 1);
+    } else this.push(pad.lx, pad.ly, most, this.padCurve, this.padInvert);
+    if (!glancing && this.padRight === 'rudder' && !this.atGun) {
+      yaw += pad.rx;
+      throttle -= pad.ry;
+    } else if (!glancing && !this.direct) this.push(pad.rx, pad.ry, most * 0.35, this.padCurve, this.padInvert);
+    // The view goes back by itself.
+    const { around, glance } = this, turned = glancing && (pad.rx || pad.ry), back = 1 - Math.exp(-dt * 8);
+    if (turned || !this.held('around') || this.atGun) Object.assign(glance, turned ? { x: pad.rx * ROUND, y: -pad.ry * UP } : { x: 0, y: 0 });
+    around.x += (glance.x - around.x) * back;
+    around.y += (glance.y - around.y) * back;
+    const a = 1 - Math.exp(-dt * rate), s = this.smooth;
     s.pitch += (clamp(pitch) - s.pitch) * a;
     s.roll += (clamp(roll) - s.roll) * a;
     s.yaw += (clamp(yaw) - s.yaw) * a;
-    return { ...s, stick: pitch !== 0 || roll !== 0, throttle: clamp(throttle), fire, zoom };
+    return { ...s, stick: pitch !== 0 || roll !== 0, throttle: clamp(throttle), boost: open > PRESSED || throttle > PRESSED, fire, zoom };
   }
 }
