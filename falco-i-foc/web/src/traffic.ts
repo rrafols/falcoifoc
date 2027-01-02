@@ -97,7 +97,7 @@ interface Wreck {
 }
 
 /** Points with a direction, seen as two lamps: white or yellow from the front, red from behind. */
-export class Lamps extends THREE.Points {
+class Lamps extends THREE.Points {
   readonly at: THREE.BufferAttribute;
   readonly heading: THREE.BufferAttribute;
   readonly paint: THREE.BufferAttribute;

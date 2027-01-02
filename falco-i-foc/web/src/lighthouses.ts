@@ -2,13 +2,12 @@
 // By day, a model of each; by night, unless it is the war, its beams or its flashes. Their shadow on flat ground is worked
 // out from their outline, and aircraft hit that same outline.
 import * as THREE from 'three';
-import { BEAM, BEAM_FRAGMENT, BEAM_VERTEX, beamsAt, flashAt, LIFT, type Lighthouse, LIGHTHOUSES, type Row } from '../../../shared/lighthouses';
+import { BEAM_FRAGMENT, BEAM_VERTEX, beamsAt, beamSheet, flashAt, GLARE_FRAGMENT, GLARE_VERTEX, type Lighthouse, LIGHTHOUSES, type Row } from '../../../shared/lighthouses';
 import { toUTM } from './geo';
 import { open, Shape, stone } from './landmarks';
 import { uAtm } from './sky';
-import { Lamps } from './traffic';
 
-const { PI, hypot, max, min } = Math;
+const { hypot, max, min } = Math;
 
 /** No farther than this from the middle of the battle (m). */
 const NEAR = 15_000;
@@ -31,27 +30,33 @@ interface Tower { spec: Lighthouse; at: THREE.Vector3; x: number; y: number; bea
 
 export class Lighthouses extends THREE.Group {
   private towers: Tower[];
-  private lamps: Lamps;
-  /** The flash when a beam goes by. */
-  private glare: Lamps;
+  private paint: THREE.BufferAttribute;
+  /** The lamps, and how they dazzle when a beam goes by. */
+  private glare: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private shades: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   private walls = stone(null, 0.16);
-  private time = 0;
+  private time = { value: 0 };
   private glass = new THREE.ShaderMaterial({
-    uniforms: { uAtm },
+    uniforms: { uAtm, uTime: this.time },
     vertexShader: BEAM_VERTEX,
     fragmentShader: BEAM_FRAGMENT,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
-  private cone = new THREE.CylinderGeometry(BEAM * 0.01, 0.8, BEAM, 24, 16, true).translate(0, BEAM / 2, 0).rotateZ(-PI / 2 + LIFT);
+  private sheet = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(beamSheet(), 3));
 
   /** `old`: in the war, when they were kept dark. */
   constructor(origin: [number, number], private old: boolean) {
     super();
     const here = near(origin, old);
-    this.lamps = new Lamps(max(1, here.length), 5, 0.5);
-    this.glare = new Lamps(max(1, here.length), 45, 0.7);
-    this.add(this.lamps, this.glare);
+    this.paint = new THREE.BufferAttribute(new Float32Array(here.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.glare = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+      uniforms: { uAtm, uHigh: { value: 1 } }, vertexShader: GLARE_VERTEX, fragmentShader: GLARE_FRAGMENT,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.glare.geometry.setAttribute('position', new THREE.Float32BufferAttribute(here.flatMap(({ spec, x, y }) => [x, y, spec.ground + spec.lamp]), 3)).setAttribute('paint', this.paint);
+    this.glare.frustumCulled = false;
+    this.glare.renderOrder = 7;
+    this.add(this.glare);
     this.towers = here.map(({ spec, x, y }) => {
       const s = new Shape();
       spec.build(s);
@@ -62,7 +67,7 @@ export class Lighthouses extends THREE.Group {
       this.add(m);
       if (spec.flat) this.shade(spec, x, y);
       const beams = (!old && spec.beams ? spec.flashes! : []).map(() => {
-        const b = new THREE.Mesh(this.cone, this.glass);
+        const b = new THREE.Mesh(this.sheet, this.glass);
         b.position.copy(at);
         b.frustumCulled = false;
         b.renderOrder = 7;
@@ -134,33 +139,27 @@ export class Lighthouses extends THREE.Group {
       s.material.uniforms.uSun.value.copy(sun);
       s.material.uniforms.uDark.value = 0.55 * min(1, bright);
     }
-    this.lamps.visible = this.glare.visible = !this.old && this.towers.length > 0;
-    if (!this.lamps.visible) return;
-    this.time += dt;
-    for (const l of [this.lamps, this.glare]) (l.material as THREE.ShaderMaterial).uniforms.uScale.value = high / (2 * Math.tan(PI / 6));
+    this.glare.visible = !this.old && this.towers.length > 0;
+    if (!this.glare.visible) return;
+    this.time.value += dt;
+    this.glare.material.uniforms.uHigh.value = high;
     this.towers.forEach(({ at, spec, beams }, n) => {
-      const to = beamsAt(spec, this.time), flash = flashAt(spec, this.time, Math.atan2(camera.position.y - at.y, camera.position.x - at.x));
+      const to = beamsAt(spec, this.time.value), flash = flashAt(spec, this.time.value, Math.atan2(camera.position.y - at.y, camera.position.x - at.x));
       beams.forEach((m, i) => {
         m.visible = to[i] !== null;
         m.rotation.z = to[i] ?? 0;
       });
-      const c = spec.hue ?? [1, 0.94, 0.8], steady = spec.turn ? 0.4 : 1.3;
-      this.lamps.at.setXYZ(n, at.x, at.y, at.z);
-      this.lamps.paint.setXYZ(n, c[0] * steady, c[1] * steady, c[2] * steady);
-      this.glare.at.setXYZ(n, at.x, at.y, at.z);
-      this.glare.paint.setXYZ(n, c[0] * flash * 1.5, c[1] * flash * 1.5, c[2] * flash * 1.5);
+      const c = spec.hue ?? [1, 0.92, 0.76];
+      this.paint.setXYZW(n, c[0], c[1], c[2], min(1, 0.12 + flash));
     });
-    for (const l of [this.lamps, this.glare]) {
-      l.at.needsUpdate = l.paint.needsUpdate = true;
-      l.geometry.setDrawRange(0, this.towers.length);
-    }
+    this.paint.needsUpdate = true;
   }
 
   dispose(): void {
     this.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose(); });
     for (const s of this.shades) s.material.dispose();
-    for (const l of [this.lamps, this.glare]) (l.material as THREE.Material).dispose();
-    this.cone.dispose();
+    this.glare.material.dispose();
+    this.sheet.dispose();
     this.glass.dispose();
     this.walls.dispose();
   }

@@ -179,7 +179,7 @@ export const LIGHTHOUSES = {
   sud: { name: 'Barcelona · south breakwater', at: [41.317382, 2.172641], ground: 3.4, since: 2014, lamp: 12.6, solid: [[0, 2.6], [0.7, 1.5], [11.4, 2.3], [11.5, 0.7], [13.5, 0.5]], turn: 5, flashes: [0], hue: GREEN, build: mole((_, row) => (((row - 1) >> 2) % 2 ? WHITE : SEA_GREEN)) },
   // Tarragona: the old iron lighthouse of the Delta, brought to the breakwater: a six-sided house on legs. Always lit, not to mislead ships.
   tarragona: {
-    name: 'Tarragona · old Banya lighthouse', game: true, at: [41.087557, 1.225875], ground: 9.2, since: 1984, lamp: 17.8, flat: true,
+    name: 'Tarragona · old Banya lighthouse', game: true, at: [41.087557, 1.225875], ground: 9.2, since: 1984, lamp: 17.8, turn: 6, flashes: [0, 3], beams: true, flat: true,
     solid: [[0, 4], [3.4, 6.4], [7.4, 6.4], [8.6, 1.9], [15.6, 2.3], [16, 1.3], [20, 1]],
     build: (s) => {
       const six = (i: number, r: number, z: number) => [r * cos((i / 6) * 2 * PI), r * sin((i / 6) * 2 * PI), z] as const;
@@ -337,31 +337,100 @@ export const LIGHTHOUSES = {
 } satisfies Record<string, Lighthouse>;
 
 // ---------- The light ----------
-export const BEAM = 2600; // m
-export const LIFT = 0.012; // radians that the beams point upwards: their lower edge doesn't touch the sea
-/** Of a cone along x, from its point. Needs uAtm. */
+export const BEAM = 6500; // m
+/** Radians that the beams point upwards. */
+const LIFT = 0.012;
+/** The sheet that a beam is drawn on, always turned to the camera, and below it another one on the sea:
+ * how far along (0..1), side (-1..1), and 1 for the one on the sea. Triangles. */
+export function beamSheet(): number[] {
+  const at: number[] = [], N = 40, far = (i: number) => (i / N) ** 2;
+  for (const sea of [1, 0]) for (let i = 0; i < N; i++) for (const [a, b] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) at.push(far(i + a), b, sea);
+  return at;
+}
+/** For beamSheet, its mesh at the lamp and turned towards where it points. Needs uAtm and uTime (s). */
 export const BEAM_VERTEX = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_vertex>
-  varying vec3 vN, vV; varying float vAlong;
+  varying vec3 vAt; varying vec2 vTo; varying float vSide, vSea, vThin, vFar;
   void main() {
-    vAlong = position.x / ${BEAM.toFixed(1)};
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vN = normalMatrix * vec3(0.0, normalize(position.yz - vec2(position.x * ${Math.tan(LIFT).toFixed(6)}, 0.0) + vec2(1e-5))); vV = -mv.xyz;
+    float s = position.x * ${BEAM.toFixed(1)};
+    vec3 lamp = modelMatrix[3].xyz, way = normalize(mat3(modelMatrix) * vec3(1.0, 0.0, ${LIFT.toFixed(4)})), p = lamp + way * s;
+    vSea = position.z; vSide = position.y; vFar = s;
+    float wide = 2.6 + s * 0.045;
+    vec3 side;
+    if (vSea > 0.5) {
+      // Wider than the beam, as it is above the water; over the waves, that would cut it.
+      p.z = 3.5; wide = 12.0 + s * 0.05;
+      side = normalize(vec3(-way.y, way.x, 0.0));
+    } else side = normalize(cross(way, cameraPosition - p) + vec3(0.0, 0.0, 1e-4));
+    vec3 to = cameraPosition - p;
+    float d = length(to), least = d * 0.0035; // never thinner than a few pixels: dimmer instead
+    vThin = min(1.0, wide / least);
+    p += side * position.y * max(wide, least);
+    vAt = p;
+    vTo = vec2(dot(way, to / d), d);
+    vec4 mv = viewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     #include <logdepthbuf_vertex>
   }`;
 export const BEAM_FRAGMENT = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_fragment>
-  uniform vec4 uAtm[8];
-  varying vec3 vN, vV; varying float vAlong;
+  uniform vec4 uAtm[8]; uniform float uTime;
+  varying vec3 vAt; varying vec2 vTo; varying float vSide, vSea, vThin, vFar;
+  /** Patches of damp air, or waves: about 0..1. */
+  float patches(vec3 p) {
+    float n = 0.0, a = 0.5;
+    for (int i = 0; i < 3; i++) { n += a * sin(p.x + 1.3 * sin(p.y * 0.7)) * sin(p.y + 0.8 * sin(p.z + p.x * 0.6)); p = p.yzx * 2.1 + 1.7; a *= 0.5; }
+    return 0.5 + 0.6 * n;
+  }
   void main() {
     #include <logdepthbuf_fragment>
-    float middle = abs(dot(normalize(vN), normalize(vV)));
-    float a = 0.17 * middle * middle * middle * pow(1.0 - vAlong, 1.5) * smoothstep(20.0, 160.0, length(vV)) * smoothstep(0.7, 0.4, uAtm[4].x);
-    gl_FragColor = vec4(1.0, 0.94, 0.8, a);
-    #include <colorspace_fragment>
+    float night = smoothstep(0.7, 0.4, uAtm[4].x), along = vFar / ${BEAM.toFixed(1)}, edge = 1.0 - vSide * vSide;
+    float end = (1.0 - along) * (1.0 - along), air = exp(-vTo.y / 14000.0);
+    vec3 c;
+    if (vSea > 0.5) {
+      float glint = patches(vec3(vAt.xy * 0.05, uTime * 1.5));
+      c = vec3(0.8, 0.86, 0.9) * 0.05 * edge * edge * end * (0.35 + 1.1 * glint * glint) * smoothstep(0.0, 250.0, vFar);
+    } else {
+      // Thin and dense at the lamp, wide and faint far out; much brighter when it comes towards the eye.
+      float core = exp(-26.0 * vSide * vSide) / (1.0 + vFar / 900.0), halo = exp(-4.5 * vSide * vSide) * edge;
+      float dense = 1.0 / (1.0 + vFar / 420.0), ahead = max(vTo.x, 0.0), behind = max(-vTo.x, 0.0);
+      float eye = 0.75 + 2.4 * ahead * ahead * ahead + 0.35 * behind * behind;
+      float mist = mix(1.0, 0.6 + 0.8 * patches(vec3(vAt.xy * 0.0022 + uTime * 0.02, vAt.z * 0.01)), smoothstep(30.0, 500.0, vFar));
+      c = (vec3(1.0, 0.97, 0.9) * core * 0.5 + vec3(1.0, 0.86, 0.62) * halo * 0.2) * (0.12 + dense) * end * eye * mist;
+      c *= smoothstep(15.0, 220.0, vTo.y); // not when the eye is in it
+    }
+    gl_FragColor = vec4(c * night * air * vThin, 1.0);
+  }`;
+/** What dazzles of each lamp: a point, with its colour and how bright it is (0..1) in \`paint\`. Needs uAtm and uHigh: the picture's, in pixels. */
+export const GLARE_VERTEX = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  uniform vec4 uAtm[8]; uniform float uHigh;
+  attribute vec4 paint; varying vec4 vPaint;
+  void main() {
+    vec3 p = (modelMatrix * vec4(position, 1.0)).xyz, to = cameraPosition - p;
+    float d = length(to), near = min(1.0, 1800.0 / d);
+    // A little nearer than it is, out of its own lantern.
+    vec4 mv = viewMatrix * vec4(p + to * min(0.5, 6.0 / d), 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = clamp(uHigh * (0.035 + 0.3 * paint.w) * mix(0.16, 1.0, near), 5.0, 420.0);
+    vPaint = vec4(paint.rgb * smoothstep(0.7, 0.4, uAtm[4].x) * exp(-d / 30000.0) * smoothstep(50000.0, 25000.0, d), paint.w);
+    if (vPaint.r + vPaint.g + vPaint.b < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    #include <logdepthbuf_vertex>
+  }`;
+export const GLARE_FRAGMENT = /* glsl */ `
+  #include <logdepthbuf_pars_fragment>
+  varying vec4 vPaint;
+  void main() {
+    #include <logdepthbuf_fragment>
+    vec2 q = gl_PointCoord * 2.0 - 1.0;
+    float r = length(q), out1 = max(0.0, 1.0 - r), w = vPaint.w;
+    float core = exp(-r * r * mix(60.0, 130.0, w)) * 1.6, halo = out1 * out1 * out1 * (0.3 + 0.25 * w);
+    // Six fine rays, as in the eye.
+    float turn = atan(q.y, q.x) * 3.0 + 0.4, rays = pow(abs(cos(turn)), 60.0) * out1 * out1 * 0.5 * w;
+    gl_FragColor = vec4((vPaint.rgb * (halo + rays) + mix(vPaint.rgb, vec3(1.0), 0.6) * core) * (0.55 + 0.6 * w), 1.0);
   }`;
 /** Where each beam points at a time (s), in radians from the east, anticlockwise; null towards the land, where the lantern is covered. */
 export function beamsAt({ turn = 1, flashes = [], from = 0, to = 360 }: Lighthouse, time: number): (number | null)[] {
@@ -375,7 +444,7 @@ export function beamsAt({ turn = 1, flashes = [], from = 0, to = 360 }: Lighthou
 export function flashAt(spec: Lighthouse, time: number, way: number): number {
   const { turn, flashes = [], dark } = spec;
   if (!turn) return 0;
-  if (spec.beams) return beamsAt(spec, time).reduce<number>((sum, a) => (a === null ? sum : sum + Math.exp(-((Math.atan2(sin(way - a), cos(way - a)) / 0.05) ** 2))), 0);
+  if (spec.beams) return beamsAt(spec, time).reduce<number>((sum, a) => (a === null ? sum : sum + Math.exp(-((Math.atan2(sin(way - a), cos(way - a)) / 0.09) ** 2))), 0);
   const since = flashes.map((f) => (((time - f) % turn) + turn) % turn);
   if (dark) return since.some((t) => t < dark) ? 0 : 0.35;
   return since.reduce((sum, t) => sum + (t < 0.6 ? sin((t / 0.6) * PI) * 0.6 : 0), 0);

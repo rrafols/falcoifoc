@@ -1,7 +1,7 @@
 // The lighthouses of the coast (shared/lighthouses.ts): a model of each and, when it gets dark, its beams or its flashes,
 // with their real rhythm.
 import * as THREE from 'three';
-import { BEAM, BEAM_FRAGMENT, BEAM_VERTEX, beamsAt, flashAt, LIFT, type Lighthouse, LIGHTHOUSES } from '../../shared/lighthouses';
+import { BEAM_FRAGMENT, BEAM_VERTEX, beamsAt, beamSheet, flashAt, GLARE_FRAGMENT, GLARE_VERTEX, type Lighthouse, LIGHTHOUSES } from '../../shared/lighthouses';
 import { Mould } from '../../shared/mould';
 import { toUTM } from './geo';
 import { ATMOSPHERE_GLSL, skyTime, uAtm } from './sky';
@@ -25,7 +25,7 @@ function mesh(spec: Lighthouse, material: THREE.Material): THREE.Mesh {
 
 export class Lighthouses extends THREE.Group {
   private towers: { spec: Lighthouse; at: THREE.Vector3; model: THREE.Mesh; beams: THREE.Mesh[] }[];
-  private paint = new THREE.BufferAttribute(new Float32Array(ALL.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  private paint = new THREE.BufferAttribute(new Float32Array(ALL.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private high = { value: 1 };
 
   constructor(origin: [number, number]) {
@@ -42,16 +42,16 @@ export class Lighthouses extends THREE.Group {
           #include <opaque_fragment>`);
     };
     const light = new THREE.ShaderMaterial({
-      uniforms: { uAtm }, vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT,
+      uniforms: { uAtm, uTime: skyTime }, vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
-    const cone = new THREE.CylinderGeometry(BEAM * 0.01, 0.8, BEAM, 24, 16, true).translate(0, BEAM / 2, 0).rotateZ(-Math.PI / 2 + LIFT);
+    const sheet = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(beamSheet(), 3));
     this.towers = ALL.map((spec, i) => {
       const x = PLACES[i][0] - origin[0], y = PLACES[i][1] - origin[1], at = new THREE.Vector3(x, y, spec.ground + spec.lamp), model = mesh(spec, walls);
       model.position.set(x, y, spec.ground);
       this.add(model);
       const beams = (spec.beams ? spec.flashes! : []).map(() => {
-        const b = new THREE.Mesh(cone, light);
+        const b = new THREE.Mesh(sheet, light);
         b.position.copy(at);
         b.frustumCulled = false;
         b.renderOrder = -1000; // before the clouds, which hide them
@@ -63,38 +63,13 @@ export class Lighthouses extends THREE.Group {
     this.add(this.lamps());
   }
 
-  /** What is seen of each lamp from far away. */
+  /** The lamps, and how they dazzle when a beam goes by. */
   private lamps(): THREE.Points {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.towers.flatMap(({ at }) => at.toArray()), 3));
     g.setAttribute('paint', this.paint);
     const points = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: { uAtm, uHigh: this.high },
-      vertexShader: /* glsl */ `
-        #include <common>
-        #include <logdepthbuf_pars_vertex>
-        ${ATMOSPHERE_GLSL}
-        attribute vec3 paint; uniform float uHigh; varying mediump vec3 vColor;
-        void main() {
-          vec3 p = (modelMatrix * vec4(position, 1.0)).xyz, air, glow, to = cameraPosition - p;
-          atmAir(cameraPosition, p, air, glow);
-          // A little nearer than it is, out of its own lantern.
-          vec4 mv = viewMatrix * vec4(p + to * min(0.5, 6.0 / length(to)), 1.0);
-          gl_Position = projectionMatrix * mv;
-          float px = 14.0 * uHigh / max(-mv.z, 0.1);
-          gl_PointSize = clamp(px, 3.0, 40.0);
-          vColor = paint * air * smoothstep(0.75, 0.5, DAYLIGHT) * smoothstep(${(FAR * 2).toFixed(1)}, ${FAR.toFixed(1)}, length(to)) * max(0.45, min(1.0, px / 3.0));
-          #include <logdepthbuf_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        #include <logdepthbuf_pars_fragment>
-        varying mediump vec3 vColor;
-        void main() {
-          #include <logdepthbuf_fragment>
-          mediump vec2 q = gl_PointCoord * 2.0 - 1.0;
-          mediump float r = max(0.0, 1.0 - dot(q, q));
-          gl_FragColor = vec4(vColor * r * r, 1.0);
-        }`,
+      uniforms: { uAtm, uHigh: this.high }, vertexShader: GLARE_VERTEX, fragmentShader: GLARE_FRAGMENT,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     points.frustumCulled = false; // all along the coast
@@ -105,7 +80,7 @@ export class Lighthouses extends THREE.Group {
   /** `high`: of the picture, in pixels. */
   update(camera: THREE.PerspectiveCamera, high: number): void {
     const dark = uAtm.value[16] < 0.75, time = skyTime.value;
-    this.high.value = high / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    this.high.value = high;
     this.towers.forEach(({ spec, at, model, beams }, i) => {
       const far = at.distanceTo(camera.position), lit = dark && far < FAR * 2;
       model.visible = far < FAR;
@@ -115,8 +90,8 @@ export class Lighthouses extends THREE.Group {
         b.rotation.z = to[k] ?? 0;
       });
       if (!lit) return;
-      const c = spec.hue ?? [1, 0.94, 0.8], bright = (spec.turn ? 0.3 : 0.9) + 2 * flashAt(spec, time, Math.atan2(camera.position.y - at.y, camera.position.x - at.x));
-      this.paint.setXYZ(i, c[0] * bright, c[1] * bright, c[2] * bright);
+      const c = spec.hue ?? [1, 0.92, 0.76], flash = flashAt(spec, time, Math.atan2(camera.position.y - at.y, camera.position.x - at.x));
+      this.paint.setXYZW(i, c[0], c[1], c[2], Math.min(1, 0.12 + flash));
       this.paint.needsUpdate = true;
     });
   }
