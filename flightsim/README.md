@@ -52,11 +52,16 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
      wherever a top-down coverage mask of the loaded tiles (±4 km around the camera) shows a mesh,
      behind everything, so slopes seen at grazing angles don't poke through;
    - the visible ground (camera clamp, skimming) is the city mesh where there is one;
-   - the "Detail" slider also sets their screen-space error (3.6 px at the starting, maximum setting);
+   - the "Detail" slider also sets their screen-space error (1.6 px at the starting, maximum setting; 3.6 on phones);
    - city tiles and orthophotos share ICGC's 6 HTTP/1.1 connections, so while city tiles download
      the terrain is held to 4 requests at a time;
-   - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered, nor is
-     L'Hospitalet de Llobregat (a flat strip between Sant Joan Despí's and Barcelona's meshes).
+   - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered (see
+     below), nor is L'Hospitalet de Llobregat (a flat strip between Sant Joan Despí's and Barcelona's meshes).
+- **Vilanova i la Geltrú** (`src/town.ts`), with les Roquetes: 30,000 parts of buildings, with the outlines and floors of the land
+  registry and roofs fitted to the ICGC's LiDAR. Roofs wear the same orthophoto as the ground (0.9 m per pixel, 0.22 m nearby); walls, windows
+  and balconies are invented. `python3 scripts/build-town.py vilanova <folder> --download` makes `public/towns/vilanova.bin` (1.6 MB) from
+  8 GB of LiDAR. Its 100,000 trees (`src/trees.ts`, `public/towns/vilanova-trees.bin`, 0.5 MB, by the same script) have their places, heights
+  and widths from the LiDAR and a guessed kind, and are drawn as in the combat game: full near the camera, pictures up to 1.4 km. Not on phones. With the LiDAR region of Vilanova built (below), its points are shown instead.
 
 The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. Web Mercator tile vertices are projected into it.
 

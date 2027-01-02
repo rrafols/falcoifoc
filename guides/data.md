@@ -17,7 +17,7 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 
 | Data | Source | Used by |
 |---|---|---|
-| LiDAR territorial v3r1 (2021–2023) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | flightsim LiDAR regions; heights of trees, roofs and façades in combat |
+| LiDAR territorial v3r1 (2021–2023) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | flightsim LiDAR regions; heights of trees, roofs and façades in combat; roofs and trees of Vilanova in flightsim |
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
 | Streets, stadiums, monuments, airports (lights at night); in combat also roads, railways and shorelines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); extract by Geofabrik (flightsim), Overpass API (combat) | flightsim, combat, ios |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim, combat |
@@ -27,7 +27,7 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 | Aerial photos of 1956–57 and PNOA orthophotos | IGN Spain, CC BY 4.0 scne.es, [WMS](https://www.ign.es/wms/pnoa-historico) and WMTS | combat |
 | Simplified borders | [Natural Earth](https://www.naturalearthdata.com/), public domain | flightsim (`src/terrain/borders.ts`) |
 | Global elevation (Terrarium) | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), several sources | flightsim and combat terrain (fallback) |
-| Outlines, floors and dates of buildings | © Dirección General del Catastro, [INSPIRE buildings](https://www.catastro.hacienda.gob.es/webinspire/index.html), transformed | combat: façades of Barcelona, Vilanova, L'Hospitalet, Mallorca |
+| Outlines, floors and dates of buildings | © Dirección General del Catastro, [INSPIRE buildings](https://www.catastro.hacienda.gob.es/webinspire/index.html), transformed | combat: façades of Barcelona, Vilanova, L'Hospitalet, Mallorca; flightsim: Vilanova |
 | Street and park trees of Barcelona | Ajuntament de Barcelona, [Open Data BCN](https://opendata-ajuntament.barcelona.cat/), CC BY 4.0 | combat |
 
 ### Credit
@@ -60,6 +60,7 @@ Run in `flightsim/`.
 |---|---|---|
 | `public/cities/` | `node scripts/build-cities.mjs` | ICGC, index of the 3D cities |
 | `public/lamps/` | `node scripts/build-lamps.mjs <folder>` | OpenStreetMap, extract by Geofabrik (280 MB) |
+| `public/towns/` | `python3 scripts/build-town.py vilanova <folder> --download` | Cadastre, and ICGC LiDAR (27 tiles, 8 GB) |
 | `public/regions/` (**not in the repository**) | `scripts/build-region.sh` | ICGC LiDAR, about 370 MB per km² |
 
 The LiDAR regions, Pedraforca and Vilanova, are several GB, so git ignores them, their tiles (`*.laz`) and `flightsim/.cache/`. Without them the

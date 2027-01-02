@@ -3,7 +3,10 @@ import { Aircraft, BOOST } from './aircraft';
 import { Input } from './input';
 import { Terrain, terrainUniforms } from './terrain/terrain';
 import { Cities, cityLight } from './cities';
+import { lite } from './device';
 import { Lamps } from './lamps';
+import { Town } from './town';
+import { Trees } from './trees';
 import { Turbines } from './turbines';
 import { Lighthouses } from './lighthouses';
 import { ROUTES, RouteGuide } from './route';
@@ -79,8 +82,16 @@ scene.add(aircraft.model);
 const cities = new Cities(renderer, camera, WORLD_ORIGIN, terrainUniforms);
 scene.add(cities);
 terrain.isCovered = (box) => cities.covers(box);
+/** Towns that the ICGC has no 3D city of. */
+const towns = [new Town('Vilanova i la Geltrú', `${import.meta.env.BASE_URL}towns/vilanova.bin`, [392500, 4564500], 4200, WORLD_ORIGIN, renderer.capabilities.getMaxAnisotropy())];
+scene.add(...towns);
+/** And their trees; too many for a phone. */
+const woods = lite ? [] : [new Trees(renderer, `${import.meta.env.BASE_URL}towns/vilanova-trees.bin`, [392500, 4564500], 4200, WORLD_ORIGIN, (x, y) => terrain.heightAt(x, y), (x, y) => terrain.zoomAt(x, y))];
+if (woods.length) scene.add(...woods);
+/** Share of the distance that they are seen at, from the automatic quality control. */
+let treeShare = 1;
 void cities.load().then(
-  () => (minimap.cities = cities.list),
+  () => (minimap.cities = [...cities.list, ...towns]),
   (err) => console.warn('3D city models unavailable', err),
 );
 
@@ -93,7 +104,12 @@ scene.add(lighthouses);
 
 /** Visible ground: the 3D city mesh where one is loaded, otherwise the terrain. */
 function groundAt(x: number, y: number): number | null {
-  return cities.visible ? cities.heightAt(x, y) ?? terrain.heightAt(x, y) : terrain.heightAt(x, y);
+  const ground = (cities.visible ? cities.heightAt(x, y) : null) ?? terrain.heightAt(x, y);
+  for (const t of towns) {
+    const roof = t.heightAt(x, y);
+    if (roof !== null) return ground === null ? roof : Math.max(roof, ground);
+  }
+  return ground;
 }
 
 const guide = new RouteGuide(WORLD_ORIGIN);
@@ -152,6 +168,11 @@ async function loadRegions() {
     }
   }
   terrain.setRegions(dems);
+  // The LiDAR has the same buildings, as points.
+  if (there.some((r) => r.name === 'vilanova')) {
+    scene.remove(...towns.splice(0), ...woods.splice(0));
+    minimap.cities = cities.list;
+  }
   regionNames = there.map((r) => ({ name: r.name, b: r.bounds }));
   minimap.regions = regionNames;
 }
@@ -173,9 +194,10 @@ let detail = Number($<HTMLInputElement>('quality').value); // starts at maximum 
 const auto = new AutoQuality((scale, share, clouds) => {
   heaps.quality = clouds;
   output.scale = scale;
+  treeShare = share;
   const v = Math.max(1.2, detail * share);
   terrain.lodFactor = v;
-  cities.errorTarget = (6 * 2.4) / v;
+  cities.errorTarget = (lite ? 14.4 : 6.4) / v; // 1.6 px at full detail, as in the combat game
 });
 auto.reset();
 $<HTMLInputElement>('quality').addEventListener('input', (e) => {
@@ -192,6 +214,7 @@ $<HTMLInputElement>('points').addEventListener('change', (e) => {
 });
 $<HTMLInputElement>('cities').addEventListener('change', (e) => {
   cities.visible = (e.target as HTMLInputElement).checked;
+  for (const t of [...towns, ...woods]) t.visible = cities.visible;
   if (!cities.visible) {
     terrainUniforms.uCityCount.value = 0;
     terrainUniforms.uMaskRect.value.z = 0;
@@ -420,6 +443,7 @@ input.onKey = (code) => {
   else if (code === 'KeyM') minimap.visible = !minimap.visible;
   else if (code === 'KeyX') {
     terrain.wireframe = cities.wireframe = !terrain.wireframe;
+    for (const t of [...towns, ...woods]) t.wireframe = terrain.wireframe;
     toast(terrain.wireframe ? 'Wireframe on' : 'Wireframe off', 1200);
   }
   else if (code === 'KeyR') (guide.route ? stopRoute() : startRoute(0));
@@ -501,6 +525,7 @@ function updateHud(now: number) {
   }
   const region = regionNames.find((r) => E >= r.b[0] && E <= r.b[2] && N >= r.b[1] && N <= r.b[3]);
   const town = cities.visible ? cities.list.find((c) => c.tiles && Math.hypot(p.x - c.x, p.y - c.y) < c.radius) : undefined;
+  const built = towns.find((t) => t.has(p.x, p.y));
   whereEl.innerHTML =
     `${lat.toFixed(5)}°N  ${lon.toFixed(5)}°E\n` +
     `UTM 31N  E ${E.toFixed(0)}  N ${N.toFixed(0)}\n` +
@@ -508,7 +533,9 @@ function updateHud(now: number) {
       ? `<span id="city">■ 3D city: ${town.name}${town.year ? ` (${town.year})` : ''}</span>`
       : region
         ? `<span id="lidar">● LiDAR detail: ${region.name}</span>`
-        : `○ ${terrain.sourceAt(p.x, p.y)}`) +
+        : built
+          ? `<span id="city">■ 3D buildings: ${built.title}</span>`
+          : `○ ${terrain.sourceAt(p.x, p.y)}`) +
     `   cam: ${camMode}${input.mouseFlying ? ' · mouse flight' : ''}${paused ? ' · PAUSED' : ''}`;
   const ts = terrain.stats;
   const cs = cities.stats;
@@ -560,6 +587,8 @@ function tick(now: number) {
   terrain.concurrency = cities.visible && cities.stats.loading > 0 ? 4 : terrain.maxConcurrent;
   terrain.update(camera);
   if (cities.visible) cities.update();
+  for (const t of towns) if (t.visible) t.update(camera);
+  for (const w of woods) if (w.visible) w.update(camera, treeShare);
   for (const c of clouds) if (c.visible) c.update(camera, output.height);
   updateShadow();
   updateWeather(paused ? 0 : dt, frameCount++);
@@ -622,5 +651,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { lighthouses, lamps, turbines, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { towns, woods, lighthouses, lamps, turbines, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

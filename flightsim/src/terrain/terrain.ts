@@ -823,6 +823,15 @@ export class Terrain extends THREE.Group {
     }
   }
 
+  /** Zoom of the finest tile loaded at a world-frame position; -1 if there is none. */
+  zoomAt(wx: number, wy: number): number {
+    const [lat, lon] = fromUTM(wx + this.origin[0], wy + this.origin[1]);
+    for (let z = this.maxZ; z >= ROOT_Z; z--) {
+      if (this.tiles.get(`${z}/${Math.floor(lonToTileX(lon, z))}/${Math.floor(latToTileY(lat, z))}`)?.state === 'ready') return z;
+    }
+    return -1;
+  }
+
   /** Ground height (m above sea level) at a world-frame position, or null if no tile is loaded there. */
   heightAt(wx: number, wy: number): number | null {
     // Exact LiDAR model where available.

@@ -17,6 +17,8 @@ https://creativecommons.org/licenses/by/4.0/):
   - falco-i-foc/web/public/towns/  (heights of roofs, from LiDAR territorial v3r1; outlines of the
     buildings of Vilanova, Sant Feliu de Guíxols, L'Estartit, L'Hospitalet and the coast of Mallorca © Dirección General del Catastro
     (Ministerio de Hacienda), author and owner of that information, transformed)
+  - flightsim/public/towns/  (buildings and trees of Vilanova i la Geltrú and les Roquetes: roofs and trees from LiDAR
+    territorial v3r1; outlines, floors and dates © Dirección General del Catastro (Ministerio de Hacienda), transformed)
   - falco-i-foc/web/public/facades/  (walls of Barcelona's buildings: outlines, floors and dates © Dirección
     General del Catastro, transformed; heights from LiDAR territorial v3r1 and colours from the 3D
     city model, both ICGC)
