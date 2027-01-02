@@ -13,7 +13,7 @@ const brandOf = (id: string): Brand => (/\b0?54c\b|dualsense|dualshock|playstati
 /** Sony's own order, when the browser doesn't know the controller: where each standard button is. */
 const SONY_RAW = [1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, -1, -1, -1, 12, 13];
 /** Sticks at rest are never quite in the middle, and worn ones less so. */
-const DEAD = 0.14;
+export const DEAD = 0.14;
 
 export interface Sticks { lx: number; ly: number; rx: number; ry: number; lt: number; rt: number }
 
@@ -26,15 +26,15 @@ function hat(v: number | undefined, way: number): number {
 function valuesOf(gp: Gamepad): number[] {
   const known = gp.mapping === 'standard', order = !known && brandOf(gp.id) === 'sony' ? SONY_RAW : null;
   return Array.from({ length: 18 }, (_, i) => {
-    const b = gp.buttons[order ? order[i] : i], v = b ? Math.max(b.value, b.pressed ? 1 : 0) : 0;
+    const b = gp.buttons[order ? order[i] : i], v = b ? b.value || (b.pressed ? 1 : 0) : 0; // triggers count as pressed long before they are all the way down
     return !known && i >= 12 && i <= 15 ? Math.max(order ? 0 : v, hat(gp.axes[9], i - 12)) : v;
   });
 }
 /** From 0 at the edge of the dead zone, whatever the direction. */
-function lean(x = 0, y = 0): [number, number] {
+function lean(x = 0, y = 0, dead = DEAD): [number, number] {
   const far = Math.hypot(x, y);
-  if (!(far > DEAD)) return [0, 0];
-  const k = Math.min(1, (far - DEAD) / (0.97 - DEAD)) / far;
+  if (!(far > dead)) return [0, 0];
+  const k = Math.min(1, (far - dead) / (0.97 - dead)) / far;
   return [x * k, y * k];
 }
 
@@ -42,6 +42,10 @@ export class Pads {
   /** It was the last thing touched: not the mouse nor the screen. */
   inUse = false;
   vibrate = true;
+  /** How far a stick has to move before it counts, 0..1. */
+  dead = DEAD;
+  /** The sticks as they are, without that: x and y of the left one, and of the right one. */
+  raw: number[] = [0, 0, 0, 0];
   readonly sticks: Sticks = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 };
   /** Buttons just pressed, in the last `poll`. */
   fresh: number[] = [];
@@ -55,6 +59,7 @@ export class Pads {
   /** Of each controller by itself: many systems show one twice, or others that don't exist. */
   private was = new Map<number, boolean[]>();
   private down: boolean[] = [];
+  private values: number[] = [];
   private shaking = { until: 0, force: 0 };
 
   constructor() {
@@ -87,6 +92,10 @@ export class Pads {
   held(i: number): boolean {
     return !!this.down[i];
   }
+  /** How far down a button is, 0..1: triggers can be pressed halfway. */
+  value(i: number): number {
+    return this.values[i] ?? 0;
+  }
 
   use(on: boolean): void {
     if (this.inUse === on) return;
@@ -113,8 +122,10 @@ export class Pads {
     if (!mine) return this.release();
     const { gp, values } = mine, s = this.sticks, far = gp.mapping !== 'standard' && brandOf(gp.id) === 'sony' ? 5 : 3;
     this.down = values.map((v) => v > 0.3);
-    [s.lx, s.ly] = lean(gp.axes[0], gp.axes[1]);
-    [s.rx, s.ry] = lean(gp.axes[2], gp.axes[far]);
+    this.values = values;
+    this.raw = [gp.axes[0] ?? 0, gp.axes[1] ?? 0, gp.axes[2] ?? 0, gp.axes[far] ?? 0];
+    [s.lx, s.ly] = lean(this.raw[0], this.raw[1], this.dead);
+    [s.rx, s.ry] = lean(this.raw[2], this.raw[3], this.dead);
     s.lt = values[6];
     s.rt = values[7];
   }
@@ -126,6 +137,8 @@ export class Pads {
   }
   private release(): void {
     this.down = [];
+    this.values = [];
+    this.raw = [0, 0, 0, 0];
     this.fresh = [];
     Object.assign(this.sticks, { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 });
   }

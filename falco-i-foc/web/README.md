@@ -198,10 +198,17 @@ loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes 
 **Controllers** (`src/gamepad.ts`), by Bluetooth or cable: pair it in the system's Bluetooth settings, open the game and press any button,
 since browsers hide controllers until then. Xbox, PlayStation and Switch buttons are called by their own names. The left stick points
 where to fly, like the mouse, and the right one aims finely; near an enemy the aim leans a little towards it. RT fires, LT zooms, A
-launches a missile or bomb, B changes view, X selects the next enemy and Y looks at it, RB boosts, LB brakes, the cross is the stick of
-the aircraft (for loops and rolls) and Start pauses. In Settings: other buttons, sensitivity, vibration, and a left stick that rolls and
-pulls by itself. The battle pauses if the controller in use is lost. In the menus: stick or cross to move, A to choose, B to go back,
-LB/RB to change step, Start to go on.
+launches a missile or bomb, B changes view, X selects the next enemy and Y looks at it, RB boosts, LB brakes, the right stick pressed looks
+round, the cross is the stick of the aircraft (for loops and rolls) and Start pauses. The battle pauses if the controller in use is lost.
+In the menus: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
+
+**Controls page** (menu, pause or Settings → Controls; `src/controls.ts`): ready-made layouts, and one of your own once you change
+anything. Controllers have *Point and fly* (the usual one), *Speed on the triggers*, *Roll and pull* and *Stick and rudder*, chosen
+separately for arcade and realistic flight; the keyboard has one for each hand on the mouse and one without it. Below are every button and
+key, what each stick does, and the precision: sensitivity, curve and dead zone of the sticks, with a live picture of them; of the mouse,
+sensitivity, finer when it moves slowly, and slower when zoomed in; of the keys, how far and how fast they push the stick. X (or the right stick
+pressed) looks round while it is held. In arcade flight a trigger brakes as far as it is pressed, and boosts past the middle; in realistic flight it
+moves the throttle, which stays there, and the aim has no help.
 
 **Graphics quality** (Settings) is automatic: resolution, detail, smoke, traffic and smooth edges go down when the frame rate does, and up
 again when there is room. Where it settles is remembered. High, medium and low fix it. The settings show the level and the frame rate now.
@@ -211,7 +218,7 @@ again when there is room. Where it settles is remembered. High, medium and low f
 the aim leans towards it a little. Graphics are lighter: fewer pixels, a coarser city, up to 60 aircraft in quick fights.
 `?touch=1` and `?lite=1` try the controls and the graphics on a computer, `=0` turns them off.
 
-Settings has other keys, inverted aim, volumes, colours for colour blindness, full screen and the language.
+Settings has volumes, colours for colour blindness, full screen and the language.
 
 In missions with bombs, the missile key drops one: the cross shows where it would fall, and turns green over a target.
 As gunner the pilot flies: aim with the mouse, fire as usual, C to look from outside.
@@ -235,6 +242,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/ground.ts` | Targets on the ground and at sea |
 | `src/touch.ts`, `src/device.ts` | Controls on the screen; is this a phone? |
 | `src/gamepad.ts` | Controllers: which one is in use, the order and names of its buttons, vibration |
+| `src/controls.ts` | The page of the controls: layouts, buttons, keys and precision |
 | `src/padmenu.ts` | The menus with a gamepad |
 | `src/upgrades.ts` | The upgrades and what each one changes |
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
