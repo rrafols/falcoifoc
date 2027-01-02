@@ -5,6 +5,7 @@ import { Terrain, terrainUniforms } from './terrain/terrain';
 import { Cities, cityLight } from './cities';
 import { Lamps } from './lamps';
 import { Turbines } from './turbines';
+import { Power } from './power';
 import { Names, type Named } from './names';
 import { Lighthouses } from './lighthouses';
 import { ROUTES, RouteGuide } from './route';
@@ -89,6 +90,8 @@ const lamps = new Lamps(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(lamps);
 const turbines = new Turbines(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(turbines);
+const power = new Power(WORLD_ORIGIN, import.meta.env.BASE_URL);
+scene.add(power);
 const names = new Names($('names'), WORLD_ORIGIN, import.meta.env.BASE_URL);
 const lighthouses = new Lighthouses(WORLD_ORIGIN);
 scene.add(lighthouses);
@@ -203,6 +206,14 @@ $<HTMLInputElement>('invert').addEventListener('change', (e) => {
   input.invertPitch = (e.target as HTMLInputElement).checked;
 });
 
+{
+  const box = $<HTMLInputElement>('power');
+  power.visible = box.checked = localStorage.getItem('flightsim-power') !== '0';
+  box.addEventListener('change', () => {
+    power.visible = box.checked;
+    localStorage.setItem('flightsim-power', box.checked ? '1' : '0');
+  });
+}
 const namesBox = $<HTMLInputElement>('show-names');
 function showNames(on: boolean) {
   names.visible = namesBox.checked = on;
@@ -653,6 +664,8 @@ function updateMinimap() {
 // ---------- Loop ----------
 /** Names are not read through the rain and the fog. */
 const SEEN: Partial<Record<WeatherId, number>> = { fog: 0.15, mist: 0.4, snow: 0.3, storm: 0.4, rain: 0.5, low: 0.6 };
+const was = new THREE.Vector3();
+let lastUnder = 0;
 let last = performance.now(), frameCount = 0;
 function tick(now: number) {
   requestAnimationFrame(tick);
@@ -663,7 +676,13 @@ function tick(now: number) {
 
   const controls = input.read(dt);
   const ground = groundAt(aircraft.position.x, aircraft.position.y);
+  was.copy(aircraft.position);
   if (!paused) aircraft.update(dt, controls, ground);
+  const below = power.visible && now > lastUnder + 3000 ? power.under(was, aircraft.position) : null;
+  if (below !== null) {
+    lastUnder = now;
+    toast(`⚡ Under the wires!<br><small>${below.toFixed(0)} m below them</small>`, 1800);
+  }
   agl = ground === null ? null : aircraft.position.z - ground;
 
   updateCamera(dt);
@@ -684,6 +703,7 @@ function tick(now: number) {
   lamps.update(camera, output.height, (x, y) => terrain.heightAt(x, y));
   turbines.update(camera, weather.wind.length(), paused ? 0 : dt, (x, y) => terrain.heightAt(x, y));
   lighthouses.update(camera, output.height);
+  power.update(camera, output.height, weather.now.day, (x, y) => terrain.heightAt(x, y));
   output.render(scene, camera);
   updateHud(now);
   updateMinimap();
@@ -740,5 +760,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { castleTrip, lighthouses, lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { power, castleTrip, lighthouses, lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }
