@@ -466,6 +466,8 @@ export const hasTown = (place: string): boolean => place in TOWNS;
 /** The houses of a place. */
 export class Town extends THREE.Group {
   private gone = false;
+  /** Where something of ours stands instead (lighthouses.ts): x, y and how far around. Its shade stays. */
+  taken: [x: number, y: number, r: number][] = [];
   /** Height above sea level of the roofs near each place, by squares of 24 m. */
   private readonly cells = new Map<number, House[]>();
   private readonly hurt = new Set<House>();
@@ -492,6 +494,11 @@ export class Town extends THREE.Group {
       i += 6;
       for (let j = 0; j < k; j++, i += 3) planes.push([d[i] / 1000, d[i + 1] / 1000, d[i + 2] / 10]);
       for (let j = 0; j < n; j++, i += 3) corners.push([d[i] / 10 + east, d[i + 1] / 10 + north, d[i + 2]]);
+      const midst = (c: 0 | 1) => corners.reduce((s, p) => s + p[c], 0) / n;
+      if (this.taken.some(([x, y, r]) => Math.hypot(midst(0) - x, midst(1) - y) < r)) {
+        if (!far) houses.push([corners, tall / 10]);
+        continue;
+      }
       const key = `${Math.floor(corners[0][0] / 450)} ${Math.floor(corners[0][1] / 450)}`;
       if (!blocks.has(key)) blocks.set(key, new Builder());
       const block = blocks.get(key)!, from = block.count, m = corners.length;

@@ -41,6 +41,7 @@ import { CityLights } from './citylights';
 import { Facades } from './facades';
 import { skipRepeatedUniforms } from './glsaver';
 import { Landmarks } from './landmarks';
+import { Lighthouses, standIns } from './lighthouses';
 import { Streets } from './streets';
 import { Trees } from './trees';
 import { PlaneBatch } from './planes/batch';
@@ -238,7 +239,7 @@ let watched = false;
 
 /** Pixels a city tile may be off before a finer one is loaded. */
 const CITY_ERROR = lite ? 5 : 1.6;
-let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, houses: Town | null = null, lamps: CityLights | null = null, trees: Trees | null = null, fronts: Facades | null = null, streets: Streets | null = null, landmarks: Landmarks | null = null, share = 1;
+let origin: [number, number] = [0, 0], terrain: Terrain, cities: Cities | null = null, houses: Town | null = null, lamps: CityLights | null = null, trees: Trees | null = null, fronts: Facades | null = null, streets: Streets | null = null, landmarks: Landmarks | null = null, lighthouses: Lighthouses | null = null, share = 1;
 /** Detail of the ground: less when the computer can't keep up. */
 function setDetail(): void {
   terrain.lodFactor = Math.max(lite ? 0.85 : 1.2, (lite ? 2.2 : 3.2) * share);
@@ -279,6 +280,12 @@ function openGround(): void {
   landmarks?.removeFromParent();
   landmarks?.dispose();
   landmarks = null;
+  lighthouses?.removeFromParent();
+  lighthouses?.dispose();
+  // In the war they were kept dark.
+  const old = !battle.arcade || !!battle.arcade.old, taken = battle.zone === 31 ? standIns(origin, old) : [];
+  lighthouses = battle.zone === 31 ? new Lighthouses(origin, old) : null;
+  if (lighthouses) scene.add(lighthouses);
   terrain = new Terrain(renderer, origin, battle.zone, battle.centre);
   scene.add(terrain);
   // Today's streets: not over the photos of 1956.
@@ -296,18 +303,19 @@ function openGround(): void {
   const beside = lit === 'barcelona' && battle.arcade?.city && !lite ? 'hospitalet' : null;
   if (beside || hasTown(town)) {
     scene.add((houses = beside ? new Town(beside, origin) : new Town(town)));
+    houses.taken = taken;
     void houses.load().catch((err) => console.warn('houses unavailable', err));
   }
   // Today's trees; those of Vilanova, where the photo of 1956 has them too; and those of Sant Feliu, as in that photo.
   const wood = ['vilanova', 'guixols', 'costabrava'].includes(place) ? place : lit && ['barcelona', 'girona', 'tarragona', 'montserrat', 'nuria'].includes(lit) ? lit : null, solid = !!battle.arcade?.city, land = terrain;
   if (wood && battle.arcade && (solid || !['barcelona', 'girona', 'tarragona'].includes(wood)) && !lite && params.get('trees') !== '0') {
-    scene.add((trees = new Trees(renderer, origin, wood, solid ? undefined : (x, y) => land.heightAt(x, y))));
+    scene.add((trees = new Trees(renderer, origin, wood, solid ? undefined : (x, y) => land.heightAt(x, y), solid ? undefined : (x, y) => land.zoomAt(x, y))));
   }
   const city = (cities = battle.arcade?.city ? new Cities(renderer, camera, origin, terrainUniforms) : null);
   if (city) {
     scene.add(city, city.ruins);
     city.trees = trees;
-    if (lit === 'barcelona' && !lite && params.get('fronts') !== '0') scene.add((fronts = new Facades(origin, city.ruins)), (landmarks = new Landmarks(origin)), (streets = new Streets(city.ruins, (x, y, r) => traffic.roadsNear(x, y, r))));
+    if (lit === 'barcelona' && !lite && params.get('fronts') !== '0') scene.add((fronts = new Facades(origin, city.ruins, taken)), (landmarks = new Landmarks(origin)), (streets = new Streets(city.ruins, (x, y, r) => traffic.roadsNear(x, y, r))));
     // The whole area at 1 m (4 m on phones) from the moment the menu opens, and twice as fine around the aircraft.
     const r = battle.arcade!.radius;
     city.preload = { x: 0, y: 0, radius: r + 300, detail: lite ? 4 : 1, near: new THREE.Vector3(...battle.arcade!.at, 0), nearRadius: 700, nearDetail: 0.5 };
@@ -368,7 +376,7 @@ function openBattle(b: Battle): void {
 }
 /** The ground, or the roofs where the city is loaded. */
 function surfaceAt(x: number, y: number): number | null {
-  const g = isOut(x, y) ? 0 : terrain.heightAt(x, y), roof = cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null;
+  const g = isOut(x, y) ? 0 : terrain.heightAt(x, y), roof = lighthouses?.roofAt(x, y) ?? cities?.roofAtPoint(x, y) ?? houses?.roofAt(x, y) ?? null;
   return roof !== null && g !== null && roof > g + 3 ? roof : g;
 }
 const effects = new Effects(() => output.height);
@@ -2228,7 +2236,9 @@ function nextPicture(ms: number, now: number): void {
   trees?.update(camera, performance.now() / 1000, traffic.share);
   fronts?.update(camera, traffic.share);
   const streetAt = cities && ((x: number, y: number) => (trees?.cleared(x, y) ? null : cities!.heightAt(x, y)));
-  landmarks?.update(sunward.subVectors(sun.position, sun.target.position).normalize());
+  sunward.subVectors(sun.position, sun.target.position).normalize();
+  landmarks?.update(sunward);
+  lighthouses?.update(mode === 'paused' ? 0 : dt * slow, camera, output.height, sunward, sun.intensity / (Math.PI * 0.55));
   if (streets && streetAt) streets.update(camera, dt, traffic.share, (x, y) => terrain.heightAt(x, y), streetAt);
   traffic.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), streetAt);
   trains.update(mode === 'paused' ? 0 : dt * slow, camera, (x, y) => terrain.heightAt(x, y), streetAt);
@@ -2308,7 +2318,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     combat: {
       THREE, surfaceAt, input, settings, camera, career, campaign, goTo, renderer, hud, output, auto, effects, marks, fleet, traffic, trains, birds, openPaper, clouds, sea, recorder, studio, openStudio, makeFilm, get filmed() { return filmed; }, sharpen, batch, sky, showcase, orbit, goStep, weather, radio, audio, killcam, missing, language: speakIn, get title() { return title; }, start: startBattle, step: simulate, show, steer,
-      get terrain() { return terrain; }, get cities() { return cities; }, get houses() { return houses; }, get lamps() { return lamps; }, get trees() { return trees; }, get fronts() { return fronts; }, get streets() { return streets; }, get landmarks() { return landmarks; }, get origin() { return origin; }, get battle() { return battle; }, get daily() { return daily; },
+      get terrain() { return terrain; }, get cities() { return cities; }, get houses() { return houses; }, get lamps() { return lamps; }, get trees() { return trees; }, get fronts() { return fronts; }, get streets() { return streets; }, get lighthouses() { return lighthouses; }, get landmarks() { return landmarks; }, get origin() { return origin; }, get battle() { return battle; }, get daily() { return daily; },
       get world() { return world; }, get mode() { return mode; }, get choosing() { return choosing; }, get slow() { return killcam.active; }, pick: pickCard, set cockpit(v: boolean) { cockpit = v; },
     },
   });

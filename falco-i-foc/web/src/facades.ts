@@ -254,7 +254,8 @@ export class Facades extends THREE.Group {
   private gone = false;
   readonly ready: Promise<void>;
 
-  constructor(private origin: [number, number], private ruins: Ruins) {
+  /** `taken`: where something of ours stands instead (lighthouses.ts), as x, y and how far around. */
+  constructor(private origin: [number, number], private ruins: Ruins, private taken: [x: number, y: number, r: number][] = []) {
     super();
     this.ready = this.load().catch((err) => console.warn('house fronts unavailable', err));
   }
@@ -275,8 +276,9 @@ export class Facades extends THREE.Group {
     const linear = Float32Array.from({ length: 256 }, (_, i) => new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r);
     for (let i = 0; i < n; i++) {
       const wx = east + x[i] / 4, wy = north + y[i] / 4, k = kind[i], known = rgb[0][i] + rgb[1][i] + rgb[2][i] > 0, tone = 0.8 + 0.4 * ((of[i] * 0.618034) % 1);
-      this.from.set([wx, wy, g0[i] / 10, roof[i] / 10], i * 4);
-      this.to.set([dx[i] / 100, dy[i] / 100, g1[i] / 10, k], i * 4);
+      const out = this.taken.some(([tx, ty, r]) => Math.hypot(wx - tx, wy - ty) < r) ? 1e3 : 0;
+      this.from.set([wx, wy, g0[i] / 10 - out, roof[i] / 10 - out], i * 4);
+      this.to.set([dx[i] / 100, dy[i] / 100, g1[i] / 10 - out, k], i * 4);
       this.paint.set([...[0, 1, 2].map((c) => (known ? linear[rgb[c][i]] : PLAIN[k][c] * tone)), of[i] / 255], i * 4);
       // As the file is in order, each square is one piece.
       const s = this.key(floor(x[i] / 4 / SQUARE), floor(y[i] / 4 / SQUARE)), known2 = this.squares.get(s);

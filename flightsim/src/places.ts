@@ -1,4 +1,6 @@
 // Spawn points in and around Catalonia: position (degrees), heading (° from north), altitude (m above sea level).
+import { type Lighthouse, LIGHTHOUSES } from '../../shared/lighthouses';
+
 export interface Place {
   name: string;
   lat: number;
@@ -37,3 +39,13 @@ export const PLACES: Place[] = [
   { name: 'Mallorca · Sa Calobra', lat: 39.865, lon: 2.775, heading: 110, alt: 700 },
   { name: 'Palma · cathedral', lat: 39.555, lon: 2.645, heading: 20, alt: 250 },
 ];
+
+/** Where each lighthouse is seen from, if not from the south-east: degrees from it. */
+const FROM: Record<string, number> = { sarenella: 60, creus: 60, nans: 90, roses: 190, meda: 110, palamos: 190, vilanova: 180, salou: 200, tarragona: 160, garxal: 60, fangar: 20, banya: 200, rapita: 170, corballera: 200 };
+/** In front of each lighthouse, over the sea and a little above its lamp. */
+export const LIGHTS: Place[] = (Object.entries(LIGHTHOUSES) as [string, Lighthouse][])
+  .map(([key, { name, at: [lat, lon], ground, lamp }]) => {
+    const from = FROM[key] ?? 140, a = (from * Math.PI) / 180;
+    return { name, lat: lat + (Math.cos(a) * 650) / 110_950, lon: lon + (Math.sin(a) * 650) / (111_320 * Math.cos((lat * Math.PI) / 180)), heading: (from + 180) % 360, alt: Math.round(ground + lamp + 30) };
+  })
+  .sort((a, b) => b.lat - a.lat);

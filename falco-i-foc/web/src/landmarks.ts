@@ -2,6 +2,7 @@
 // and the two towers of the harbour cable car, modelled after their known sizes, on the places that the ICGC's LiDAR gives them.
 // The lumps are not drawn (`GONE_GLSL`, used by cities.ts); what aircraft hit is still the 3D city.
 import * as THREE from 'three';
+import { Mould, type P3 } from '../../../shared/mould';
 import { CLOUD_MAP_GLSL, cloudUniforms } from './clouds';
 import { LAMP_LIGHT_GLSL, floodUniforms, nearLamps } from './citylights';
 
@@ -32,51 +33,7 @@ export function goneIn(box: THREE.Box3): boolean {
   return goneUniforms.uGone.value.slice(0, goneUniforms.uGoneCount.value).some((g) => box.max.z > g.w && Math.hypot(Math.max(box.min.x - g.x, 0, g.x - box.max.x), Math.max(box.min.y - g.y, 0, g.y - box.max.y)) < g.z);
 }
 
-type P3 = readonly [number, number, number];
-/** Triangles with a colour and how much they are glass (lit from inside at night). */
-class Shape {
-  private at: number[] = [];
-  private paint: number[] = [];
-  private glass: number[] = [];
-  private c = new THREE.Color();
-  quad(a: P3, b: P3, c: P3, d: P3, hex: number, shade = [1, 1, 1, 1], glass = 0): void {
-    this.c.set(hex);
-    const p = [a, b, c, d];
-    for (const k of [0, 1, 2, 0, 2, 3]) {
-      this.at.push(...p[k]);
-      this.paint.push(this.c.r * shade[k], this.c.g * shade[k], this.c.b * shade[k]);
-      this.glass.push(glass);
-    }
-  }
-  /** Turned round an upright axis: radius at each height; `sides` flat ones; `glass`: which of them are slits, by their side and row. */
-  tower(x: number, y: number, rows: readonly (readonly [z: number, r: number])[], sides: number, hex: number, turn = 0, slit?: (side: number, row: number) => boolean): void {
-    const p = (i: number, [z, r]: readonly [number, number]): P3 => [x + r * cos(turn + (i / sides) * 2 * PI), y + r * sin(turn + (i / sides) * 2 * PI), z];
-    for (let j = 1; j < rows.length; j++) for (let i = 0; i < sides; i++) {
-      const dark = slit?.(i, j) ?? false, k = 0.9 + 0.1 * ((i * 7 + j * 3) % 5) / 4;
-      const a = p(i, rows[j - 1]), b = p(i + 1, rows[j - 1]), c = p(i + 1, rows[j]), d = p(i, rows[j]);
-      this.quad(a, b, c, d, hex, [k, k, k, k]);
-      if (!dark) continue;
-      // The slit, a little in front of the wall: half as wide, with its top and bottom left out.
-      const o = [cos(turn + ((i + 0.5) / sides) * 2 * PI) * 0.06, sin(turn + ((i + 0.5) / sides) * 2 * PI) * 0.06], q = (u: number, v: number): P3 => {
-        const e = (m: 0 | 1 | 2) => (a[m] * (1 - u) + b[m] * u) * (1 - v) + (d[m] * (1 - u) + c[m] * u) * v;
-        return [e(0) + o[0], e(1) + o[1], e(2)];
-      };
-      this.quad(q(0.27, 0.14), q(0.73, 0.14), q(0.73, 0.82), q(0.27, 0.82), 0x2b2622, [1, 1, 1, 1], 0.35);
-    }
-  }
-  /** Centre, half sizes, turn; its foot darker by `foot`. */
-  box(x: number, y: number, z0: number, z1: number, u: number, v: number, turn: number, hex: number, foot = 0.8): void {
-    const c = cos(turn), s = sin(turn), q = (a: number, b: number, z: number): P3 => [x + a * u * c - b * v * s, y + a * u * s + b * v * c, z], e = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    for (let i = 0; i < 4; i++) { const [a, b] = e[i], [d, f] = e[(i + 1) % 4]; this.quad(q(a, b, z0), q(d, f, z0), q(d, f, z1), q(a, b, z1), hex, [foot, foot, 1, 1]); }
-    this.quad(q(-1, -1, z1), q(1, -1, z1), q(1, 1, z1), q(-1, 1, z1), hex);
-    this.quad(q(-1, 1, z0), q(1, 1, z0), q(1, -1, z0), q(-1, -1, z0), hex, [0.5, 0.5, 0.5, 0.5]);
-  }
-  /** A bar from one place to another. */
-  rod(a: P3, b: P3, r: number, hex: number, sides = 4): void {
-    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = new THREE.Vector3(0, 0, 1).cross(d), x = (u.length() < 0.01 ? new THREE.Vector3(1, 0, 0) : u).normalize(), y = d.clone().cross(x);
-    const p = (o: P3, i: number): P3 => { const t = (i / sides) * 2 * PI + PI / 4, c = cos(t) * r, s = sin(t) * r; return [o[0] + x.x * c + y.x * s, o[1] + x.y * c + y.y * s, o[2] + x.z * c + y.z * s]; };
-    for (let i = 0; i < sides; i++) this.quad(p(a, i), p(a, i + 1), p(b, i + 1), p(b, i), hex);
-  }
+export class Shape extends Mould {
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
@@ -282,7 +239,7 @@ function heights(g: THREE.BufferGeometry): Float32Array {
 const cell = (v: number) => min(CELLS - 1, max(0, Math.floor((v + SPAN / 2) * (CELLS / SPAN))));
 
 /** How much of the sky each corner sees, a little inwards from the edges of its triangle. */
-function open(g: THREE.BufferGeometry, high: Float32Array | null): void {
+export function open(g: THREE.BufferGeometry, high: Float32Array | null): void {
   const p = g.getAttribute('position').array as Float32Array, n = g.getAttribute('normal').array as Float32Array, sees = new Float32Array(p.length / 3).fill(1);
   if (high) for (let i = 0; i < p.length; i += 3) {
     const t = i - (i % 9), q = [0, 1, 2].map((k) => p[i + k] * 0.8 + ((p[t + k] + p[t + 3 + k] + p[t + 6 + k]) / 3) * 0.2 + n[i + k] * 0.7);
@@ -326,10 +283,10 @@ class Shade {
 }
 
 /** Stone or iron. Unlike the photos on the city, these colours have no light and shade in them: all of it is worked out here. */
-function stone(shade: Shade | null): THREE.MeshStandardMaterial {
+export function stone(shade: Shade | null, /** How strong the floodlights on it are. */ flood = 1): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   if (shade) m.defines = { ...m.defines, SHADED: '' };
-  m.customProgramCacheKey = () => `landmarks ${!!shade}`;
+  m.customProgramCacheKey = () => `landmarks ${!!shade} ${flood}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, floodUniforms, cloudUniforms, { uLamps: nearLamps, uShade: { value: shade?.map ?? null } });
     s.vertexShader = s.vertexShader
@@ -392,7 +349,7 @@ function stone(shade: Shade | null): THREE.MeshStandardMaterial {
           vec2 out1 = normalize(vHere.xy + vec2(1e-3));
           float turned = max(0.0, 0.25 + 0.75 * dot(face.xy, out1)) * (1.0 - 0.9 * max(face.z, 0.0)), z = max(vHere.z, 0.0);
           float flood = turned * (0.12 + 0.9 * exp(-z / 26.0)) * lOpen * lOpen;
-          outgoingLight += night * night * diffuseColor.rgb * vec3(1.0, 0.74, 0.44) * flood * 0.85;
+          outgoingLight += night * night * diffuseColor.rgb * vec3(1.0, 0.74, 0.44) * flood * ${(0.85 * flood).toFixed(3)};
           outgoingLight += night * lGlow;
           if (z < 16.0) outgoingLight += night * lampLight(vWorld) * diffuseColor.rgb * 1.3 * lOpen;
         }
