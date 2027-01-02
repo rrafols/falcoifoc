@@ -46,6 +46,14 @@ https://www.icgc.cat/en/ICGC/Public-Information/Transparency/Re-use-information
 The 3D city models are assumed to fall under ICGC's general CC BY 4.0 terms;
 ICGC does not state this for them explicitly.
 
+Texts from Wikipedia
+--------------------
+NOT covered by the Apache License: flightsim/public/history.json (and its copy under docs/) holds the first
+lines of articles of Wikipedia, shortened, by their authors, under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/); each card links to its article. Dates are from
+Wikidata (CC0). The photos aren't in the repository: they come from Wikimedia Commons, and each is
+shown with its author, its licence and a link to its page.
+
 Data from OpenStreetMap
 -----------------------
 © OpenStreetMap contributors, https://www.openstreetmap.org/copyright

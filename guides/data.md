@@ -60,6 +60,7 @@ Run in `flightsim/`.
 |---|---|---|
 | `public/cities/` | `node scripts/build-cities.mjs` | ICGC, index of the 3D cities |
 | `public/lamps/` | `node scripts/build-lamps.mjs <folder>` | OpenStreetMap, extract by Geofabrik (280 MB) |
+| `public/history.json` | `node scripts/build-history.mjs <folder>` | Wikipedia (CC BY-SA 4.0), Wikidata and Wikimedia Commons, for the places of `sights.json`; some ten minutes, for they want few requests |
 | `public/names.json` | `node scripts/build-names.mjs <folder>` | The same extract of OpenStreetMap |
 | `public/sights.json` | `node scripts/build-sights.mjs <folder>` | The same extract, after `build-names.mjs` |
 | `public/power.bin` | `node scripts/build-power.mjs <folder>` | The same extract, after `build-names.mjs` |

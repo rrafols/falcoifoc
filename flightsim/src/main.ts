@@ -6,6 +6,7 @@ import { Cities, cityLight } from './cities';
 import { Lamps } from './lamps';
 import { Turbines } from './turbines';
 import { Power } from './power';
+import { HistoryCard } from './history';
 import { Names, type Named } from './names';
 import { Lighthouses } from './lighthouses';
 import { ROUTES, RouteGuide } from './route';
@@ -368,11 +369,21 @@ function castleTrip() {
   minimap.route = guide.points;
   toast(`<b>${near.length} castles and monasteries near here</b><br>First: <b>${htmlOf(near[0].name)}</b><br><small>Fly low over each · N skips one · B ends</small>`, 5000);
 }
+const card = new HistoryCard($('card'), import.meta.env.BASE_URL);
+/** Key I: what is known of the nearest one, found or not. */
+async function aboutNearest() {
+  if (card.open) return card.close();
+  const { x, y } = aircraft.position, away = (s: Named) => Math.hypot(s.x - x, s.y - y);
+  const s = names.sights.reduce<Named | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
+  if (!s || away(s) > 5000) return toast('No castle or monastery within 5 km<br><small>B: a route to the nearest ones</small>');
+  if (!(await card.show(s, s.found ? 'Already found' : 'Not found yet: fly low over it'))) toast(`<b>${htmlOf(s.name)}</b><br>Nothing written about it`);
+}
 let counted = -1;
 function updateSights() {
   const s = names.discover(aircraft.position, agl === null ? null : aircraft.position.z - agl);
   if (s) {
-    toast(`${s.kind === 'castle' ? '🏰' : '⛪'} <b>${htmlOf(s.name)}</b><br>Found · ${countFound()}`, 4000);
+    const note = `Found · ${countFound()}`;
+    void card.show(s, note).then((known) => known || toast(`${s.kind === 'castle' ? '🏰' : '⛪'} <b>${htmlOf(s.name)}</b><br>${note}`, 4000));
   }
   // Also those found out of turn.
   while (routeSel.value === 'castles' && trip[guide.index]?.found) guide.skip();
@@ -559,6 +570,7 @@ input.onKey = (code) => {
   }
   else if (code === 'KeyG') askLocation();
   else if (code === 'KeyB') (routeSel.value === 'castles' ? stopRoute() : castleTrip());
+  else if (code === 'KeyI') void aboutNearest();
   else if (code === 'KeyK') {
     showNames(!names.visible);
     toast(names.visible ? 'Names on' : 'Names off', 1200);
