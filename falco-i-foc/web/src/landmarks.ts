@@ -34,7 +34,7 @@ export function goneIn(box: THREE.Box3): boolean {
 
 type P3 = readonly [number, number, number];
 /** Triangles with a colour and how much they are glass (lit from inside at night). */
-class Shape {
+export class Shape {
   private at: number[] = [];
   private paint: number[] = [];
   private glass: number[] = [];
@@ -282,7 +282,7 @@ function heights(g: THREE.BufferGeometry): Float32Array {
 const cell = (v: number) => min(CELLS - 1, max(0, Math.floor((v + SPAN / 2) * (CELLS / SPAN))));
 
 /** How much of the sky each corner sees, a little inwards from the edges of its triangle. */
-function open(g: THREE.BufferGeometry, high: Float32Array | null): void {
+export function open(g: THREE.BufferGeometry, high: Float32Array | null): void {
   const p = g.getAttribute('position').array as Float32Array, n = g.getAttribute('normal').array as Float32Array, sees = new Float32Array(p.length / 3).fill(1);
   if (high) for (let i = 0; i < p.length; i += 3) {
     const t = i - (i % 9), q = [0, 1, 2].map((k) => p[i + k] * 0.8 + ((p[t + k] + p[t + 3 + k] + p[t + 6 + k]) / 3) * 0.2 + n[i + k] * 0.7);
@@ -326,7 +326,7 @@ class Shade {
 }
 
 /** Stone or iron. Unlike the photos on the city, these colours have no light and shade in them: all of it is worked out here. */
-function stone(shade: Shade | null): THREE.MeshStandardMaterial {
+export function stone(shade: Shade | null): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   if (shade) m.defines = { ...m.defines, SHADED: '' };
   m.customProgramCacheKey = () => `landmarks ${!!shade}`;

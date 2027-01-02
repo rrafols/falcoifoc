@@ -167,7 +167,7 @@ With *Time goes by during the battle*, each lasts five minutes and leads to the 
 Over an enemy place (Tarragona, Girona) the searchlights are the enemy's: they look for you, everyone sees whoever they catch, and
 the guns aim better at them; in the dark, worse.
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
-Off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
+Off Barcelona there are boats. The lighthouses stand where they really are, from the Meda Gran to the Ebro Delta, and by night they have their real rhythm.
 Vehicles of the thirties drive on every road and street, day and night (`src/traffic.ts`, `src/cars/`): avenues are busier than side streets, the middle of a town
 than its edges, and there is less traffic by night. Taxis and buses are mostly in avenues, lorries and vans by the docks, factories and country roads, and there are few
 Hispano-Suizas. They keep to the right, queue, and take turns at the crossings of the cities. In places with photos of 1956 there are none.
@@ -239,7 +239,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
 | `src/clip.ts` | The last kill as an MP4: the replay drawn picture by picture, with its sound, credits and the name of the game |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
-| `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats and the two lighthouses of Barcelona |
+| `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats |
+| `src/lighthouses.ts` | The lighthouses: places, shapes, colours, rhythms and beams (`LIGHTHOUSES`) |
 | `src/audio.ts` | What is heard, from where and how loud: engines with Doppler, guns by calibre, near and far explosions |
 | `src/music.ts` | The conductor: plays the score, and more instruments join in as the fight heats up |
 | `src/sound/` | Every sound, calculated in a worker when the page opens: `effects.ts`, `engines.ts`, `orchestra.ts`, and the music as written in `score.ts`. `npm run listen` records it all in WAV files |
@@ -327,6 +328,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../../NOTICE
 - Façades of Barcelona up close (`public/facades/`, `src/facades.ts`): walls after the outlines, floors and dates © Dirección General del Catastro (INSPIRE buildings, transformed), heights from the LiDAR, colours from the ICGC's 3D city; windows, balconies and shops are invented after the age of each house. By night the lit windows are theirs.
   `python3 scripts/build-facades.py` makes the walls and `node scripts/facade-colours.mjs` the colours: after new walls, take the colours again. For some square kilometres only, see the top of `build-facades.py`.
 - Streets up close (`src/streets.ts`): along the same roads as the cars, © OpenStreetMap contributors; markings are invented. L'Hospitalet, that the 3D city doesn't have, is made like Vilanova (`build-towns.py hospitalet`, `scripts/city-cover.mjs`), as it is today.
+- The lighthouses are modelled in `src/lighthouses.ts`: places from OpenStreetMap, heights and rhythms from the lists of lights, and shapes after photos. Battles of the war over old photos only have those that were already there, and dark; the height of the ground under each is written there too.
 - The Sagrada Família, the Columbus monument, Montjuïc castle and the harbour cable car are modelled in `src/landmarks.ts`, on the places that the LiDAR gives them. `?fronts=0` leaves out façades, streets and landmarks, to compare.
 - Street lamps and night traffic: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
   `node scripts/build-roads.mjs` makes `public/roads/` (all the roads for cars), and `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.
