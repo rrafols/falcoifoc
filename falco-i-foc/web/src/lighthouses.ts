@@ -241,6 +241,7 @@ export const LIGHTHOUSES = {
 /** No farther than this from the middle of the battle (m). */
 const NEAR = 15_000;
 const BEAM = 2600; // m
+const LIFT = 0.012; // radians that the beams point upwards: their lower edge doesn't touch the sea
 const STEPS = 24;
 
 /** Those near a place, from its middle. */
@@ -264,7 +265,7 @@ export class Lighthouses extends THREE.Group {
   /** The flash when a beam goes by. */
   private glare: Lamps;
   private shades: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
-  private walls = stone(null);
+  private walls = stone(null, 0.16);
   private time = 0;
   private glass = new THREE.ShaderMaterial({
     uniforms: { uAtm },
@@ -275,7 +276,7 @@ export class Lighthouses extends THREE.Group {
       void main() {
         vAlong = position.x / ${BEAM.toFixed(1)};
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vN = normalMatrix * vec3(0.0, normalize(position.yz + vec2(1e-5))); vV = -mv.xyz;
+        vN = normalMatrix * vec3(0.0, normalize(position.yz - vec2(position.x * ${Math.tan(LIFT).toFixed(6)}, 0.0) + vec2(1e-5))); vV = -mv.xyz;
         gl_Position = projectionMatrix * mv;
         #include <logdepthbuf_vertex>
       }`,
@@ -287,13 +288,13 @@ export class Lighthouses extends THREE.Group {
       void main() {
         #include <logdepthbuf_fragment>
         float middle = abs(dot(normalize(vN), normalize(vV)));
-        float a = 0.12 * middle * middle * pow(1.0 - vAlong, 1.5) * smoothstep(20.0, 160.0, length(vV)) * smoothstep(0.7, 0.4, uAtm[4].x);
+        float a = 0.17 * middle * middle * middle * pow(1.0 - vAlong, 1.5) * smoothstep(20.0, 160.0, length(vV)) * smoothstep(0.7, 0.4, uAtm[4].x);
         gl_FragColor = vec4(1.0, 0.94, 0.8, a);
         #include <colorspace_fragment>
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
-  private cone = new THREE.CylinderGeometry(BEAM * 0.01, 0.8, BEAM, 24, 16, true).translate(0, BEAM / 2, 0).rotateZ(-PI / 2 + 0.012); // its lower edge doesn't touch the sea
+  private cone = new THREE.CylinderGeometry(BEAM * 0.01, 0.8, BEAM, 24, 16, true).translate(0, BEAM / 2, 0).rotateZ(-PI / 2 + LIFT);
 
   /** `old`: in the war, when they were kept dark. */
   constructor(origin: [number, number], private old: boolean) {

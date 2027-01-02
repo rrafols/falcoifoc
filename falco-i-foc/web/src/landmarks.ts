@@ -326,10 +326,10 @@ class Shade {
 }
 
 /** Stone or iron. Unlike the photos on the city, these colours have no light and shade in them: all of it is worked out here. */
-export function stone(shade: Shade | null): THREE.MeshStandardMaterial {
+export function stone(shade: Shade | null, /** How strong the floodlights on it are. */ flood = 1): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   if (shade) m.defines = { ...m.defines, SHADED: '' };
-  m.customProgramCacheKey = () => `landmarks ${!!shade}`;
+  m.customProgramCacheKey = () => `landmarks ${!!shade} ${flood}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, floodUniforms, cloudUniforms, { uLamps: nearLamps, uShade: { value: shade?.map ?? null } });
     s.vertexShader = s.vertexShader
@@ -392,7 +392,7 @@ export function stone(shade: Shade | null): THREE.MeshStandardMaterial {
           vec2 out1 = normalize(vHere.xy + vec2(1e-3));
           float turned = max(0.0, 0.25 + 0.75 * dot(face.xy, out1)) * (1.0 - 0.9 * max(face.z, 0.0)), z = max(vHere.z, 0.0);
           float flood = turned * (0.12 + 0.9 * exp(-z / 26.0)) * lOpen * lOpen;
-          outgoingLight += night * night * diffuseColor.rgb * vec3(1.0, 0.74, 0.44) * flood * 0.85;
+          outgoingLight += night * night * diffuseColor.rgb * vec3(1.0, 0.74, 0.44) * flood * ${(0.85 * flood).toFixed(3)};
           outgoingLight += night * lGlow;
           if (z < 16.0) outgoingLight += night * lampLight(vWorld) * diffuseColor.rgb * 1.3 * lOpen;
         }
