@@ -14,6 +14,8 @@ const MOST = lite ? [1, 260, 2600] : [320, 2400, 16000];
 const SQUARE = 100;
 /** The camera moves this far before they are chosen again (m). */
 const AGAIN = 12;
+/** Zoom level of the ground that is fine enough to put trees on, and how long they wait for it (s). */
+const FINE = 16, PATIENCE = 4;
 /** Of the file: squares of this side, their ground every so many metres. */
 const KM = 1000, CELL = 10, ROW = KM / CELL + 1;
 const { cos, sin, PI, sqrt, max, min, hypot } = Math;
@@ -421,9 +423,12 @@ export class Trees extends THREE.Group {
   /** Heights from the ground that is drawn, where there is no 3D city; NaN until they are needed. */
   private seen = new Float32Array();
   private crowd = 1;
+  /** Of each square, how fine the ground was that its trees were put on, and since when (s). */
+  private stood = new Map<number, { zoom: number; since: number }>();
+  private looked = 0;
 
-  /** `heightAt`: of the ground, where there is no 3D city. */
-  constructor(private renderer: THREE.WebGLRenderer, private origin: [number, number], readonly place = 'barcelona', private heightAt?: (x: number, y: number) => number | null) {
+  /** `heightAt`: of the ground, where there is no 3D city, and `zoomAt`: how fine it is there so far. */
+  constructor(private renderer: THREE.WebGLRenderer, private origin: [number, number], readonly place = 'barcelona', private heightAt?: (x: number, y: number) => number | null, private zoomAt?: (x: number, y: number) => number) {
     super();
     this.ready = this.load().catch((err) => console.warn('trees unavailable', err));
   }
@@ -595,6 +600,19 @@ export class Trees extends THREE.Group {
     const h = (a: number, b: number) => this.heightAt!(x + a, y + b) ?? NaN, z = h(0, 0), steep = hypot(h(3, 0) - h(-3, 0), h(0, 3) - h(0, -3)) / 6;
     return steep > 1.75 ? -900 : z - 0.15 - min(1, steep) * 0.35;
   }
+  /**
+   * Whether the ground of a square is good enough to put trees on. While it loads it is coarse, and they would hang in the
+   * air or sink; if it gets no finer in a few seconds, it is as good as it gets. They are put on it again when it changes.
+   */
+  private stands(i: number, j: number, key: number, seconds: number): boolean {
+    if (!this.zoomAt) return true;
+    const zoom = this.zoomAt((i + 0.5) * SQUARE, (j + 0.5) * SQUARE), known = this.stood.get(key);
+    if (known?.zoom !== zoom) {
+      this.stood.set(key, { zoom, since: seconds });
+      for (const t of this.squares.get(key) ?? []) this.seen[t] = NaN;
+    }
+    return zoom >= FINE || seconds - (known?.zoom === zoom ? known.since : seconds) > PATIENCE;
+  }
   update(camera: THREE.PerspectiveCamera, seconds: number, share: number): void {
     if (!this.far) return;
     this.visible = share >= 0.3;
@@ -606,35 +624,41 @@ export class Trees extends THREE.Group {
       uShare.value = this.share;
       this.chosen.x = Infinity;
     }
-    if (!this.visible || eye.distanceTo(this.chosen) < AGAIN) return;
+    // The ground gets finer even if the camera stays.
+    if (!this.visible || (eye.distanceTo(this.chosen) < AGAIN && !(this.zoomAt && seconds - this.looked > 0.5))) return;
+    this.looked = seconds;
     this.chosen.copy(eye);
     this.position.copy(eye);
     const counts = this.near.map(() => KINDS.map(() => 0)), place = this.far.geometry.getAttribute('place') as THREE.InstancedBufferAttribute, form = this.far.geometry.getAttribute('form') as THREE.InstancedBufferAttribute;
     let pictures = 0, inReach = 0;
     const i0 = Math.floor((eye.x - reach) / SQUARE), i1 = Math.floor((eye.x + reach) / SQUARE), j0 = Math.floor((eye.y - reach) / SQUARE), j1 = Math.floor((eye.y + reach) / SQUARE);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const t of this.squares.get(this.key(i, j)) ?? []) {
-      const a5 = t * 5, x = this.at[a5], y = this.at[a5 + 1], tall = this.at[a5 + 3], wide = this.at[a5 + 4], dx = x - eye.x, dy = y - eye.y;
-      if (dx * dx + dy * dy > (reach + AGAIN) ** 2) continue;
-      if (this.heightAt && (!(this.seen[t] > -1e3) || dx * dx + dy * dy < 200 ** 2)) this.seen[t] = this.standAt(x, y);
-      if (this.seen[t] === -900) continue;
-      const z = this.seen[t] > -1e3 ? this.seen[t] : this.at[a5 + 2], dz = z - eye.z, d = Math.hypot(dx, dy, dz + 8), kind = this.kinds[t], k = KINDS[kind];
-      if (d > reach + AGAIN) continue;
-      const up = tall / k.tall, out = wide / k.wide, a = t * 2.399, c = cos(a) * out, s = sin(a) * out;
-      // While the camera moves on, a tree may need the version next to its own: it is in both, and the shader hides one.
-      for (let level = 0; level < 2; level++) {
-        if (d > UP_TO[level] * this.share + AGAIN || (level && d < UP_TO[level - 1] * this.share * 0.86 - AGAIN)) continue;
-        const mesh = this.near[level][kind], m = counts[level][kind];
-        if (m >= MOST[level]) continue;
-        (mesh.instanceMatrix.array as Float32Array).set([c, s, 0, 0, -s, c, 0, 0, 0, 0, up, 0, dx, dy, dz, 1], m * 16);
-        counts[level][kind]++;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const square = this.key(i, j), here = this.squares.get(square);
+      if (!here || !this.stands(i, j, square, seconds)) continue;
+      for (const t of here) {
+        const a5 = t * 5, x = this.at[a5], y = this.at[a5 + 1], tall = this.at[a5 + 3], wide = this.at[a5 + 4], dx = x - eye.x, dy = y - eye.y;
+        if (dx * dx + dy * dy > (reach + AGAIN) ** 2) continue;
+        if (this.heightAt && (!(this.seen[t] > -1e3) || dx * dx + dy * dy < 200 ** 2)) this.seen[t] = this.standAt(x, y);
+        if (this.seen[t] === -900) continue;
+        const z = this.seen[t] > -1e3 ? this.seen[t] : this.at[a5 + 2], dz = z - eye.z, d = Math.hypot(dx, dy, dz + 8), kind = this.kinds[t], k = KINDS[kind];
+        if (d > reach + AGAIN) continue;
+        const up = tall / k.tall, out = wide / k.wide, a = t * 2.399, c = cos(a) * out, s = sin(a) * out;
+        // While the camera moves on, a tree may need the version next to its own: it is in both, and the shader hides one.
+        for (let level = 0; level < 2; level++) {
+          if (d > UP_TO[level] * this.share + AGAIN || (level && d < UP_TO[level - 1] * this.share * 0.86 - AGAIN)) continue;
+          const mesh = this.near[level][kind], m = counts[level][kind];
+          if (m >= MOST[level]) continue;
+          (mesh.instanceMatrix.array as Float32Array).set([c, s, 0, 0, -s, c, 0, 0, 0, 0, up, 0, dx, dy, dz, 1], m * 16);
+          counts[level][kind]++;
+        }
+        if (d < UP_TO[1] * this.share * 0.86 - AGAIN) continue;
+        // In woods there are more than can be drawn: a fair share of them, but for those close by.
+        inReach++;
+        if (pictures >= MOST[2] || (this.crowd < 1 && d > 300 && (t * 0.754877) % 1 > this.crowd)) continue;
+        const f = frame(k) * (this.crowd < 1 && d > 300 ? min(1.35, 1 / sqrt(this.crowd)) : 1);
+        (place.array as Float32Array).set([dx, dy, dz, (t * 0.618034) % 1], pictures * 4);
+        (form.array as Float32Array).set([tall, f * out, f * up, kind], pictures++ * 4);
       }
-      if (d < UP_TO[1] * this.share * 0.86 - AGAIN) continue;
-      // In woods there are more than can be drawn: a fair share of them, but for those close by.
-      inReach++;
-      if (pictures >= MOST[2] || (this.crowd < 1 && d > 300 && (t * 0.754877) % 1 > this.crowd)) continue;
-      const f = frame(k) * (this.crowd < 1 && d > 300 ? min(1.35, 1 / sqrt(this.crowd)) : 1);
-      (place.array as Float32Array).set([dx, dy, dz, (t * 0.618034) % 1], pictures * 4);
-      (form.array as Float32Array).set([tall, f * out, f * up, kind], pictures++ * 4);
     }
     this.crowd = min(1, (MOST[2] * 0.94) / max(1, inReach));
     const send = (q: THREE.InstancedBufferAttribute, n: number) => {

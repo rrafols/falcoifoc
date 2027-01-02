@@ -351,12 +351,12 @@ export function beamSheet(): number[] {
 export const BEAM_VERTEX = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_vertex>
-  varying vec3 vAt; varying vec2 vTo; varying float vSide, vSea, vThin, vFar;
+  varying vec3 vAt; varying vec2 vTo; varying float vAside, vWide, vSea, vThin, vFar;
   void main() {
     float s = position.x * ${BEAM.toFixed(1)};
     vec3 lamp = modelMatrix[3].xyz, way = normalize(mat3(modelMatrix) * vec3(1.0, 0.0, ${LIFT.toFixed(4)})), p = lamp + way * s;
-    vSea = position.z; vSide = position.y; vFar = s;
-    float wide = 2.6 + s * 0.045;
+    vSea = position.z; vFar = s;
+    float wide = 3.0 + s * 0.05;
     vec3 side;
     if (vSea > 0.5) {
       // Wider than the beam, as it is above the water; over the waves, that would cut it.
@@ -366,7 +366,9 @@ export const BEAM_VERTEX = /* glsl */ `
     vec3 to = cameraPosition - p;
     float d = length(to), least = d * 0.0035; // never thinner than a few pixels: dimmer instead
     vThin = min(1.0, wide / least);
-    p += side * position.y * max(wide, least);
+    // Both, to divide them at each pixel: the strips get wider, and a plain side would bend inside each.
+    vWide = max(wide, least); vAside = position.y * vWide;
+    p += side * vAside;
     vAt = p;
     vTo = vec2(dot(way, to / d), d);
     vec4 mv = viewMatrix * vec4(p, 1.0);
@@ -377,29 +379,27 @@ export const BEAM_FRAGMENT = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_fragment>
   uniform vec4 uAtm[8]; uniform float uTime;
-  varying vec3 vAt; varying vec2 vTo; varying float vSide, vSea, vThin, vFar;
-  /** Patches of damp air, or waves: about 0..1. */
-  float patches(vec3 p) {
+  varying vec3 vAt; varying vec2 vTo; varying float vAside, vWide, vSea, vThin, vFar;
+  /** Waves, about 0..1. */
+  float waves(vec3 p) {
     float n = 0.0, a = 0.5;
     for (int i = 0; i < 3; i++) { n += a * sin(p.x + 1.3 * sin(p.y * 0.7)) * sin(p.y + 0.8 * sin(p.z + p.x * 0.6)); p = p.yzx * 2.1 + 1.7; a *= 0.5; }
     return 0.5 + 0.6 * n;
   }
   void main() {
     #include <logdepthbuf_fragment>
-    float night = smoothstep(0.7, 0.4, uAtm[4].x), along = vFar / ${BEAM.toFixed(1)}, edge = 1.0 - vSide * vSide;
+    float night = smoothstep(0.7, 0.4, uAtm[4].x), vSide = vAside / vWide, along = vFar / ${BEAM.toFixed(1)}, edge = 1.0 - vSide * vSide;
     float end = (1.0 - along) * (1.0 - along), air = exp(-vTo.y / 14000.0);
     vec3 c;
     if (vSea > 0.5) {
-      float glint = patches(vec3(vAt.xy * 0.05, uTime * 1.5));
-      c = vec3(0.8, 0.86, 0.9) * 0.05 * edge * edge * end * (0.35 + 1.1 * glint * glint) * smoothstep(0.0, 250.0, vFar);
+      float glint = waves(vec3(vAt.xy * 0.05, uTime * 1.5));
+      c = vec3(0.8, 0.86, 0.9) * 0.02 * edge * edge * end * (0.35 + 1.1 * glint * glint) * smoothstep(0.0, 250.0, vFar);
     } else {
-      // Thin and dense at the lamp, wide and faint far out; much brighter when it comes towards the eye.
-      float core = exp(-26.0 * vSide * vSide) / (1.0 + vFar / 900.0), halo = exp(-4.5 * vSide * vSide) * edge;
-      float dense = 1.0 / (1.0 + vFar / 420.0), ahead = max(vTo.x, 0.0), behind = max(-vTo.x, 0.0);
-      float eye = 0.75 + 2.4 * ahead * ahead * ahead + 0.35 * behind * behind;
-      float mist = mix(1.0, 0.6 + 0.8 * patches(vec3(vAt.xy * 0.0022 + uTime * 0.02, vAt.z * 0.01)), smoothstep(30.0, 500.0, vFar));
-      c = (vec3(1.0, 0.97, 0.9) * core * 0.5 + vec3(1.0, 0.86, 0.62) * halo * 0.2) * (0.12 + dense) * end * eye * mist;
-      c *= smoothstep(15.0, 220.0, vTo.y); // not when the eye is in it
+      // One smooth fall from the middle to nothing at the edge, strong at the lamp and lost in the dark farther out;
+      // brighter when it comes towards the eye, and not when the eye is in it.
+      float ahead = max(vTo.x, 0.0), glow = exp(-6.0 * vSide * vSide) * edge * edge, strong = 0.75 / pow(1.0 + vFar / 220.0, 2.0);
+      c = mix(vec3(1.0, 0.8, 0.5), vec3(1.0, 0.93, 0.78), glow) * glow * strong * end * (0.8 + 1.6 * ahead * ahead * ahead)
+        * smoothstep(60.0, 450.0, vTo.y + 120.0 * ahead) * smoothstep(15.0, 220.0, vTo.y);
     }
     gl_FragColor = vec4(c * night * air * vThin, 1.0);
   }`;
