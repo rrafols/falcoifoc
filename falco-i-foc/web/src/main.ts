@@ -608,6 +608,10 @@ function face(p: Plane): void {
   camDir.copy(look);
 }
 const isGunner = () => world instanceof ArcadeWorld && world.gunner;
+/** Flying on after winning a quick fight. */
+const roaming = () => world instanceof ArcadeWorld && world.freeFlight;
+/** The player has the aircraft in hand: the battle goes on, or it is won and they fly on. */
+const playing = () => world?.outcome === 'running' || roaming();
 /** Serving the anti-aircraft battery. */
 const atPost = () => world instanceof ArcadeWorld && !!world.post;
 
@@ -633,7 +637,9 @@ let moved = false;
 let waveAt = 0;
 /** Counts a game, over or left halfway. */
 function tally(): void {
-  if (!(world instanceof ArcadeWorld) || !whole) return;
+  if (!(world instanceof ArcadeWorld)) return;
+  world.countHarm();
+  if (!whole) return;
   const over = world.outcome !== 'running';
   if (over && battle.arcade!.mode === 'mission' && !isReal() && !isDaily()) moved = front.fought(placeOf(battle), faction(), world.outcome === 'won');
   if (inCampaign() && !counted.has(world)) {
@@ -691,14 +697,20 @@ function show(m: Mode): void {
         else rows.push([t('Blue aircraft lost'), w.losses.rep], [t('Red aircraft lost'), w.losses.nat]);
       }
     }
+    if (w instanceof ArcadeWorld && w.harmPoints) rows.splice(1, 0, [t('Damage to the town'), w.harmPoints]);
     $('stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${number(v)}</td></tr>`).join('');
     const got = w instanceof ArcadeWorld ? w.loadout.list : [];
     $('p-upgrades').textContent = got.length ? `${t('Upgrades')}: ${got.map(({ upgrade, level }) => t(upgrade.name) + (level > 1 ? ` ×${level}` : '')).join(' · ')}` : '';
     $('p-gains').innerHTML = (m === 'over' && report && inCampaign() ? reportHtml(report) : '') + (m === 'over' && moved ? `<div>⚑ <b>${t('{place} is now in the hands of {side}', { place: placeName(placeOf(battle)), side: HERO[front.holder(placeOf(battle))!] })}</b> · ${frontText()}</div>` : '') + (m === 'over' && gains ? gainsHtml(gains) : '');
-    $('resume').hidden = m === 'over';
+    // A quick fight that is won can be flown on; the menu is then in the pause.
+    const flyOn = m === 'over' && quick && won;
+    $('resume').hidden = m === 'over' && !flyOn;
+    $('resume').textContent = flyOn ? t('Continue flying') : t('Continue');
+    $('quit').hidden = flyOn;
     $('replay').hidden = !lastKill();
     $('clip').hidden = !canFilm || !lastKill();
     $('front-page').hidden = m !== 'over' || !arcade;
+    tellPaper(m === 'over' && arcade);
     $('again').hidden = inCampaign();
     $('quit').className = m === 'over' && inCampaign() ? $('resume').className : '';
     $('quit').textContent = !inCampaign() ? t('Choose a battle') : m === 'over' && !campaign.over ? t('Next mission') : t('Back to the campaign');
@@ -1256,7 +1268,7 @@ input.pads.onNote = (what, name) => {
   noted = window.setTimeout(() => el.classList.remove('on'), 4000);
 };
 const holdOn = () => {
-  if (mode === 'flying' && !studio.open && world?.outcome === 'running') show('paused');
+  if (mode === 'flying' && !studio.open && playing()) show('paused');
 };
 input.pads.onLost = holdOn;
 // With the mouse, letting go of the pointer does it.
@@ -1343,7 +1355,7 @@ $('c-restart').onclick = () => {
 $('quit').onclick = leave;
 function leave(): void {
   gains = null;
-  const counted = mode === 'over';
+  const counted = mode === 'over' || roaming();
   if (!counted) countEnd('left');
   closeWorld();
   show('menu');
@@ -1358,6 +1370,10 @@ function leave(): void {
   if (!counted && got && (got.medals.length || got.planes.length)) openMedals();
 }
 $('resume').onclick = () => {
+  if (mode === 'over' && world instanceof ArcadeWorld) {
+    world.roam();
+    if (!world.player?.alive) downFor ||= 0.001; // down when it was won: another aircraft
+  }
   audio.start();
   input.lock();
   if (touch) wholeScreen();
@@ -1572,7 +1588,7 @@ apply();
 
 // ---------- Keys ----------
 input.onLock = (on) => {
-  if (!on && mode === 'flying' && world?.outcome === 'running') show('paused');
+  if (!on && mode === 'flying' && playing()) show('paused');
 };
 input.onKey = (code) => {
   if (studio.open) return; // it has its own
@@ -2011,16 +2027,17 @@ function simulate(dt: number): void {
   if (downFor > 0) {
     downFor += dt;
     if (downFor > w.downTime) {
-      const next = w.outcome === 'running' ? w.nextPlane() : null;
+      const next = playing() ? w.nextPlane() : null;
       downFor = 0;
       if (next) {
         w.takeOver(next);
         face(next);
-        hud.announce(w.takeOverText(next), 3);
+        const text = w.takeOverText(next);
+        if (text) hud.announce(text, 3);
       } else if (w.outcome === 'running') w.outcome = 'lost';
     }
   }
-  if (w.outcome !== 'running' && mode === 'flying') {
+  if (!playing() && mode === 'flying') {
     if (!endIn) {
       endIn = 5;
       audio.music?.fanfare(w.outcome === 'won' ? 'won' : 'lost');
@@ -2079,7 +2096,7 @@ function workMenu(pad: MenuPad): void {
   } else if (open === 'controls-page' && pad.page) controls.show(pad.page > 0 ? 'keys' : 'pad');
   else if (!open && (pad.start || pad.page) && !$('menu').inert) {
     if (mode === 'menu' && pad.page) goStep(pad.page > 0 ? 'plane' : 'battle');
-    else if (pad.start) $(mode === 'paused' ? 'resume' : mode === 'over' ? 'again' : step === 'battle' ? 'to-plane' : 'fly').click();
+    else if (pad.start) $(mode === 'paused' ? 'resume' : mode === 'over' ? ($('resume').hidden ? 'again' : 'resume') : step === 'battle' ? 'to-plane' : 'fly').click();
   } else padMenu($(open ?? (mode === 'menu' ? 'menu' : 'pause')), pad);
 }
 
@@ -2110,24 +2127,61 @@ function pressPhoto(dt: number): void {
   const from = renderer.domElement, k = Math.max(press.width / from.width, press.height / from.height), w = press.width / k, h = press.height / k;
   press.getContext('2d')!.drawImage(from, (from.width - w) / 2, (from.height - h) / 2, w, h, 0, 0, press.width, press.height);
 }
-function openPaper(): void {
-  if (!(world instanceof ArcadeWorld)) return;
-  const w = world, sober = isReal(), left = w.assets.filter((a) => a.hp > 0).length, crew = w.crew ?? [];
+/** What happened to the town, and a map of it. Null where there is none. */
+function damageReport(w: ArcadeWorld): Story['harm'] {
+  if (!cities && !houses) return null;
+  const { harm } = marks, { spots } = harm, all = houses?.all() ?? [];
+  // The middle of the town, or of what has happened, with room around; as wide as the map in the paper (520 × 364).
+  const shape = 364 / 520, spread = (list: { x: number; y: number }[], of: 'x' | 'y') => { let a = Infinity, b = -Infinity; for (const s of list) [a, b] = [Math.min(a, s[of]), Math.max(b, s[of])]; return [(a + b) / 2, (b - a) / 2]; };
+  const seen = spots.length ? spots : cities || !all.length ? [{ x: 0, y: 0 }] : all;
+  const [x, wide] = spread(seen, 'x'), [y, tall] = spread(seen, 'y'), half = Math.min(battle.arcade!.radius, Math.max(spots.length ? 750 : 1100, wide + 200, (tall + 200) / shape));
+  const inside = (e: number, n: number) => Math.abs(e - x) < half + 60 && Math.abs(n - y) < half * shape + 60;
+  return {
+    plan: {
+      at: [x, y], half, spots: [...spots],
+      streets: traffic.roadsNear(x, y, half * 1.25).map((r) => ({ x: r.x, y: r.y, wide: r.lanes * (r.oneway ? 1 : 2) * 3.2 + 4 })),
+      houses: all.filter((h) => inside(h.x, h.y)).map((h) => h.corners),
+      built: (e, n) => { const roof = cities?.roofAtPoint(e, n) ?? null, g = roof === null ? null : terrain.heightAt(e, n); return g !== null && roof! > g + 3.5; },
+      sea: (e, n) => sea.isSea(e, n),
+    },
+    counts: { blast: harm.count('blast'), hit: harm.count('hit'), fire: harm.count('fire'), down: harm.count('down') },
+    points: w.harmPoints ? t('{n} points', { n: `${w.harmPoints > 0 ? '+' : '−'}${number(Math.abs(w.harmPoints))}` }) : '',
+  };
+}
+function tell(w: ArcadeWorld): Story {
+  const sober = isReal(), left = w.assets.filter((a) => a.hp > 0).length, crew = w.crew ?? [];
   const kinds: Record<WeatherId, string> = { sunny: t('Sunny'), cloudy: t('Cloudy'), low: t('Low clouds'), mist: t('Mist'), fog: t('Fog'), showers: t('Sunny showers'), rain: t('Rain'), storm: t('Thunderstorm'), snow: t('Snow') };
-  const story: Story = {
+  const harm = damageReport(w), sources = credits();
+  return {
     side: w.faction, attack: !!w.rules.strike, errand: w.quick ? undefined : w.rules.torpedoes ? 'convoy' : w.rules.base && 'raid', place: placeName(placeOf(battle)), won: w.outcome === 'won', sober, night: w.dark, kills: w.playerKills, downs: w.ownLosses, giants: w.felled.size,
     date: sober ? t(battle.date).split(' · ')[0] : new Date().toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     standing: !w.assets.length || w.rules.strike ? null : left === w.assets.length ? 'all' : left ? 'some' : 'none',
     heroes: crew.filter((c) => c.kills > 0 && c.fate !== 'lost').map((c) => c.name), lost: crew.filter((c) => c.fate === 'lost').map((c) => c.name),
     figures: [[t('Score'), number(w.score)], [t('Victories'), number(w.playerKills)], ...(w.quick ? [] : [[t('Wave'), number(w.wave)] as [string, string]]), [t('Longest combo'), `×${w.bestCombo}`]],
-    weather: `${kinds[weather.kind]}. ${w.dark ? `${phaseIcon(moonAhead())} ${t('The moon tonight.')}` : ''}`.trim(), photo: press, credits: credits(),
+    weather: `${kinds[weather.kind]}. ${w.dark ? `${phaseIcon(moonAhead())} ${t('The moon tonight.')}` : ''}`.trim(), photo: press, harm, credits: harm?.plan.streets.length && !sources.includes('OpenStreetMap') ? `${sources} · © OpenStreetMap` : sources,
   };
+}
+/** What the paper says of the game that has just ended. */
+let story: Story | null = null;
+/** At the end of a game the paper comes spinning, with the figures and what to do next beside it. */
+function tellPaper(on: boolean): void {
+  story = on && world instanceof ArcadeWorld ? tell(world) : null;
+  $('p-page').hidden = !story;
+  $('pause').classList.toggle('told', !!story);
+  $('pause').classList.toggle('spin', !!story);
+  if (story) drawFrontPage($<HTMLCanvasElement>('p-page'), story);
+}
+// Only once: not again when it comes back from photo mode.
+$('pause').addEventListener('animationend', (e) => (e.target as HTMLElement).classList.contains('sheet') && $('pause').classList.remove('spin'));
+function openPaper(): void {
+  if (!story || !(world instanceof ArcadeWorld)) return;
+  const page = story, w = world;
   let other = false;
   const draw = () => {
-    drawFrontPage($<HTMLCanvasElement>('paper-page'), story, other);
+    drawFrontPage($<HTMLCanvasElement>('paper-page'), page, other);
     $('paper-other').textContent = other ? t('Back to our paper') : t('What does the other side say?');
   };
-  $('paper-other').hidden = sober || w.quick || isDaily();
+  $('paper-other').hidden = page.sober || w.quick || isDaily();
   $('paper-other').onclick = () => {
     other = !other;
     draw();
@@ -2136,8 +2190,10 @@ function openPaper(): void {
   $('paper').hidden = false;
   $('paper-close').focus();
 }
-$('front-page').onclick = openPaper;
-$('paper-save').onclick = () => keep($<HTMLCanvasElement>('paper-page'), `${battle.id}-${stamp()}-front-page`, touch);
+$('p-page').onclick = openPaper;
+const savePaper = (page: string) => keep($<HTMLCanvasElement>(page), `${battle.id}-${stamp()}-front-page`, touch);
+$('front-page').onclick = () => savePaper('p-page');
+$('paper-save').onclick = () => savePaper('paper-page');
 $('paper-close').onclick = () => {
   $('paper').hidden = true;
   $('front-page').focus();

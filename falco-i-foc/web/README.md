@@ -83,7 +83,7 @@ green when the crew can do the rest (not with realistic flight: there it runs st
 freighters are sunk or in port; more than three in port (five in endless) and the battle is lost. The escort doesn't count.
 
 **Large quick fights** have up to 100 aircraft in the air; the rest arrive in flights as others fall. The losing team takes a
-bit less damage, so that even fights stay close.
+bit less damage, so that even fights stay close. After a victory you can go on flying over the place for as long as you like.
 
 **Upgrades**: after each wave of a mission or endless battle you choose one of three (`src/upgrades.ts`), by
 mouse, keys 1 to 3 or gamepad, while the battle waits. They last until the game ends, also with your next aircraft.
@@ -181,7 +181,10 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 
 **The front** (`src/front.ts`). Each of the eight mission places belongs to one side; winning or losing a mission there can change it.
 
-**The front page** (`src/newspaper.ts`). After a battle, a made-up newspaper tells it, with a photo; and the other side's paper tells it its own way.
+**The front page** (`src/newspaper.ts`). After a battle, a made-up newspaper tells it, with a photo; and the other side's paper tells it its own way. It comes spinning as soon as the game ends, with the figures and the buttons beside it; *Save the picture* keeps it, and a click opens it large.
+Over a town it has a damage report with a map (`src/cityplan.ts`): explosions, fires, and buildings damaged or destroyed (`src/harm.ts`). That damage counts for the score during the battle: against whoever defends, for whoever attacks, and for nobody in a free for all.
+
+**Crashes.** Flying into the ground, the water, a building or an airship destroys the aircraft, for everyone. Only a touch that is almost level scrapes along, with damage (`SCRAPE` in `src/arcade.ts`).
 
 **Vapour trails** behind aircraft high up, and **birds** (`src/birds.ts`) that fly off when an aircraft comes near.
 
