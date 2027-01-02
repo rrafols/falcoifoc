@@ -67,6 +67,12 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
 6. **Castles and monasteries** (`public/sights.json`, `node scripts/build-sights.mjs <folder>`): to be found by flying within 700 m of them, less than
    1,000 m above the ground. Orange in the view and on the minimap, green once found; the browser remembers them. Key B makes a route over the
    eight nearest ones left. Their places and names are OpenStreetMap's too; some are only a few stones.
+7. **Castles in 3D** (`public/castles/`, `python3 scripts/build-castles.py <folder>`): the shape of Cardona's, half a metre fine, from the ICGC's LiDAR,
+   which the terrain takes instead of its own heights. The photo lies on roofs and yards; steep faces are painted as stone, as neither the
+   photo nor the laser see them: gates and windows are missing.
+8. **Power lines** (`src/power.ts`, `public/power.bin`, `node scripts/build-power.mjs <folder>`): about 48,800 pylons and poles where OpenStreetMap has
+   them, and their wires up to 5 km away. Their size and shape are usual ones for their voltage, or for the distance between them where
+   the map has no voltage. Flying under the wires of a line of pylons is noticed; they don't stop the aircraft.
 
 The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. Web Mercator tile vertices are projected into it.
 

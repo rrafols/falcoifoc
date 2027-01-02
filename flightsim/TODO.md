@@ -39,8 +39,9 @@ Done 2026-12-11 (`src/cities.ts`, see README). Possible improvements:
 One at a time, each tried by a person before the next. Counts are of Catalonia, 2027-01-02.
 
 - [x] **Names of peaks and places** (flight sim).
-- [ ] **Castles and monasteries** (flight sim): written, to be tried.
-- [ ] **Power lines** (both): 31,409 pylons. In combat not where the photos are of 1956.
+- [x] **Castles and monasteries** (flight sim).
+- [ ] **Castles in 3D** (flight sim): Cardona, to be tried. Then some 25 more: a line each in `scripts/build-castles.py`. Walls and trees could be told apart better.
+- [ ] **Power lines** (both): in the flight sim, to be tried. Then in combat, but not where the photos are of 1956.
 - [ ] **Woods, crops and fields** (both): trees beyond the areas made from LiDAR, vineyards in rows, fires only where there is forest.
 - [ ] **Airfields** (both): 38 aerodromes, 60 runways. For taking off and landing.
 - [ ] **Rivers and reservoirs** (both): water inland.

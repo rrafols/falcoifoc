@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Aircraft, BOOST } from './aircraft';
 import { Input } from './input';
-import { Terrain, terrainUniforms } from './terrain/terrain';
+import { MOST_CASTLES, Terrain, terrainUniforms } from './terrain/terrain';
 import { Cities, cityLight } from './cities';
 import { Lamps } from './lamps';
 import { Turbines } from './turbines';
@@ -117,6 +117,20 @@ interface RegionManifest {
   copc?: string; // absent in the GitHub Pages build (too large to host)
 }
 
+/** Castles in 3D (scripts/build-castles.py): the terrain takes their shape, half a metre fine. */
+async function loadCastles(): Promise<DemRegion[]> {
+  const base = `${import.meta.env.BASE_URL}castles/`;
+  const list = (await (await fetch(`${base}index.json`)).json()) as (Omit<DemRegion, 'data'> & { base: number; stone: string })[];
+  return Promise.all(list.slice(0, MOST_CASTLES).map(async ({ base: low, stone, ...c }, i) => {
+    const packed = (await fetch(`${base}${c.name}.bin`)).body!;
+    const cm = new Int16Array(await new Response(packed.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const e = (c.width * c.resolution) / 2, n = (c.height * c.resolution) / 2;
+    terrainUniforms.uCastles.value[i].set(c.originE + e - WORLD_ORIGIN[0], c.originN - n - WORLD_ORIGIN[1], e, n);
+    terrainUniforms.uStone.value[i].set(stone);
+    return { ...c, data: Float32Array.from(cm, (v) => low + v / 100) };
+  }));
+}
+
 async function loadRegions() {
   let manifest: RegionManifest[] = [];
   try {
@@ -156,7 +170,8 @@ async function loadRegions() {
       console.warn(`Region ${r.name}: point cloud unavailable`, err);
     }
   }
-  terrain.setRegions(dems);
+  // First, so that they win over a region around them.
+  terrain.setRegions([...(await loadCastles().catch((err) => (console.warn('Castles in 3D unavailable', err), []))), ...dems]);
   regionNames = there.map((r) => ({ name: r.name, b: r.bounds }));
   minimap.regions = regionNames;
 }
