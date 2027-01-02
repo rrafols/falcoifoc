@@ -240,7 +240,7 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/clip.ts` | The last kill as an MP4: the replay drawn picture by picture, with its sound, credits and the name of the game |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
 | `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats |
-| `src/lighthouses.ts` | The lighthouses: places, shapes, colours, rhythms and beams (`LIGHTHOUSES`) |
+| `src/lighthouses.ts` | The lighthouses seen from the battles, and their light; places, shapes and rhythms are in `shared/lighthouses.ts` |
 | `src/audio.ts` | What is heard, from where and how loud: engines with Doppler, guns by calibre, near and far explosions |
 | `src/music.ts` | The conductor: plays the score, and more instruments join in as the fight heats up |
 | `src/sound/` | Every sound, calculated in a worker when the page opens: `effects.ts`, `engines.ts`, `orchestra.ts`, and the music as written in `score.ts`. `npm run listen` records it all in WAV files |
@@ -328,7 +328,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../../NOTICE
 - Façades of Barcelona up close (`public/facades/`, `src/facades.ts`): walls after the outlines, floors and dates © Dirección General del Catastro (INSPIRE buildings, transformed), heights from the LiDAR, colours from the ICGC's 3D city; windows, balconies and shops are invented after the age of each house. By night the lit windows are theirs.
   `python3 scripts/build-facades.py` makes the walls and `node scripts/facade-colours.mjs` the colours: after new walls, take the colours again. For some square kilometres only, see the top of `build-facades.py`.
 - Streets up close (`src/streets.ts`): along the same roads as the cars, © OpenStreetMap contributors; markings are invented. L'Hospitalet, that the 3D city doesn't have, is made like Vilanova (`build-towns.py hospitalet`, `scripts/city-cover.mjs`), as it is today.
-- The lighthouses are modelled in `src/lighthouses.ts`: places from OpenStreetMap, heights and rhythms from the lists of lights, and shapes after photos. Battles of the war over old photos only have those that were already there, and dark; the height of the ground under each is written there too.
+- The lighthouses are modelled in `shared/lighthouses.ts`, for the flight simulator too, which has more of them (here, only those with `game`, that can be seen from the battles): places from OpenStreetMap, heights and rhythms from the lists of lights, and shapes after photos. Battles of the war over old photos only have those that were already there, and dark; the height of the ground under each is written there too.
 - The Sagrada Família, the Columbus monument, Montjuïc castle and the harbour cable car are modelled in `src/landmarks.ts`, on the places that the LiDAR gives them. `?fronts=0` leaves out façades, streets and landmarks, to compare.
 - Street lamps and night traffic: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
   `node scripts/build-roads.mjs` makes `public/roads/` (all the roads for cars), and `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.

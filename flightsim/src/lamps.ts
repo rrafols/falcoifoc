@@ -3,6 +3,7 @@
 // the horizon, and what the nearest ones throw on the ground and on the walls (for the shaders of terrain.ts and cities.ts).
 import * as THREE from 'three';
 import { lite } from './device';
+import { isLighthouse } from './lighthouses';
 import { turbineSize } from './turbines';
 import { ATMOSPHERE_GLSL, skyTime, uAtm } from './sky';
 
@@ -241,7 +242,10 @@ export class Lamps extends THREE.Group {
     return [x * SQUARE - this.origin[0], y * SQUARE - this.origin[1]];
   }
   private patch(name: string, data: Uint32Array, far: boolean): Patch {
-    const [x, y] = this.corner(name), at = new Float32Array(data.length * 3), kinds = new Uint8Array(data.length);
+    const [x, y] = this.corner(name);
+    // Those with a model shine on their own (lighthouses.ts).
+    data = data.filter((l) => l >>> 28 !== 15 || !isLighthouse((l & 16383) + x + this.origin[0], ((l >>> 14) & 16383) + y + this.origin[1]));
+    const at = new Float32Array(data.length * 3), kinds = new Uint8Array(data.length);
     data.forEach((l, i) => {
       at.set([l & 16383, (l >>> 14) & 16383, -1e4], i * 3);
       kinds[i] = l >>> 28;
