@@ -39,6 +39,8 @@ export class Minimap {
   /** Active route (world frame) and the index of the next waypoint. */
   route: { x: number; y: number }[] = [];
   routeIndex = 0;
+  /** Castles and churches (world frame): orange, or green once found. */
+  sights: { x: number; y: number; found?: boolean }[] = [];
 
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -191,6 +193,17 @@ export class Minimap {
       c.fill();
       c.stroke();
     }
+
+    if (z >= 10)
+      for (const g of this.sights) {
+        const [px, py] = this.toPx(g.x, g.y);
+        if (Math.hypot(px - cx, py - cy) > r) continue;
+        c.fillStyle = g.found ? '#2ea043' : '#e8702a';
+        c.strokeStyle = '#fff';
+        c.lineWidth = 1;
+        c.fillRect(px - cx - 3, py - cy - 3, 6, 6);
+        c.strokeRect(px - cx - 3, py - cy - 3, 6, 6);
+      }
 
     // Route: dashed line through the waypoints, next one highlighted.
     if (this.route.length) {

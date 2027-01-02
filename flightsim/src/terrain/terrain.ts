@@ -20,6 +20,7 @@ const ROOT_Z = 7;
 // Catalonia, Aragon, Valencia, the Balearic Islands, Andorra and the south of France.
 const AREA = { west: -2.2, east: 5.0, south: 38.5, north: 44.2 };
 
+export const MOST_CASTLES = 32;
 /** Uniforms shared by every terrain tile: towns with a 3D city mesh loaded (x, y, radius, fade). */
 export const terrainUniforms = {
   uCities: { value: Array.from({ length: 40 }, () => new THREE.Vector4()) },
@@ -30,6 +31,9 @@ export const terrainUniforms = {
   uMaskRect: { value: new THREE.Vector3() },
   /** 1 = wireframe view (key X): draw the tile grid as lines, nothing under city meshes. */
   uWire: { value: 0 },
+  /** Castles (main.ts): middle x, y and half their size (m); and the colour of their stone, by which their steep faces are painted. */
+  uCastles: { value: Array.from({ length: MOST_CASTLES }, () => new THREE.Vector4()) },
+  uStone: { value: Array.from({ length: MOST_CASTLES }, () => new THREE.Color()) },
 };
 
 /** Per-tile uniforms. */
@@ -88,6 +92,10 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       uniform sampler2D uCityMask;
       uniform vec3 uMaskRect;
       uniform float uWire;
+      #ifdef CASTLE
+      uniform vec4 uCastles[CASTLE];
+      uniform vec3 uStone[CASTLE];
+      #endif
       uniform float uSeg;
       uniform float uTime;
       uniform float uMorph;
@@ -209,6 +217,24 @@ function patchTerrain(shader: THREE.WebGLProgramParametersWithUniforms, seg: num
       '#include <normal_fragment_begin>',
       `vec2 nxy = normalXY(uNormals, vMapUv);
       if (uMorph < 1.0) nxy = mix(normalXY(uParentNormals, parentUv), nxy, uMorph);
+      #ifdef CASTLE
+      // The photo is taken from above: on a wall it would be a smear. Stone instead, in rows of blocks.
+      // Of the triangle itself too, or the roof would run down the top of its walls.
+      vec3 face = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+      float upright = max(smoothstep(0.5, 0.36, sqrt(max(1.0 - dot(nxy, nxy), 0.0))), smoothstep(0.55, 0.42, abs(face.z)));
+      float rows = fwidth(vWorldPos.z) / 0.55;
+      if (upright > 0.0) for (int i = 0; i < CASTLE; i++) {
+        vec2 off = abs(vWorldPos.xy - uCastles[i].xy);
+        if (any(greaterThan(off, uCastles[i].zw))) continue;
+        float row = vWorldPos.z / 0.55, side = abs(face.x) > abs(face.y) ? vWorldPos.y : vWorldPos.x, along = side / 1.1 + 0.5 * mod(floor(row), 2.0);
+        float seen = 1.0 - smoothstep(0.25, 0.7, rows);
+        float block = hash(vec2(floor(row), floor(along))) - 0.5, joint = smoothstep(0.1, 0.03, min(fract(row), 1.0 - fract(row)));
+        float worn = sin(side * 0.31 + sin(vWorldPos.z * 0.43)) * sin(vWorldPos.z * 0.37 + side * 0.07);
+        vec3 stone = uStone[i] * (1.0 + seen * (0.28 * block - 0.17 * joint) + 0.07 * worn);
+        diffuseColor.rgb = mix(diffuseColor.rgb, stone, upright);
+        break;
+      }
+      #endif
       // Snow lies where it is flat, in patches; rain darkens the ground.
       diffuseColor.rgb *= 1.0 - 0.28 * uAtm[3].z;
       if (uAtm[3].y > 0.0 && water < 1.0) {
@@ -652,7 +678,9 @@ export class Terrain extends THREE.Group {
       if (t.inLidar && t.z >= 14) t.seg = 64;
       else if (fine) t.seg = t.z < 15 ? 32 : t.z <= 17 ? 64 : 32;
       else t.seg = t.z <= 17 ? 32 : t.z === 18 ? 16 : 8;
-      const nres = t.z <= 14 ? 256 : t.inLidar || fine ? (t.z <= 17 ? 128 : 64) : Math.max(8, 256 >> (t.z - 14));
+      // A castle, half a metre fine.
+      if (t.lidarRes < 1 && t.z >= 19) t.seg = 128;
+      const nres = t.z <= 14 ? 256 : t.lidarRes < 1 && t.z >= 18 ? 128 : t.inLidar || fine ? (t.z <= 17 ? 128 : 64) : Math.max(8, 256 >> (t.z - 14));
       const [built, bitmap] = await Promise.all([this.buildMesh(t, t.seg, nres, abort.signal), this.loadPhoto(t, abort.signal)]);
       if (!bitmap && t.parent && t.z > 12 && t.parent.uniforms?.uNoPhoto.value === 0) {
         // The photos end at the parent's zoom: keep showing it.
@@ -727,9 +755,10 @@ export class Terrain extends THREE.Group {
     };
 
     const mat = new THREE.MeshLambertMaterial({ map: photo, side: THREE.DoubleSide });
+    if (t.lidarRes < 1) mat.defines = { ...mat.defines, CASTLE: MOST_CASTLES };
     const uniforms = t.uniforms;
     mat.onBeforeCompile = (shader) => patchTerrain(shader, seg, uniforms);
-    mat.customProgramCacheKey = () => 'terrain-v7';
+    mat.customProgramCacheKey = () => 'terrain-v8';
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true; // the aircraft's
     mesh.position.set(built.center[0], built.center[1], 0);

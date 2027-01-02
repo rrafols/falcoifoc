@@ -27,8 +27,8 @@ await build({
   build: { outDir: out, emptyOutDir: true },
 });
 
-// 3D city index, towns without one, and the lights at night.
-for (const dir of ['cities', 'towns', 'lamps']) await fs.cp(path.join(root, 'public', dir), path.join(out, dir), { recursive: true });
+// 3D city index, towns without one, the lights at night, castles, names and power lines.
+for (const dir of ['cities', 'towns', 'lamps', 'castles', 'names.json', 'sights.json', 'history.json', 'power.bin']) await fs.cp(path.join(root, 'public', dir), path.join(out, dir), { recursive: true });
 
 // LiDAR regions: elevation models only (no point clouds), if small enough.
 const kept = [];

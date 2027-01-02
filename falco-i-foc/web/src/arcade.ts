@@ -33,6 +33,7 @@ import { warmTorn } from './planes/torn';
 import type { Terrain } from './terrain/terrain';
 import { Loadout, type Upgrade } from './upgrades';
 import { Post, SHELL } from './post';
+import type { Power } from './power';
 import { Searchlights } from './searchlights';
 import { Stalk } from './stalk';
 import type { WeatherRules } from './weather';
@@ -774,6 +775,8 @@ export class ArcadeWorld extends World {
   /** Points multiplier of the chosen difficulty. */
   readonly factor: number;
   readonly assets: Asset[];
+  /** The player is flying into a power line. */
+  wiresAhead = false;
   missiles = MISSILES;
   readonly bosses = new Map<Plane, Boss>();
   /** Fighters launched by each carrier airship, and when the next ones leave. */
@@ -860,6 +863,7 @@ export class ArcadeWorld extends World {
     /** Height of the ground or of the roofs. */
     private surface: (x: number, y: number) => number | null,
     private marks: Marks | null = null,
+    private power: Power | null = null,
   ) {
     super(battle, BLUE, choice.plane, { enemy: choice.skill, friend: battle.arcade!.mode === 'quick' ? FRIENDS : 0.55 }, terrain, origin, teams[BLUE], effects, events);
     this.real = !!choice.realistic;
@@ -942,6 +946,10 @@ export class ArcadeWorld extends World {
 
   override ground(x: number, y: number): number | null {
     return this.surface(x, y);
+  }
+  override floor(x: number, y: number): number | null {
+    const g = this.ground(x, y);
+    return g === null || !this.power ? g : Math.max(g, this.power.topAt(x, y));
   }
   get comboTime(): number {
     return this.combo > 1 ? this.comboLeft / (COMBO_TIME + this.loadout.mods.combo) : 0;
@@ -2396,6 +2404,29 @@ export class ArcadeWorld extends World {
     this.rammed = false;
     if (this.player?.alive && (p === this.player || q === this.player)) this.events.bounced?.();
   }
+  /** Power lines: a pylon brings down whoever flies into it; a wire breaks, and costs part of a wing or more. */
+  private touchWires(dt: number): void {
+    const me = this.player;
+    this.wiresAhead = !!me?.alive && !this.post && this.power!.ahead(me.pos, me.vel, 3.5);
+    for (const p of this.planes) {
+      if (!p.alive || p.fixed || this.bossOf(p) || (p === this.player && this.safe) || this.time - (this.lastBump.get(p) ?? -9) < 0.4) continue;
+      const hit = this.power!.strike(p, dt);
+      if (!hit) continue;
+      this.lastBump.set(p, this.time);
+      for (let i = 0; i < (hit.thick ? 5 : 2); i++) this.effects.spark(hit.at, tmp.copy(p.vel).multiplyScalar(0.3 + 0.12 * i).clone());
+      this.events.sound('struck', hit.at);
+      this.snagged = true;
+      if (hit.what === 'pylon') this.fails(p, hit.wing && Math.abs(hit.where) > p.spec.span * 0.12 ? (hit.where > 0 ? 'wingL' : 'wingR') : !hit.wing && hit.where < -p.spec.length * 0.22 ? 'tail' : 'fatal', null);
+      else {
+        // A heavier aircraft suffers less.
+        this.knock(p, hit.wing, hit.where, (hit.what === 'pole' ? 1 : hit.thick ? 0.7 : 0.4) * (p.speed / 110) * (0.8 + Math.random() * 0.4) * Math.min(1, (12 / p.spec.span) ** 1.5), null);
+        // It pulls that side back.
+        if (p.alive) p.deflect(tmp.copy(p.fwd).addScaledVector(p.left, hit.wing ? Math.sign(hit.where) * 0.1 : 0).normalize(), hit.thick ? 0.8 : 0.9);
+      }
+      this.snagged = false;
+      if (p === this.player && p.alive) this.events.bounced?.();
+    }
+  }
   /** A blow to a wing or to the fuselage, `where` metres to the left or forward; 1 = enough to tear it off. */
   private knock(p: Plane, wing: boolean, where: number, share: number, by: Plane | null): void {
     const d = this.damages.get(p)!, { span, length } = p.spec;
@@ -2722,6 +2753,7 @@ export class ArcadeWorld extends World {
     if (this.fighting && this.quick) this.arrive();
     this.suffer(dt);
     this.collide(dt);
+    if (this.power) this.touchWires(dt);
     if (this.real) this.strainOf(dt);
     this.flying.step(dt);
     this.debris.step(dt, (x, y) => this.ground(x, y));

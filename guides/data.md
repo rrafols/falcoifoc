@@ -19,7 +19,7 @@ web services beyond warning that exceptionally heavy use may be slowed or blocke
 |---|---|---|
 | LiDAR territorial v3r1 (2021–2023) | ICGC, `datacloud.icgc.cat`; LiDAR territorial is CC BY 4.0, as [its page](https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/LiDAR-Territorial) says | flightsim LiDAR regions; heights of trees, roofs and façades in combat; roofs and trees of Vilanova in flightsim |
 | Orthophotos, topographic map tiles | ICGC WMTS, `geoserveis.icgc.cat` | flightsim terrain and minimap |
-| Streets, stadiums, monuments, airports (lights at night); in combat also roads, railways and shorelines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); extract by Geofabrik (flightsim), Overpass API (combat) | flightsim, combat, ios |
+| Streets, stadiums, monuments, airports (lights at night); names of peaks and places (flightsim); in combat also roads, railways and shorelines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); extract by Geofabrik (flightsim), Overpass API (combat) | flightsim, combat, ios |
 | Photo-textured 3D city models (3D Tiles) | ICGC, `geoserveis.icgc.cat/servei/catalunya/ciutats/3dtiles` | flightsim, combat |
 | Elevation model of Catalonia, 5 m (terrain-RGB tiles) | ICGC, `tilemaps.icgc.cat` (`terreny-5m-30m-rgb-extent`) | flightsim terrain; a few patches in combat |
 | Orthophotos of France | IGN France, [Géoplateforme](https://geoservices.ign.fr/), Licence Ouverte 2.0 | flightsim terrain in France |
@@ -61,6 +61,11 @@ Run in `flightsim/`.
 | `public/cities/` | `node scripts/build-cities.mjs` | ICGC, index of the 3D cities |
 | `public/lamps/` | `node scripts/build-lamps.mjs <folder>` | OpenStreetMap, extract by Geofabrik (280 MB) |
 | `public/towns/` | `python3 scripts/build-town.py vilanova <folder> --download` | Cadastre, and ICGC LiDAR (27 tiles, 8 GB) |
+| `public/history.json` | `node scripts/build-history.mjs <folder>` | Wikipedia (CC BY-SA 4.0), Wikidata and Wikimedia Commons, for the places of `sights.json`; some ten minutes, for they want few requests |
+| `public/names.json` | `node scripts/build-names.mjs <folder>` | The same extract of OpenStreetMap |
+| `public/sights.json` | `node scripts/build-sights.mjs <folder>` | The same extract, after `build-names.mjs` |
+| `public/power.bin` | `node scripts/build-power.mjs <folder>` | The same extract, after `build-names.mjs` |
+| `public/castles/` | `python3 scripts/build-castles.py <folder>` | ICGC LiDAR, about 300 MB per km² |
 | `public/regions/` (**not in the repository**) | `scripts/build-region.sh` | ICGC LiDAR, about 370 MB per km² |
 
 The LiDAR regions, Pedraforca and Vilanova, are several GB, so git ignores them, their tiles (`*.laz`) and `flightsim/.cache/`. Without them the
@@ -83,6 +88,7 @@ Run in `falco-i-foc/web/`. All of it is in the repository.
 | `roads/` | `node scripts/build-roads.mjs [folder [places…]]` | OpenStreetMap |
 | `lamps/`, and `src/floodlit.ts` | `node scripts/build-lamps.mjs [folder [places…]]` | OpenStreetMap |
 | `rails/` | `node scripts/build-rails.mjs [folder]` | OpenStreetMap |
+| `power/` | `node scripts/build-power.mjs [mallorca.bin]` | `flightsim/public/power.bin`; Mallorca, from `flightsim/scripts/build-power.mjs` with the map of the Balearic Islands |
 | `water/` | `python3 scripts/build-water.py <place> <folder>` | OpenStreetMap, answers of Overpass |
 | `towns/` | `python3 scripts/build-towns.py <place> …` | Cadastre and LiDAR |
 | `trees/` | `scripts/build-trees.sh`, then `python3 scripts/build-trees.py <place> …` | Open Data BCN and LiDAR |

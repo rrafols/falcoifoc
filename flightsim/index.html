@@ -10,6 +10,23 @@
         font: 12px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif; }
       #app { position: fixed; inset: 0; }
       canvas { display: block; outline: none; }
+      #names { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+      #names > div { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 0.3s; }
+      #names > .in { opacity: 1; }
+      /* A thin line down to the place. */
+      #names > div::after { content: ''; position: absolute; left: 0; bottom: 0; width: 1px; height: 16px; background: rgba(255,255,255,0.75); }
+      #names span { position: absolute; bottom: 17px; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.15; font-weight: 600;
+        text-shadow: 0 0 3px rgba(0,0,0,0.9), 0 1px 2px rgba(0,0,0,0.9); }
+      #names small { display: block; font-weight: 400; font-size: 10px; }
+      #names .city span { font-size: 16px; }
+      #names .town span { font-size: 13px; }
+      #names .hamlet span { font-size: 11px; font-weight: 400; }
+      #names .peak span { color: #ffe3b0; }
+      #names .castle span, #names .church span { color: #ffb38a; }
+      #names .castle span::before { content: '♜ '; }
+      #names .church span::before { content: '✝\FE0E '; }
+      #names .found span { color: #a5e8ae; }
+      #names .found span::after { content: ' ✓'; }
       .panel { position: fixed; background: rgba(12, 18, 26, 0.62); border: 1px solid rgba(255,255,255,0.12);
         border-radius: 6px; padding: 8px 10px; backdrop-filter: blur(4px); }
       .mono { font-variant-numeric: tabular-nums; white-space: pre; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -26,7 +43,7 @@
       #help h3 { margin: 0 0 6px; }
       #lidar { color: #7ee787; }
       #city { color: #79c0ff; }
-      #minimap { left: 10px; bottom: 74px; padding: 4px; }
+      #minimap { left: 10px; bottom: 100px; padding: 4px; }
       #minimap canvas { width: 220px; height: 220px; border-radius: 4px; display: block; cursor: ns-resize; }
       #minimap .bar { display: flex; gap: 4px; margin-top: 4px; }
       #minimap button { flex: 1; background: #1e2a36; color: #eef3f8; border: 1px solid #3a4a5a; border-radius: 3px;
@@ -35,27 +52,45 @@
       #routehud { top: 72px; left: 50%; transform: translateX(-50%); pointer-events: none; color: #ffd58a; text-align: center; }
       #routehud b { color: #fff; }
       #toast { top: 26%; left: 50%; transform: translateX(-50%); pointer-events: none; text-align: center; font-size: 15px; line-height: 1.5; padding: 10px 18px; }
+      #card { top: 86px; right: 10px; width: 400px; box-sizing: border-box; max-height: calc(100vh - 424px); min-height: 180px; overflow-y: auto; font-size: 13px; }
+      #card[hidden] { display: none; }
+      #card h3 { margin: 6px 0 2px; font-size: 15px; }
+      #card p { margin: 5px 0; line-height: 1.38; }
+      #card a { color: #8ecbff; }
+      #card figure { margin: 0; }
+      #card img { display: block; width: 100%; height: 130px; object-fit: cover; border-radius: 4px; background: #1e2a36; }
+      #card figcaption { font-size: 10px; color: #c9d4df; margin-top: 2px; }
+      #card small { color: #c9d4df; }
+      #card button { background: #1e2a36; color: #eef3f8; border: 1px solid #3a4a5a; border-radius: 3px; font: 11px system-ui, sans-serif; padding: 1px 6px; cursor: pointer; }
+      #card button[aria-pressed=true] { background: #33506b; }
+      #card > button { position: absolute; top: 12px; right: 14px; font-size: 14px; }
       #goto { top: 26%; left: 50%; transform: translateX(-50%); width: min(460px, 90vw); box-sizing: border-box; margin: 0; }
       #goto div { display: flex; gap: 6px; margin-top: 4px; }
       #goto input { flex: 1; min-width: 0; background: #1e2a36; color: #eef3f8; border: 1px solid #3a4a5a; border-radius: 3px; padding: 5px 7px; font: 13px ui-monospace, Menlo, monospace; }
       #goto button { background: #1e2a36; color: #eef3f8; border: 1px solid #3a4a5a; border-radius: 3px; padding: 0 12px; cursor: pointer; }
       #goto small { display: block; margin-top: 5px; color: #c9d4df; }
       #goto #goto-error { color: #ffb4a8; }
-      #goto[hidden], #goto [hidden] { display: none; }
+      #goto #goto-names { flex-direction: column; gap: 2px; }
+      #goto #goto-names button { text-align: left; padding: 4px 8px; }
+      #goto #goto-names button[aria-selected=true] { background: #33506b; }
+      #goto[hidden], #goto [hidden] { display: none !important; }
       #compass { top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none; font-size: 14px; letter-spacing: 1px; }
     </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="names"></div>
     <div id="flight" class="panel mono"></div>
     <div id="compass" class="panel mono"></div>
     <div id="routehud" class="panel mono" hidden></div>
     <div id="toast" class="panel" hidden></div>
+    <aside id="card" class="panel" aria-live="polite" hidden></aside>
     <form id="goto" class="panel" hidden>
       <label for="goto-text">Go to a location</label>
-      <div><input id="goto-text" autocomplete="off" spellcheck="false" placeholder="41.2106, 1.6581" /><button>Go</button><button type="button" id="goto-close">Close</button></div>
+      <div><input id="goto-text" autocomplete="off" spellcheck="false" placeholder="Puigmal, Ripoll, or 41.2106, 1.6581" /><button>Go</button><button type="button" id="goto-close">Close</button></div>
+      <div id="goto-names" role="listbox" hidden></div>
       <small id="goto-error" role="alert" hidden></small>
-      <small>Paste what <b>L</b> copies, coordinates (latitude, longitude, and if you like altitude and heading) or a Google Maps link</small>
+      <small>Type the name of a peak, castle, town or village of Catalonia, or paste what <b>L</b> copies, coordinates (latitude, longitude, and if you like altitude and heading) or a Google Maps link</small>
     </form>
     <div id="where" class="panel mono"></div>
     <div id="perf" class="panel mono"></div>
@@ -71,6 +106,7 @@
     <div id="menu" class="panel">
       <label>Go to <select id="place"></select></label>
       <label>Guided route <select id="route"><option value="">— none —</option></select></label>
+      <label title="Castles, monasteries and churches, found by flying over them">Castles found <span id="found">…</span></label>
       <label>Weather <select id="weather">
         <option value="clear">Clear</option>
         <option value="sunny">Sunny, some clouds</option>
@@ -93,6 +129,8 @@
       <label title="Lowers resolution and detail when the frame rate drops, and raises them again">Auto quality <input id="auto" type="checkbox" checked /></label>
       <label>LiDAR trees &amp; buildings <input id="points" type="checkbox" checked /></label>
       <label>3D cities (ICGC) <input id="cities" type="checkbox" checked /></label>
+      <label>Power lines <input id="power" type="checkbox" checked /></label>
+      <label>Names of places <input id="show-names" type="checkbox" checked /></label>
       <label>Invert pitch <input id="invert" type="checkbox" /></label>
       <label id="statistics-row" hidden>Visit statistics <input id="statistics" type="checkbox" title="Google Analytics" /></label>
     </div>
@@ -102,10 +140,10 @@
       <kbd>W</kbd><kbd>S</kbd> throttle · <kbd>Shift</kbd> turbo ×4 · <kbd>Space</kbd> super turbo ×32 (press again to stop)<br />
       <kbd>C</kbd> camera (chase · cockpit · cinematic) · scroll = chase distance<br />
       Click the view to fly with the mouse (<kbd>Esc</kbd> releases) · gamepad works too<br />
-      <kbd>R</kbd> start/stop route 1 (follow the arrow) · <kbd>N</kbd> skip waypoint · <kbd>F</kbd> screenshot · <kbd>L</kbd> copy position (or <code>where()</code> in the console) · <kbd>G</kbd> go to a position<br />
+      <kbd>R</kbd> start/stop route 1 (follow the arrow) · <kbd>N</kbd> skip waypoint · <kbd>F</kbd> screenshot · <kbd>L</kbd> copy position (or <code>where()</code> in the console) · <kbd>B</kbd> route to the nearest castles and monasteries you haven’t found: fly low over them · <kbd>I</kbd> history of the nearest one · <kbd>G</kbd> go to a peak, a castle, a town or a position · <kbd>K</kbd> names on or off<br />
       <kbd>V</kbd> weather · <kbd>T</kbd> time of day · climb above the clouds to find the sun<br />
       <kbd>X</kbd> wireframe · <kbd>M</kbd> map (red = you, yellow = camera view, green = LiDAR regions, blue = 3D cities and towns) · <kbd>P</kbd> pause · <kbd>H</kbd> this help · no crashes: you skim over the ground<br />
-      <small>Terrain: ICGC 5 m elevation model, <a style="color:#8ecbff" href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a> (IGN Spain, IGN France) outside it · ICGC LiDAR surface models (Pedraforca 2 m, Vilanova 1 m) · 3D city models, imagery © ICGC · buildings of Vilanova: outlines © Dirección General del Catastro, roofs and trees from LiDAR © ICGC · imagery in France © IGN · lights at night from <a style="color:#8ecbff" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a style="color:#8ecbff" href="../privacy.html" target="_blank" rel="noopener">Privacy</a> · <span id="version">Version %VERSION%</span></small>
+      <small>Terrain: ICGC 5 m elevation model, <a style="color:#8ecbff" href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a> (IGN Spain, IGN France) outside it · ICGC LiDAR surface models (Pedraforca 2 m, Vilanova 1 m) · 3D city models, imagery © ICGC · buildings of Vilanova: outlines © Dirección General del Catastro, roofs and trees from LiDAR © ICGC · imagery in France © IGN · history of castles from Wikipedia and Wikimedia Commons · names, power lines and lights at night from <a style="color:#8ecbff" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a style="color:#8ecbff" href="../privacy.html" target="_blank" rel="noopener">Privacy</a> · <span id="version">Version %VERSION%</span></small>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
