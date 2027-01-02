@@ -61,6 +61,7 @@ Run in `flightsim/`.
 | `public/cities/` | `node scripts/build-cities.mjs` | ICGC, index of the 3D cities |
 | `public/lamps/` | `node scripts/build-lamps.mjs <folder>` | OpenStreetMap, extract by Geofabrik (280 MB) |
 | `public/names.json` | `node scripts/build-names.mjs <folder>` | The same extract of OpenStreetMap |
+| `public/sights.json` | `node scripts/build-sights.mjs <folder>` | The same extract, after `build-names.mjs` |
 | `public/regions/` (**not in the repository**) | `scripts/build-region.sh` | ICGC LiDAR, about 370 MB per km² |
 
 The LiDAR regions, Pedraforca and Vilanova, are several GB, so git ignores them, their tiles (`*.laz`) and `flightsim/.cache/`. Without them the

@@ -2,12 +2,17 @@
 // picture, not part of it: so they stay sharp, and out of screenshots. The ones that matter most are seen from farthest.
 import * as THREE from 'three';
 
-type Kind = 'city' | 'town' | 'village' | 'hamlet' | 'peak';
+type Kind = 'city' | 'town' | 'village' | 'hamlet' | 'peak' | 'castle' | 'church';
 /** As in scripts/build-names.mjs. */
+/** As in scripts/build-sights.mjs. */
+const SIGHTS: Kind[] = ['castle', 'church'];
 const KINDS: Kind[] = ['city', 'town', 'village', 'hamlet', 'peak'];
 const MOST = 26, CANDIDATES = 90;
 /** Samples of the ground between the camera and a place, to know whether a hill hides it; and how many places to look at in a frame. */
 const STEPS = 28, LOOKS = 5;
+
+/** A castle is found from this near (m), and no higher over the ground. */
+const CLOSE = 700, LOW = 1000, FOUND = 'flightsim-found';
 
 type HeightAt = (x: number, y: number) => number | null;
 
@@ -27,6 +32,9 @@ export interface Named {
   z: number | null;
   clear: boolean;
   label: HTMLDivElement | null;
+  /** Castles and churches: which one it is on the map, to remember those already found. */
+  id?: string;
+  found?: boolean;
 }
 
 /** Without accents, capitals or punctuation: how people type. */
@@ -37,6 +45,7 @@ function reach(kind: Kind, weight: number): number {
   if (kind === 'town') return weight > 20_000 ? 50_000 : 32_000;
   if (kind === 'village') return weight > 2000 ? 18_000 : 12_000;
   if (kind === 'hamlet') return 5000;
+  if (kind === 'castle' || kind === 'church') return weight ? 14_000 : 8000;
   return THREE.MathUtils.clamp(weight * 4, 4500, 80_000);
 }
 
@@ -46,6 +55,8 @@ export class Names {
   /** Top of the fog seen from above (m): what lies under it has no name. */
   fogTop = -Infinity;
   private list: Named[] = [];
+  /** Castles, monasteries and churches, to be found by flying over them. */
+  sights: Named[] = [];
   private near: Named[] = [];
   private shown = new Set<Named>();
   private on = true;
@@ -54,15 +65,48 @@ export class Names {
   private at = new THREE.Vector3();
 
   constructor(private root: HTMLElement, private origin: [number, number], base: string) {
-    void this.load(`${base}names.json`).catch((err) => console.warn('Names unavailable', err));
+    void this.load(base).catch((err) => console.warn('Names unavailable', err));
   }
 
-  private async load(url: string): Promise<void> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${res.status}`);
-    this.list = ((await res.json()) as [number, string, number, number, number, number][]).map(([k, name, E, N, ele, weight]) => ({
+  private async load(base: string): Promise<void> {
+    const get = async (file: string) => {
+      const res = await fetch(`${base}${file}`);
+      if (!res.ok) throw new Error(`${file}: ${res.status}`);
+      return res.json();
+    };
+    const [names, sights] = await Promise.all([get('names.json'), get('sights.json')]);
+    const found = new Set(JSON.parse(localStorage.getItem(FOUND) ?? '[]') as string[]);
+    this.sights = (sights as [number, string, number, number, string, number][]).map(([k, name, E, N, id, known]) => ({
+      kind: SIGHTS[k], name, x: E - this.origin[0], y: N - this.origin[1], ele: 0, weight: known, far: reach(SIGHTS[k], known), plain: plain(name), z: null, clear: false, label: null,
+      id, found: found.has(id),
+    }));
+    this.list = (names as [number, string, number, number, number, number][]).map(([k, name, E, N, ele, weight]) => ({
       kind: KINDS[k], name, x: E - this.origin[0], y: N - this.origin[1], ele, weight, far: reach(KINDS[k], weight), plain: plain(name), z: null, clear: false, label: null,
     }));
+    this.list.push(...this.sights);
+  }
+
+  /** The castle or church flown over just now, if it is the first time. */
+  discover(p: THREE.Vector3, ground: number | null): Named | null {
+    if (ground === null || p.z - ground > LOW) return null;
+    const n = this.sights.find((s) => !s.found && Math.hypot(s.x - p.x, s.y - p.y) < CLOSE);
+    if (!n) return null;
+    n.found = true;
+    n.label?.classList.add('found');
+    localStorage.setItem(FOUND, JSON.stringify(this.sights.filter((s) => s.found).map((s) => s.id)));
+    return n;
+  }
+
+  /** Up to `most` of those not found yet: the nearest, then the nearest to that one, and so on. */
+  trip(x: number, y: number, most: number): Named[] {
+    const left = this.sights.filter((s) => !s.found), out: Named[] = [];
+    while (out.length < most && left.length) {
+      const d = left.map((s) => Math.hypot(s.x - x, s.y - y)), i = d.indexOf(Math.min(...d));
+      const [next] = left.splice(i, 1);
+      out.push(next);
+      ({ x, y } = next);
+    }
+    return out;
   }
 
   get visible(): boolean {
@@ -90,7 +134,7 @@ export class Names {
   nearest(x: number, y: number): { place: Named; distance: number } | null {
     let place: Named | null = null, distance = Infinity;
     for (const n of this.list) {
-      if (n.kind === 'peak' || n.kind === 'hamlet') continue;
+      if (n.kind !== 'city' && n.kind !== 'town' && n.kind !== 'village') continue;
       const d = Math.hypot(n.x - x, n.y - y);
       if (d < distance) [place, distance] = [n, d];
     }
@@ -166,7 +210,7 @@ export class Names {
     for (const n of keep)
       if (!n.label) {
         const label = (n.label = document.createElement('div')), text = document.createElement('span');
-        label.className = n.kind;
+        label.className = n.found ? `${n.kind} found` : n.kind;
         text.textContent = n.name;
         if (n.kind === 'peak' && n.ele) text.append(Object.assign(document.createElement('small'), { textContent: `${n.ele.toLocaleString('en')} m` }));
         label.append(text);

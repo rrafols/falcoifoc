@@ -26,6 +26,7 @@ npm run build:pages   # static build for GitHub Pages → ../docs/flightsim (no 
 | F | save a screenshot (PNG) of the view, without the aircraft, route markers or panels |
 | X | wireframe: city meshes as edges, terrain as its triangle grid (tile borders only where the grid is denser than 3 px) |
 | L | copy the current position as a `places.ts` line (also `where()` in the browser console) |
+| B | route to the nearest castles and monasteries not found yet (again: end it) |
 | K | names of peaks and places on or off |
 | G | go to a location: type the name of a peak, town or village of Catalonia, or paste what L copies, coordinates (latitude, longitude, altitude, heading) or a Google Maps link |
 | P / H | pause / help |
@@ -63,6 +64,9 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
    Places are seen from farther the larger they are, and peaks the farther they are from a higher one; not behind hills, and from nearer in bad
    weather. Key G searches them, and the panel below says which town is nearest. From OpenStreetMap (© OpenStreetMap contributors, ODbL) with
    `node scripts/build-names.mjs <folder>`, which needs GDAL.
+6. **Castles and monasteries** (`public/sights.json`, `node scripts/build-sights.mjs <folder>`): to be found by flying within 700 m of them, less than
+   1,000 m above the ground. Orange in the view and on the minimap, green once found; the browser remembers them. Key B makes a route over the
+   eight nearest ones left. Their places and names are OpenStreetMap's too; some are only a few stones.
 
 The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. Web Mercator tile vertices are projected into it.
 

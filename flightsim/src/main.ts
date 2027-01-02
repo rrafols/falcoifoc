@@ -283,8 +283,10 @@ function updateWeather(dt: number, frame: number) {
 // ---------- Routes ----------
 const routeSel = $<HTMLSelectElement>('route');
 ROUTES.forEach((r, i) => routeSel.add(new Option(r.name, String(i))));
+routeSel.add(new Option('Castles near here', 'castles'));
 routeSel.addEventListener('change', () => {
   if (routeSel.value === '') stopRoute();
+  else if (routeSel.value === 'castles') castleTrip();
   else startRoute(Number(routeSel.value));
   routeSel.blur();
 });
@@ -318,8 +320,49 @@ function stopRoute() {
   minimap.route = [];
   routeEl.hidden = true;
 }
+// ---------- Castles and monasteries to find ----------
+const TRIP = 8, foundEl = $('found');
+let trip: Named[] = [];
+const htmlOf = (s: string) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+const countFound = () => `${names.sights.filter((s) => s.found).length} of ${names.sights.length}`;
+/** A route over the nearest ones not found yet, from where the aircraft is. */
+function castleTrip() {
+  const near = (trip = names.trip(aircraft.position.x, aircraft.position.y, TRIP));
+  stopRoute();
+  if (!near.length) return toast(names.sights.length ? '🏰 You have found them all' : 'The castles are not loaded yet');
+  guide.start({
+    name: 'Castles near here',
+    waypoints: near.map((s) => {
+      const [lat, lon] = fromUTM(s.x + WORLD_ORIGIN[0], s.y + WORLD_ORIGIN[1]);
+      // Reached only when it is found (below), and not by flying high over it.
+      return { name: s.name, lat, lon, alt: Math.round((terrain.heightAt(s.x, s.y) ?? 300) + 250), radius: 0 };
+    }),
+  });
+  routeSel.value = 'castles';
+  minimap.route = guide.points;
+  toast(`<b>${near.length} castles and monasteries near here</b><br>First: <b>${htmlOf(near[0].name)}</b><br><small>Fly low over each · N skips one · B ends</small>`, 5000);
+}
+let counted = -1;
+function updateSights() {
+  const s = names.discover(aircraft.position, agl === null ? null : aircraft.position.z - agl);
+  if (s) {
+    toast(`${s.kind === 'castle' ? '🏰' : '⛪'} <b>${htmlOf(s.name)}</b><br>Found · ${countFound()}`, 4000);
+  }
+  // Also those found out of turn.
+  while (routeSel.value === 'castles' && trip[guide.index]?.found) guide.skip();
+  const n = names.sights.length && names.sights.filter((v) => v.found).length;
+  if (!names.sights.length || n === counted) return;
+  counted = n;
+  foundEl.textContent = countFound();
+  minimap.sights = names.sights;
+}
+
 guide.onReach = (wp, next) => {
   const st = guide.current;
+  if (routeSel.value === 'castles') {
+    if (!next) toast(`🏰 <b>${htmlOf(wp.name)}</b> was the last of this route<br>${countFound()} found · B for more`, 6000);
+    return;
+  }
   if (next) toast(`✓ <b>${wp.name}</b><br>Next: <b>${next.name}</b>`);
   else {
     statistics.count('route_end', { route: guide.route!.name });
@@ -489,6 +532,7 @@ input.onKey = (code) => {
     toast(`Position copied<br><small class="mono">${w.place}</small>`);
   }
   else if (code === 'KeyG') askLocation();
+  else if (code === 'KeyB') (routeSel.value === 'castles' ? stopRoute() : castleTrip());
   else if (code === 'KeyK') {
     showNames(!names.visible);
     toast(names.visible ? 'Names on' : 'Names off', 1200);
@@ -528,7 +572,7 @@ const SIDES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 function placeAt(x: number, y: number): string {
   const near = names.nearest(x, y);
   if (!near || near.distance > 25_000) return ' ';
-  const name = near.place.name.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const name = htmlOf(near.place.name);
   if (near.distance < 800) return `<b>${name}</b>`;
   const side = SIDES[Math.round(((Math.atan2(x - near.place.x, y - near.place.y) * 180) / Math.PI + 360) / 45) % 8];
   return `${(near.distance / 1000).toFixed(1)} km ${side} of <b>${name}</b>`;
@@ -558,8 +602,8 @@ function updateHud(now: number) {
   if (rs) {
     const n = rs.route.waypoints.length;
     routeEl.innerHTML = rs.done
-      ? `🏁 ${rs.route.name} · complete in <b>${fmtTime(rs.elapsed)}</b>   (R to close)`
-      : `${rs.route.name} · ${rs.index + 1}/${n}  ▸ <b>${rs.target.name}</b>\n` +
+      ? `🏁 ${rs.route.name} · complete in <b>${fmtTime(rs.elapsed)}</b>   (${routeSel.value === 'castles' ? 'B' : 'R'} to close)`
+      : `${rs.route.name} · ${rs.index + 1}/${n}  ▸ <b>${htmlOf(rs.target.name)}</b>\n` +
         `${(rs.distance / 1000).toFixed(1).padStart(5)} km · ${String(Math.round(rs.bearing)).padStart(3, '0')}° · ` +
         `${Math.abs(rs.turn) < 5 ? 'ahead' : `turn ${rs.turn > 0 ? 'right' : 'left'} ${Math.abs(rs.turn).toFixed(0)}°`}` +
         `   ⏱ ${fmtTime(rs.elapsed)}` +
@@ -627,6 +671,7 @@ function tick(now: number) {
   names.clearness = overFog ? 1 : SEEN[weather.kind] ?? 1;
   names.fogTop = overFog ? weather.mistTop : -Infinity;
   names.update(camera, (x, y) => terrain.heightAt(x, y));
+  if (frameCount % 6 === 0) updateSights();
   guide.update(aircraft.position, aircraft.heading, camera);
   // City tiles and orthophotos share ICGC's 6 connections: while city detail is downloading, keep
   // the terrain to a few requests so the city meshes aren't queued behind dozens of photos.
@@ -695,5 +740,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { lighthouses, lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { castleTrip, lighthouses, lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

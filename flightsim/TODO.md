@@ -38,13 +38,13 @@ Done 2026-12-11 (`src/cities.ts`, see README). Possible improvements:
 
 One at a time, each tried by a person before the next. Counts are of Catalonia, 2027-01-02.
 
-- [ ] **Names of peaks and places** (flight sim): written, to be tried.
-- [ ] **Castles and monuments** (flight sim): 753 castles, 729 with a name. Places to discover, routes.
+- [x] **Names of peaks and places** (flight sim).
+- [ ] **Castles and monasteries** (flight sim): written, to be tried.
 - [ ] **Power lines** (both): 31,409 pylons. In combat not where the photos are of 1956.
 - [ ] **Woods, crops and fields** (both): trees beyond the areas made from LiDAR, vineyards in rows, fires only where there is forest.
 - [ ] **Airfields** (both): 38 aerodromes, 60 runways. For taking off and landing.
 - [ ] **Rivers and reservoirs** (both): water inland.
 - [ ] **Chimneys and masts** (both): 303 chimneys, 80 with a height; 268 masts.
 - [ ] **Ski lifts and cable cars** (flight sim): 136 lifts, 614 pistes.
-- [ ] **All the lighthouses** (both): 40, with their real rhythm.
+- [x] **All the lighthouses** (both): made in the branch `lighthouses`.
 - [ ] **Real sizes of wind turbines** (flight sim): 109 of 840 have one, 270 a maker or model.
