@@ -1,6 +1,8 @@
 // The front page of a made-up newspaper with how the game went, to keep or to share.
+import { drawPlan, sign, type Plan } from './cityplan';
 import { HERO, otherFaction, type Faction } from './factions';
 import { NAME, t } from './i18n';
+import type { HarmKind } from './harm';
 
 export interface Story {
   /** Whose paper it is. */
@@ -28,6 +30,8 @@ export interface Story {
   figures: [string, string][];
   weather: string;
   photo: HTMLCanvasElement | null;
+  /** Over a town: what happened to it, and what it meant for the score. */
+  harm: { plan: Plan; counts: Record<HarmKind, number>; points: string } | null;
   credits: string;
 }
 
@@ -42,6 +46,11 @@ function headline(s: Story): [string, string] {
     : s.sober ? t('Hard fighting over {place}', { place }) : t('Black day over {place}', { place });
   return [top, s.won ? (s.errand === 'convoy' ? t('Our torpedoes find their mark off {place}', { place }) : s.errand ? t('Our pilots raid the airfield of {place}', { place }) : s.attack ? t('The bombers reach their targets after a hard fight') : t('The enemy turns back after a hard fight')) : t('Outnumbered, our pilots fought to the last')];
 }
+function harmText({ place }: Story, n: Record<HarmKind, number>): string {
+  if (!n.blast && !n.fire) return t('Not a single roof of {place} has been touched.', { place });
+  if (!n.hit && !n.down) return t('{place} has had a fright, but its buildings are still whole.', { place });
+  return n.down ? t('{place} counts its wounds today: buildings in ruins, others damaged, and smoke over the roofs.', { place }) : t('{place} counts its wounds today: no building has fallen, but more than one will need a mason.', { place });
+}
 function paragraphs(s: Story): string[] {
   const { place } = s, hero = HERO[s.side];
   return [
@@ -49,6 +58,7 @@ function paragraphs(s: Story): string[] {
     `${s.kills === 0 ? t('{hero} came back without a victory, but with more than one scare to tell.', { hero }) : s.kills === 1 ? t('{hero} shot down one aircraft.', { hero }) : t('{hero} alone shot down {n} aircraft.', { hero, n: s.kills })} ${s.downs === 0 ? t('And came home in the same aircraft as ever.') : t('It wasn’t for free: it took more than one aircraft to see it through.')}`,
     ...(s.giants ? [t('From far away people saw something enormous come down in flames.')] : []),
     ...(s.standing ? [s.standing === 'all' ? t('Everything there was to defend is still standing.') : s.standing === 'some' ? t('Not everything there was to defend is still standing.') : t('Little is left of what there was to defend.')] : []),
+    ...(s.harm ? [harmText(s, s.harm.counts)] : []),
     ...(s.heroes.length ? [t('Also back with victories: {names}.', { names: names(s.heroes) })] : []),
     ...(s.lost.length ? [t('An empty place at the table tonight for {names}. We won’t forget.', { names: names(s.lost) })] : []),
     ...(s.sober ? [] : [s.won ? t('“I have never seen anyone fly like that”, says a baker who watched it all from the roof.') : t('“They’ll be back tomorrow”, says a baker who watched it all from the roof. “And so will we.”')]),
@@ -148,7 +158,8 @@ export function drawFrontPage(c: HTMLCanvasElement, s: Story, other = false): vo
   const big = line(top.toUpperCase(), W / 2, 272, 78, '700', 'center', W - 2 * EDGE);
   line(under, W / 2, 272 + big * 0.35 + 28, 31, 'italic 400', 'center', W - 2 * EDGE);
 
-  const photoY = 352, photoW = W - 2 * EDGE, photoH = 480;
+  // Over a town, the photo makes room for the report.
+  const harm = lie ? null : s.harm, reportW = 520, photoY = 352, photoH = 480, photoW = W - 2 * EDGE - (harm ? reportW + 20 : 0);
   if (s.photo) g.drawImage(print(s.photo, photoW, photoH), EDGE, photoY);
   else {
     g.fillStyle = '#b9ad92';
@@ -157,10 +168,27 @@ export function drawFrontPage(c: HTMLCanvasElement, s: Story, other = false): vo
   }
   g.lineWidth = 1.5;
   g.strokeRect(EDGE, photoY, photoW, photoH);
-  line(lie ? t('The enemy, moments before running away') : t('The fight, seen from the air'), EDGE, photoY + photoH + 22, 17, 'italic 400', 'left', 430);
+  line(lie ? t('The enemy, moments before running away') : t('The fight, seen from the air'), EDGE, photoY + photoH + 22, 17, 'italic 400', 'left', harm ? photoW : 430);
   g.globalAlpha = 0.75;
   line(s.credits, W - EDGE, photoY + photoH + 22, 13, '400', 'right', 440);
   g.globalAlpha = 1;
+
+  if (harm) {
+    const x = W - EDGE - reportW;
+    g.fillRect(x, photoY - 1, reportW, 3);
+    line(t('Damage report'), x, photoY + 33, 32, '700', 'left', harm.points ? 290 : reportW);
+    if (harm.points) line(harm.points, x + reportW, photoY + 31, 19, 'italic 400', 'right', 215);
+    drawPlan(g, x, photoY + 46, reportW, 364, harm.plan, s.place, SERIF);
+    g.fillStyle = g.strokeStyle = INK;
+    // What each sign is, and how many.
+    ([['blast', t('Explosions')], ['fire', t('Fires')], ['hit', t('Buildings damaged')], ['down', t('Buildings destroyed')]] as [HarmKind, string][]).forEach(([kind, name], i) => {
+      const half = reportW / 2, a = x + (i % 2) * (half + 8), b = photoY + 436 + (i >> 1) * 30;
+      sign(g, kind, a + 11, b - 6, 10);
+      g.fillStyle = INK;
+      line(name, a + 30, b, 19, '400', 'left', half - 85);
+      line(String(harm.counts[kind]), a + half - 8, b, 21, '700', 'right', 50);
+    });
+  }
 
   // Two columns of text, and a third with the figures.
   const y0 = photoY + photoH + 62, gap = 26, wide = (W - 2 * EDGE - 2 * gap) / 3, bottom = H - 78;

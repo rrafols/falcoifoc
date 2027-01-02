@@ -83,7 +83,7 @@ green when the crew can do the rest (not with realistic flight: there it runs st
 freighters are sunk or in port; more than three in port (five in endless) and the battle is lost. The escort doesn't count.
 
 **Large quick fights** have up to 100 aircraft in the air; the rest arrive in flights as others fall. The losing team takes a
-bit less damage, so that even fights stay close.
+bit less damage, so that even fights stay close. After a victory you can go on flying over the place for as long as you like.
 
 **Upgrades**: after each wave of a mission or endless battle you choose one of three (`src/upgrades.ts`), by
 mouse, keys 1 to 3 or gamepad, while the battle waits. They last until the game ends, also with your next aircraft.
@@ -167,7 +167,7 @@ With *Time goes by during the battle*, each lasts five minutes and leads to the 
 Over an enemy place (Tarragona, Girona) the searchlights are the enemy's: they look for you, everyone sees whoever they catch, and
 the guns aim better at them; in the dark, worse.
 At night you see 1.3 km, except what a searchlight has caught and bombers, seen from a little farther, and everyone aims worse.
-Off Barcelona there are boats and the beams of its two lighthouses, with their real rhythm.
+Off Barcelona there are boats. The lighthouses stand where they really are, from the Meda Gran to the Ebro Delta, and by night they have their real rhythm.
 Vehicles of the thirties drive on every road and street, day and night (`src/traffic.ts`, `src/cars/`): avenues are busier than side streets, the middle of a town
 than its edges, and there is less traffic by night. Taxis and buses are mostly in avenues, lorries and vans by the docks, factories and country roads, and there are few
 Hispano-Suizas. They keep to the right, queue, and take turns at the crossings of the cities. In places with photos of 1956 there are none.
@@ -181,7 +181,10 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 
 **The front** (`src/front.ts`). Each of the eight mission places belongs to one side; winning or losing a mission there can change it.
 
-**The front page** (`src/newspaper.ts`). After a battle, a made-up newspaper tells it, with a photo; and the other side's paper tells it its own way.
+**The front page** (`src/newspaper.ts`). After a battle, a made-up newspaper tells it, with a photo; and the other side's paper tells it its own way. It comes spinning as soon as the game ends, with the figures and the buttons beside it; *Save the picture* keeps it, and a click opens it large.
+Over a town it has a damage report with a map (`src/cityplan.ts`): explosions, fires, and buildings damaged or destroyed (`src/harm.ts`). That damage counts for the score during the battle: against whoever defends, for whoever attacks, and for nobody in a free for all.
+
+**Crashes.** Flying into the ground, the water, a building or an airship destroys the aircraft, for everyone. Only a touch that is almost level scrapes along, with damage (`SCRAPE` in `src/arcade.ts`).
 
 **Vapour trails** behind aircraft high up, and **birds** (`src/birds.ts`) that fly off when an aircraft comes near.
 
@@ -194,7 +197,21 @@ The historical battles of the Spanish Civil War are off the menu for now, but st
 Point the mouse where you want to fly. Left button or Space fires, F or the middle button launches a missile
 at the enemy in the diamond, right button or Z zooms, Shift or W boosts, S brakes, arrows are the stick (for
 loops and rolls), Q/E rudder, Tab selects an enemy and V looks at it, C changes view, Esc pauses.
-A gamepad flies and works in every menu: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
+
+**Controllers** (`src/gamepad.ts`), by Bluetooth or cable: pair it in the system's Bluetooth settings, open the game and press any button,
+since browsers hide controllers until then. Xbox, PlayStation and Switch buttons are called by their own names. The left stick points
+where to fly, like the mouse, and the right one aims finely; near an enemy the aim leans a little towards it. RT fires, LT zooms, A
+launches a missile or bomb, B changes view, X selects the next enemy and Y looks at it, LB boosts, RB brakes, the right stick pressed looks
+round, the cross is the stick of the aircraft (for loops and rolls) and Start pauses. The battle pauses if the controller in use is lost.
+In the menus: stick or cross to move, A to choose, B to go back, LB/RB to change step, Start to go on.
+
+**Controls page** (menu, pause or Settings → Controls; `src/controls.ts`): ready-made layouts, and one of your own once you change
+anything. Controllers have *Point and fly* (the usual one), *Speed on the triggers*, *Roll and pull* and *Stick and rudder*, chosen
+separately for arcade and realistic flight; the keyboard has one for each hand on the mouse and one without it. Below are every button and
+key, what each stick does, and the precision: sensitivity, curve and dead zone of the sticks, with a live picture of them; of the mouse,
+sensitivity, finer when it moves slowly, and slower when zoomed in; of the keys, how far and how fast they push the stick. X (or the right stick
+pressed) looks round while it is held. In arcade flight a trigger brakes as far as it is pressed, and boosts past the middle; in realistic flight it
+moves the throttle, which stays there, and the aim has no help.
 
 **Graphics quality** (Settings) is automatic: resolution, detail, smoke, traffic and smooth edges go down when the frame rate does, and up
 again when there is room. Where it settles is remembered. High, medium and low fix it. The settings show the level and the frame rate now.
@@ -204,7 +221,7 @@ again when there is room. Where it settles is remembered. High, medium and low f
 the aim leans towards it a little. Graphics are lighter: fewer pixels, a coarser city, up to 60 aircraft in quick fights.
 `?touch=1` and `?lite=1` try the controls and the graphics on a computer, `=0` turns them off.
 
-Settings has other keys, inverted aim, volumes, colours for colour blindness, full screen and the language.
+Settings has volumes, colours for colour blindness, full screen and the language.
 
 In missions with bombs, the missile key drops one: the cross shows where it would fall, and turns green over a target.
 As gunner the pilot flies: aim with the mouse, fire as usual, C to look from outside.
@@ -229,6 +246,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/daily.ts`, `src/progress.ts` | The daily challenge; points, medals and what they open |
 | `src/ground.ts` | Targets on the ground and at sea |
 | `src/touch.ts`, `src/device.ts` | Controls on the screen; is this a phone? |
+| `src/gamepad.ts` | Controllers: which one is in use, the order and names of its buttons, vibration |
+| `src/controls.ts` | The page of the controls: layouts, buttons, keys and precision |
 | `src/padmenu.ts` | The menus with a gamepad |
 | `src/upgrades.ts` | The upgrades and what each one changes |
 | `src/weather.ts` | Each weather's look and effects, rain, snow and lightning; `uAtm` in `sky.ts` takes it to every shader |
@@ -239,7 +258,8 @@ As gunner the pilot flies: aim with the mouse, fire as usual, C to look from out
 | `src/replay.ts` | The last kill again: keeps the last seconds of the battle and plays them back |
 | `src/clip.ts` | The last kill as an MP4: the replay drawn picture by picture, with its sound, credits and the name of the game |
 | `src/studio.ts` | Photo mode: free camera, controls of the replay, saved pictures |
-| `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats and the two lighthouses of Barcelona |
+| `src/traffic.ts` | The cars on all the roads: how many, which, and how they drive (`TOWNS`, `KINDS`, `MIX`); boats |
+| `src/lighthouses.ts` | The lighthouses seen from the battles, and their light; places, shapes and rhythms are in `shared/lighthouses.ts` |
 | `src/audio.ts` | What is heard, from where and how loud: engines with Doppler, guns by calibre, near and far explosions |
 | `src/music.ts` | The conductor: plays the score, and more instruments join in as the fight heats up |
 | `src/sound/` | Every sound, calculated in a worker when the page opens: `effects.ts`, `engines.ts`, `orchestra.ts`, and the music as written in `score.ts`. `npm run listen` records it all in WAV files |
@@ -327,6 +347,7 @@ author's credit to the menu footer (`index.html`) and to [`NOTICE`](../../NOTICE
 - Façades of Barcelona up close (`public/facades/`, `src/facades.ts`): walls after the outlines, floors and dates © Dirección General del Catastro (INSPIRE buildings, transformed), heights from the LiDAR, colours from the ICGC's 3D city; windows, balconies and shops are invented after the age of each house. By night the lit windows are theirs.
   `python3 scripts/build-facades.py` makes the walls and `node scripts/facade-colours.mjs` the colours: after new walls, take the colours again. For some square kilometres only, see the top of `build-facades.py`.
 - Streets up close (`src/streets.ts`): along the same roads as the cars, © OpenStreetMap contributors; markings are invented. L'Hospitalet, that the 3D city doesn't have, is made like Vilanova (`build-towns.py hospitalet`, `scripts/city-cover.mjs`), as it is today.
+- The lighthouses are modelled in `shared/lighthouses.ts`, for the flight simulator too, which has more of them (here, only those with `game`, that can be seen from the battles): places from OpenStreetMap, heights and rhythms from the lists of lights, and shapes after photos. Battles of the war over old photos only have those that were already there, and dark; the height of the ground under each is written there too.
 - The Sagrada Família, the Columbus monument, Montjuïc castle and the harbour cable car are modelled in `src/landmarks.ts`, on the places that the LiDAR gives them. `?fronts=0` leaves out façades, streets and landmarks, to compare.
 - Street lamps and night traffic: along the streets of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
   `node scripts/build-roads.mjs` makes `public/roads/` (all the roads for cars), and `node scripts/build-lamps.mjs` makes `public/lamps/` and `src/floodlit.ts` from them, which is under the same licence.

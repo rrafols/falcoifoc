@@ -15,6 +15,7 @@ import { Facades } from '../src/facades';
 import { Fleet } from '../src/fleet';
 import { setZone, toUTM } from '../src/geo';
 import { Landmarks, SITES } from '../src/landmarks';
+import { Lighthouses, standIns } from '../src/lighthouses';
 import { SceneOutput } from '../src/output';
 import type { Plane } from '../src/plane';
 import type { Torn } from '../src/planes/torn';
@@ -132,6 +133,7 @@ export class Stage {
   private streets: Streets | null = null;
   private fronts: Facades | null = null;
   private landmarks: Landmarks | null = null;
+  private lighthouses: Lighthouses | null = null;
   /** False before `open`: a place without its trees. */
   wooded = true;
   /** Trees and house fronts have been read. */
@@ -294,17 +296,19 @@ export class Stage {
       town.errorTarget = 1.4;
       this.scene.add(town.ruins);
       void town.load();
-      this.scene.add((this.fronts = new Facades(origin, town.ruins)), (this.landmarks = new Landmarks(origin)), (this.streets = new Streets(town.ruins, (x, y, r) => this.traffic.roadsNear(x, y, r))));
+      this.scene.add((this.fronts = new Facades(origin, town.ruins, standIns(origin, !!a.old))), (this.landmarks = new Landmarks(origin)), (this.streets = new Streets(town.ruins, (x, y, r) => this.traffic.roadsNear(x, y, r))));
     }
     if (this.wooded && WOODS.includes(place)) {
       const land = this.terrain;
       this.scene.add((this.trees = new Trees(this.renderer, origin, place, a.city ? undefined : (x, y) => land.heightAt(x, y))));
       if (this.cities) this.cities.trees = this.trees;
     }
+    this.scene.add((this.lighthouses = new Lighthouses(origin, !!a.old)));
     this.planted = false;
     void Promise.all([this.trees?.ready, this.fronts?.ready]).then(() => (this.planted = true));
     if (hasTown(place) || a.city) {
       this.houses = a.city ? new Town('hospitalet', origin) : new Town(place);
+      this.houses.taken = standIns(origin, !!a.old);
       this.scene.add(this.houses);
       void this.houses.load().then(() => (this.housed = true));
     } else this.housed = true;
@@ -462,6 +466,7 @@ export class Stage {
     this.trees?.update(camera, this.time + 100, 1);
     this.fronts?.update(camera, 1);
     this.landmarks?.update(SUN_DIR);
+    this.lighthouses?.update(dt, camera, this.output.height, SUN_DIR, this.sun.intensity / (Math.PI * 0.55));
     if (this.streets) this.streets.update(camera, dt, 1, this.ground, this.mesh!);
   }
 

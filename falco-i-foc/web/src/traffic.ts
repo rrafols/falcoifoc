@@ -1,5 +1,5 @@
 // What moves without taking part: vehicles of the thirties on every road and street (src/cars/roads.ts), boats off the port
-// of Barcelona, and the beams of its two lighthouses.
+// of Barcelona.
 import * as THREE from 'three';
 import { VEIL_GLSL, veilUniforms } from './clouds';
 import { CarLamps, LAMP_GLSL } from './cars/lamps';
@@ -144,7 +144,7 @@ class Lamps extends THREE.Points {
   }
 }
 
-// ---------- Boats and lighthouses ----------
+// ---------- Boats ----------
 type LatLon = [lat: number, lon: number];
 /** Courses at sea off Barcelona, back and forth. */
 const COURSES: { line: LatLon[]; speed: number; size: number }[] = [
@@ -155,12 +155,6 @@ const COURSES: { line: LatLon[]; speed: number; size: number }[] = [
   { line: [[41.336, 2.21], [41.35, 2.24], [41.368, 2.26]], speed: 9, size: 90 },
   { line: [[41.355, 2.206], [41.365, 2.22], [41.372, 2.243]], speed: 4, size: 14 },
 ];
-/** Light over the sea (m), seconds per turn, where its beams are (turns), and the bearings it is seen in, from the lists of lights. */
-const LIGHTHOUSES: { at: LatLon; high: number; turn: number; beams: number[]; from: number; to: number }[] = [
-  { at: [41.3609689, 2.1660227], high: 108, turn: 15, beams: [0, 3.7 / 15], from: 60.5, to: 246.6 },
-  { at: [41.3250599, 2.1522632], high: 32, turn: 5, beams: [0], from: 60, to: 210 },
-];
-const BEAM = 2600; // m
 const LAMPS_PER_BOAT = 7;
 
 const hull = new THREE.MeshLambertMaterial({ color: 0x4a5056 });
@@ -177,38 +171,7 @@ function boat(): THREE.Mesh {
 
 class Coast extends THREE.Group {
   private boats: { line: THREE.Vector2[]; at: number[]; speed: number; size: number; phase: number; mesh: THREE.Mesh }[];
-  private lamps = new Lamps(COURSES.length * LAMPS_PER_BOAT + LIGHTHOUSES.length, 5, 0.5);
-  /** The flash of a lighthouse when its beam goes by. */
-  private glare = new Lamps(LIGHTHOUSES.length, 45, 0.7);
-  private glass = new THREE.ShaderMaterial({
-    uniforms: { uAtm },
-    vertexShader: /* glsl */ `
-      #include <common>
-      #include <logdepthbuf_pars_vertex>
-      varying vec3 vN, vV; varying float vAlong;
-      void main() {
-        vAlong = position.x / ${BEAM.toFixed(1)};
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vN = normalMatrix * vec3(0.0, normalize(position.yz + vec2(1e-5))); vV = -mv.xyz;
-        gl_Position = projectionMatrix * mv;
-        #include <logdepthbuf_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      #include <common>
-      #include <logdepthbuf_pars_fragment>
-      uniform vec4 uAtm[8];
-      varying vec3 vN, vV; varying float vAlong;
-      void main() {
-        #include <logdepthbuf_fragment>
-        float middle = abs(dot(normalize(vN), normalize(vV)));
-        float a = 0.12 * middle * middle * pow(1.0 - vAlong, 1.5) * smoothstep(20.0, 160.0, length(vV)) * smoothstep(0.7, 0.4, uAtm[4].x);
-        gl_FragColor = vec4(1.0, 0.94, 0.8, a);
-        #include <colorspace_fragment>
-      }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  });
-  private cone = new THREE.CylinderGeometry(BEAM * 0.01, 0.8, BEAM, 24, 16, true).translate(0, BEAM / 2, 0).rotateZ(-Math.PI / 2 + 0.012); // its lower edge doesn't touch the sea
-  private towers: { at: THREE.Vector3; spec: (typeof LIGHTHOUSES)[number]; beams: THREE.Mesh[] }[];
+  private lamps = new Lamps(COURSES.length * LAMPS_PER_BOAT, 5, 0.5);
   private time = 0;
 
   constructor(origin: [number, number], private sea: Sea) {
@@ -217,8 +180,7 @@ class Coast extends THREE.Group {
       const [e, n] = toUTM(lat, lon);
       return new THREE.Vector2(e - origin[0], n - origin[1]);
     };
-    this.add(this.lamps, this.glare);
-    this.glare.geometry.setDrawRange(0, LIGHTHOUSES.length);
+    this.add(this.lamps);
     this.boats = COURSES.map(({ line, speed, size }, i) => {
       const points = line.map(here), at = [0];
       for (let k = 1; k < points.length; k++) at.push(at[k - 1] + points[k].distanceTo(points[k - 1]));
@@ -227,23 +189,11 @@ class Coast extends THREE.Group {
       this.add(mesh);
       return { line: points, at, speed, size, phase: i * 777, mesh };
     });
-    this.towers = LIGHTHOUSES.map((spec) => {
-      const p = here(spec.at), at = new THREE.Vector3(p.x, p.y, spec.high);
-      const beams = spec.beams.map(() => {
-        const m = new THREE.Mesh(this.cone, this.glass);
-        m.position.copy(at);
-        m.frustumCulled = false;
-        m.renderOrder = 7;
-        this.add(m);
-        return m;
-      });
-      return { at, spec, beams };
-    });
   }
 
-  update(dt: number, camera: THREE.Camera, scale: number): void {
+  update(dt: number, scale: number): void {
     this.time += dt;
-    for (const l of [this.lamps, this.glare]) (l.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
+    (this.lamps.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
     let n = 0;
     const lamp = (x: number, y: number, z: number, r: number, g: number, b: number) => {
       this.lamps.at.setXYZ(n, x, y, z);
@@ -265,33 +215,14 @@ class Coast extends THREE.Group {
       for (const a of [-0.35, -0.2, -0.05]) on(a, 0, 0.13, s > 30 ? [1, 0.75, 0.42] : [0.25, 0.19, 0.1]); // on deck
       this.sea.wake(i0, x, y, fx, fy, s, b.speed);
     });
-    this.towers.forEach(({ at, spec, beams }, tower) => {
-      let flash = 0;
-      beams.forEach((m, i) => {
-        // Bearings go clockwise from north; towards the land the lantern is covered.
-        const bearing = (360 * (this.time / spec.turn - spec.beams[i])) % 360, turned = (bearing + 360) % 360, a = ((90 - turned) * Math.PI) / 180;
-        m.visible = turned > spec.from && turned < spec.to;
-        m.rotation.z = a;
-        if (!m.visible) return;
-        const to = Math.atan2(camera.position.y - at.y, camera.position.x - at.x), off = Math.atan2(Math.sin(to - a), Math.cos(to - a));
-        flash += Math.exp(-((off / 0.05) ** 2));
-      });
-      lamp(at.x, at.y, at.z, 0.4, 0.38, 0.33);
-      this.glare.at.setXYZ(tower, at.x, at.y, at.z);
-      this.glare.paint.setXYZ(tower, flash * 1.5, flash * 1.4, flash * 1.2);
-    });
-    for (const a of [this.lamps.at, this.lamps.paint, this.glare.at, this.glare.paint]) a.needsUpdate = true;
+    for (const a of [this.lamps.at, this.lamps.paint]) a.needsUpdate = true;
     this.lamps.geometry.setDrawRange(0, n);
   }
 
   dispose(): void {
     for (const b of this.boats) b.mesh.geometry.dispose();
-    for (const l of [this.lamps, this.glare]) {
-      l.geometry.dispose();
-      (l.material as THREE.Material).dispose();
-    }
-    this.cone.dispose();
-    this.glass.dispose();
+    this.lamps.geometry.dispose();
+    (this.lamps.material as THREE.Material).dispose();
   }
 }
 
@@ -596,7 +527,7 @@ export class Traffic extends THREE.Group {
     this.night = uAtm.value[16] < 0.7;
     this.reach = this.night ? REACH.night : REACH.day;
     lamps.begin(camera, this.pixelHeight(), this.reach);
-    this.coast?.update(dt, camera, scale);
+    this.coast?.update(dt, scale);
     lamps.visible = this.night;
     if (!this.cells.size) return;
     this.survey(eye.x, eye.y);

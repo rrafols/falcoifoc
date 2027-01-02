@@ -692,6 +692,8 @@ export const BOSS_ABOUT: Partial<Record<PlaneId, string>> = {
   hydra: 'Carrier airship. Launches fighters until you bring it down.',
 };
 const LAUNCH = { every: 14, together: 2, most: 6 }; // s, fighters at a time, and of each Hydra in the air
+/** How straight into it (sine of the angle) an aircraft can touch the ground or the water and go on flying. */
+const SCRAPE = { land: 0.2, water: 0.08 };
 const FUEL = 26; // s, rocket fighters
 const LOCK_RANGE = 1700, LOCK_CONE = Math.cos(THREE.MathUtils.degToRad(16));
 const TURN: Partial<Record<PlaneId, number>> = { i15: 15, cr32: 14, m41: 14.2, s62: 9, i16: 13, bf109: 12.5, spitfire: 14, fw190: 13, me262: 12.5, mosquito: 10.5, zero: 15, yak3: 14.5, bf109g: 13, p51: 12.5, p38: 11.5, do335: 10.5, f4u: 12.5, ho229: 13.5, hurricane: 14.4, bf110: 10.8, p47: 11.4, he162: 12.8 }; // g
@@ -783,6 +785,8 @@ export class ArcadeWorld extends World {
   /** Super bosses brought down, and aircraft the player has lost. */
   readonly felled = new Set<PlaneId>();
   ownLosses = 0;
+  /** Quick fights: flying on after the victory, with nobody left to fight and as many aircraft as it takes. */
+  freeFlight = false;
   /** Quick fights: fighters that haven't arrived yet. */
   private reserve: Record<Side, [plane: PlaneId, ace: boolean][]> = { rep: [], nat: [] };
   private room: Record<Side, number> = { rep: 0, nat: 0 };
@@ -1329,6 +1333,11 @@ export class ArcadeWorld extends World {
       this.shoot(me, at, dir, TURRET.speed, TURRET.damage * mods.damage, 0.004);
     }
   }
+  /** The fight is won, and the player stays in the air. */
+  roam(): void {
+    this.freeFlight = true;
+    this.lives = Math.max(1, this.lives);
+  }
   override nextPlane(): Plane | null {
     if (this.lives <= 0) return null;
     if (this.stock !== null && this.friends >= this.stock) {
@@ -1342,6 +1351,7 @@ export class ArcadeWorld extends World {
     return 2.5;
   }
   override takeOverText(): string {
+    if (this.freeFlight) return '';
     if (this.post) return this.lives === 1 ? t('The last gun') : t('{n} guns left', { n: this.lives });
     return this.lives === 1 ? t('Last aircraft') : t('{n} aircraft left', { n: this.lives });
   }
@@ -2072,6 +2082,26 @@ export class ArcadeWorld extends World {
 
   // ---- Score ----
 
+  /** Points given (attacking) or taken away (defending) for the damage to the town. */
+  harmPoints = 0;
+  /** What has already been counted of it, and when to look again. */
+  private harmSeen = 0;
+  private harmAt = 0;
+  /** In a free for all it is nobody's town. */
+  countHarm(): void {
+    this.harmAt = this.time + 2;
+    if (!this.marks || this.freeForAll || this.freeFlight) return;
+    const due = Math.round((this.marks.harm.worth * this.factor) / 10) * 10, more = due - this.harmSeen;
+    if (more <= 0) return;
+    this.harmSeen = due;
+    // Never below nothing.
+    const n = this.rules.strike ? more : -Math.min(more, this.score);
+    if (!n) return;
+    this.score += n;
+    this.harmPoints += n;
+    this.popups.push({ text: `${n > 0 ? '+' : '−'}${Math.abs(n)}  ${t('Damage to the town')}`, at: this.time });
+    if (this.popups.length > 4) this.popups.shift();
+  }
   private award(points: number, label: string): void {
     const n = Math.round((points * this.factor) / 10) * 10;
     if (n <= 0) return;
@@ -2100,9 +2130,10 @@ export class ArcadeWorld extends World {
     }
     this.debris.scatter(p.pos, p.vel, bomber ? 16 : 9);
     if (p === this.player) {
+      this.ice = 0;
+      if (this.freeFlight) return;
       this.lives = Math.min(this.lives - 1, this.stock ?? Infinity);
       this.ownLosses++;
-      this.ice = 0;
       if (this.lives <= 0 && !this.post) this.finale = p;
       this.combo = 1;
       return;
@@ -2696,10 +2727,11 @@ export class ArcadeWorld extends World {
     this.debris.step(dt, (x, y) => this.ground(x, y));
     this.marks?.step(dt);
     this.keepAssets(dt);
-    if (this.outcome !== 'running') return;
+    if (this.time >= this.harmAt) this.countHarm();
+    if (this.outcome !== 'running' && !this.freeFlight) return;
     const me = this.player!;
     if (this.fighting) this.waveTime += dt;
-    else if (!this.offer && (this.pause -= dt) <= 0 && me.alive && (this.quick ? [...quickTypes(this.choice.plane), ...(this.choice.bosses ?? [])] : waveTypes(this.rules, this.wave + 1)).every((id) => this.teams[RED].has(id)) && strikeType(this.rules, this.wave + 1).every((id) => this.teams[BLUE].has(id))) this.startWave();
+    else if (!this.freeFlight && !this.offer && (this.pause -= dt) <= 0 && me.alive && (this.quick ? [...quickTypes(this.choice.plane), ...(this.choice.bosses ?? [])] : waveTypes(this.rules, this.wave + 1)).every((id) => this.teams[RED].has(id)) && strikeType(this.rules, this.wave + 1).every((id) => this.teams[BLUE].has(id))) this.startWave();
     if (this.combo > 1 && (this.comboLeft -= dt) <= 0) this.combo = 1;
     me.holder.visible = !this.post && me.state !== 'gone' && (this.time >= this.safeUntil || this.shielded || Math.floor(this.time * 8) % 2 === 0);
 
@@ -2820,7 +2852,7 @@ export class ArcadeWorld extends World {
     a.heat = Math.max(0, a.heat - k * d);
   }
 
-  /** Flying into the airship: bounce off the hull, as off the ground. */
+  /** Flying into the airship: a crash, as on the ground, unless it is only a scrape. */
   private touchHull(me: Plane, b: Boss): void {
     const { hull } = b.plane.spec;
     if (!hull || !b.plane.alive || !me.alive) return;
@@ -2830,7 +2862,11 @@ export class ArcadeWorld extends World {
     normal.set(at.x / hull.half ** 2, at.y / hull.radius ** 2, at.z / hull.radius ** 2).normalize().applyQuaternion(q);
     me.pos.copy(b.plane.pos).add(at.divideScalar(Math.max(k, 0.05)).applyQuaternion(q));
     const into = -me.fwd.dot(normal);
-    if (into > 0) me.deflect(tmp.copy(me.fwd).addScaledVector(normal, into * 1.5 + 0.12).normalize(), 1 - 0.4 * into);
+    if (into > SCRAPE.land && !this.safe) {
+      this.effects.explosion(me.pos, 9, false);
+      return this.down(me, true);
+    }
+    if (into > 0) me.deflect(tmp.copy(me.fwd).addScaledVector(normal, into + 0.015).normalize(), 1 - 0.6 * into);
     if (this.time - (this.lastBounce.get(me) ?? -10) < 0.5) return;
     this.lastBounce.set(me, this.time);
     this.events.sound('struck', me.pos);
@@ -3063,7 +3099,6 @@ export class ArcadeWorld extends World {
     return found;
   }
 
-  /** Aircraft bounce off the ground; it costs the player some airframe. */
   // ---- Marks on the city ----
   protected override inTown(at: THREE.Vector3): boolean {
     return !!this.marks?.under(at);
@@ -3108,34 +3143,40 @@ export class ArcadeWorld extends World {
       return;
     }
     const d = this.damages.get(p);
-    // Without an engine there is no bouncing off the ground.
-    if (!p.alive || d?.dead || p.arcade?.real) {
-      super.checkGround(p);
-      if ((p.state as string) !== 'gone') return;
-      const body = d && this.player && p.pos.distanceTo(this.player.pos) < 2500 ? this.debris.wreck(p, d.lost) : null;
-      if (!this.onRoof && !this.wet(p.pos)) this.marks?.pyre(body ?? p.pos.clone(), THREE.MathUtils.clamp(p.spec.span * 0.27, 2.6, 6.5), BURNS * (0.75 + 0.25 * Math.random()));
-      return;
-    }
+    if (!p.alive || d?.dead || p.arcade?.real) return this.smash(p);
     if (g === null || p.fixed || p.pos.z > g + 2.5) return;
     const h = (dx: number, dy: number) => this.ground(x + dx, y + dy) ?? g;
-    const wall = g - p.pos.z > 12; // flew into the side of a building
+    const wall = g - p.pos.z > 6; // flew into the side of a building
     normal.set(h(-8, 0) - h(8, 0), h(0, -8) - h(0, 8), wall ? 3 : 16);
     if (wall && Math.hypot(normal.x, normal.y) < 2) normal.copy(p.fwd).negate().setZ(0.3);
     normal.normalize();
+    const into = Math.max(0, -p.fwd.dot(normal));
+    // Only what comes in almost level scrapes along; the rest crashes. Just after taking off nothing can happen.
+    if (!(p === this.player && this.safe) && (wall || into > (this.wet(p.pos) ? SCRAPE.water : SCRAPE.land))) {
+      p.pos.z = Math.min(p.pos.z, g + 1);
+      return this.smash(p);
+    }
     if (wall) p.pos.addScaledVector(p.vel, -0.08).z += 2;
-    else p.pos.z = g + 3;
-    const into = -p.fwd.dot(normal);
-    if (into > 0) p.deflect(tmp.copy(p.fwd).addScaledVector(normal, into * 1.5 + 0.12).normalize(), 1 - 0.4 * into);
+    else p.pos.z = g + 2.5;
+    // Along the surface, no more: it doesn't throw anyone back up.
+    if (into > 0) p.deflect(tmp.copy(p.fwd).addScaledVector(normal, into + 0.015).normalize(), 1 - 0.6 * into);
     if (this.time - (this.lastBounce.get(p) ?? -10) < 0.5) return;
     this.lastBounce.set(p, this.time);
     for (let i = 0; i < 6; i++) this.effects.dust(p.pos);
     if (p === this.player) {
       this.events.sound('struck', p.pos);
       this.events.bounced?.();
-      this.hurt(p, (8 + 60 * Math.max(0, into)) / this.toll, null);
+      this.hurt(p, (8 + 60 * into) / this.toll, null);
       // A scrape takes a wing or the belly with it.
-      if (p.alive) this.fails(p, this.damages.get(p)!.hit(tmp.set(0, (Math.random() - 0.5) * p.spec.span, -0.5), true, 0.08 + 0.45 * Math.max(0, into)), null);
+      if (p.alive) this.fails(p, this.damages.get(p)!.hit(tmp.set(0, (Math.random() - 0.5) * p.spec.span, -0.5), true, 0.08 + 0.45 * into), null);
     } else if (!this.isBomber(p)) this.hurt(p, 4, null);
+  }
+  /** Into the ground, the water or a building: what is left of it burns there. */
+  private smash(p: Plane): void {
+    super.checkGround(p);
+    if ((p.state as string) !== 'gone') return;
+    const d = this.damages.get(p), body = d && this.player && p.pos.distanceTo(this.player.pos) < 2500 ? this.debris.wreck(p, d.lost) : null;
+    if (!this.onRoof && !this.wet(p.pos)) this.marks?.pyre(body ?? p.pos.clone(), THREE.MathUtils.clamp(p.spec.span * 0.27, 2.6, 6.5), BURNS * (0.75 + 0.25 * Math.random()));
   }
 
   override draw(dt: number, camera: THREE.Camera): void {

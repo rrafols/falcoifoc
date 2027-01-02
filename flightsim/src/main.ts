@@ -6,11 +6,12 @@ import { Cities, cityLight } from './cities';
 import { Lamps } from './lamps';
 import { Turbines } from './turbines';
 import { Names, type Named } from './names';
+import { Lighthouses } from './lighthouses';
 import { ROUTES, RouteGuide } from './route';
 import type { DemRegion } from './terrain/dem';
 import { PointCloud } from './lidar/pointcloud';
 import { SizeMode } from './lidar/material';
-import { PLACES } from './places';
+import { LIGHTS, PLACES } from './places';
 import { createSky, HORIZON, installHaze, skyTime, SUN_DIR } from './sky';
 import { Clouds } from './clouds';
 import { CLOUD_HEIGHT, TIMES, Weather, WEATHERS, type TimeId, type WeatherId } from './weather';
@@ -89,6 +90,8 @@ scene.add(lamps);
 const turbines = new Turbines(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(turbines);
 const names = new Names($('names'), WORLD_ORIGIN, import.meta.env.BASE_URL);
+const lighthouses = new Lighthouses(WORLD_ORIGIN);
+scene.add(lighthouses);
 
 /** Visible ground: the 3D city mesh where one is loaded, otherwise the terrain. */
 function groundAt(x: number, y: number): number | null {
@@ -159,6 +162,10 @@ let regionNames: { name: string; b: [number, number, number, number] }[] = [];
 // ---------- Places & menu ----------
 const placeSel = $<HTMLSelectElement>('place');
 PLACES.forEach((p, i) => placeSel.add(new Option(p.name, String(i))));
+const lightGroup = document.createElement('optgroup');
+lightGroup.label = 'Lighthouses';
+LIGHTS.forEach((p, i) => lightGroup.append(new Option(p.name, String(PLACES.length + i))));
+placeSel.add(lightGroup);
 placeSel.addEventListener('change', () => {
   goTo(Number(placeSel.value));
   placeSel.blur();
@@ -321,7 +328,7 @@ guide.onReach = (wp, next) => {
 };
 
 function goTo(i: number, chosen = true) {
-  const p = PLACES[i];
+  const p = PLACES[i] ?? LIGHTS[i - PLACES.length];
   if (chosen) statistics.count('place_visit', { place: p.name });
   const [E, N] = toUTM(p.lat, p.lon);
   aircraft.reset(new THREE.Vector3(E - WORLD_ORIGIN[0], N - WORLD_ORIGIN[1], p.alt), p.heading, 60);
@@ -631,6 +638,7 @@ function tick(now: number) {
   updateWeather(paused ? 0 : dt, frameCount++);
   lamps.update(camera, output.height, (x, y) => terrain.heightAt(x, y));
   turbines.update(camera, weather.wind.length(), paused ? 0 : dt, (x, y) => terrain.heightAt(x, y));
+  lighthouses.update(camera, output.height);
   output.render(scene, camera);
   updateHud(now);
   updateMinimap();
@@ -687,5 +695,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { lighthouses, lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

@@ -474,7 +474,9 @@ export class World extends THREE.Group {
   protected checkGround(p: Plane): void {
     const g = this.ground(p.pos.x, p.pos.y);
     if (g === null || p.pos.z > g + 1.2) return;
-    p.pos.z = g + 0.5;
+    // Against a wall or a cliff it stays where it hit, and isn't lifted on top of it.
+    if (g - p.pos.z < 6) p.pos.z = g + 0.5;
+    else for (let i = 0; i < 20 && (this.ground(p.pos.x, p.pos.y) ?? g) > p.pos.z; i++) p.pos.addScaledVector(p.vel, -0.01);
     this.effects.explosion(p.pos, p.spec.length > 10 ? 14 : 7, true);
     this.crashed(p);
     if (p.alive) this.down(p, true);
