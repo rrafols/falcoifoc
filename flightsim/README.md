@@ -26,7 +26,8 @@ npm run build:pages   # static build for GitHub Pages → ../docs/flightsim (no 
 | F | save a screenshot (PNG) of the view, without the aircraft, route markers or panels |
 | X | wireframe: city meshes as edges, terrain as its triangle grid (tile borders only where the grid is denser than 3 px) |
 | L | copy the current position as a `places.ts` line (also `where()` in the browser console) |
-| G | go to a location: paste what L copies, coordinates (latitude, longitude, altitude, heading) or a Google Maps link |
+| K | names of peaks and places on or off |
+| G | go to a location: type the name of a peak, town or village of Catalonia, or paste what L copies, coordinates (latitude, longitude, altitude, heading) or a Google Maps link |
 | P / H | pause / help |
 
 A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle, A / B toggle turbo / super turbo.
@@ -57,6 +58,11 @@ A gamepad also works: left stick pitch/roll, right stick yaw, triggers throttle,
      the terrain is held to 4 requests at a time;
    - coverage shows as blue circles on the minimap. Vilanova i la Geltrú is not covered, nor is
      L'Hospitalet de Llobregat (a flat strip between Sant Joan Despí's and Barcelona's meshes).
+
+5. **Names** (`src/names.ts`, `public/names.json`): peaks with their height, cities, towns, villages and hamlets of Catalonia, over the view.
+   Places are seen from farther the larger they are, and peaks the farther they are from a higher one; not behind hills, and from nearer in bad
+   weather. Key G searches them, and the panel below says which town is nearest. From OpenStreetMap (© OpenStreetMap contributors, ODbL) with
+   `node scripts/build-names.mjs <folder>`, which needs GDAL.
 
 The world frame is ETRS89 / UTM 31N metres (`src/geo.ts`), the LiDAR's own CRS. Web Mercator tile vertices are projected into it.
 

@@ -5,6 +5,7 @@ import { Terrain, terrainUniforms } from './terrain/terrain';
 import { Cities, cityLight } from './cities';
 import { Lamps } from './lamps';
 import { Turbines } from './turbines';
+import { Names, type Named } from './names';
 import { ROUTES, RouteGuide } from './route';
 import type { DemRegion } from './terrain/dem';
 import { PointCloud } from './lidar/pointcloud';
@@ -87,6 +88,7 @@ const lamps = new Lamps(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(lamps);
 const turbines = new Turbines(WORLD_ORIGIN, import.meta.env.BASE_URL);
 scene.add(turbines);
+const names = new Names($('names'), WORLD_ORIGIN, import.meta.env.BASE_URL);
 
 /** Visible ground: the 3D city mesh where one is loaded, otherwise the terrain. */
 function groundAt(x: number, y: number): number | null {
@@ -192,6 +194,17 @@ $<HTMLInputElement>('cities').addEventListener('change', (e) => {
 });
 $<HTMLInputElement>('invert').addEventListener('change', (e) => {
   input.invertPitch = (e.target as HTMLInputElement).checked;
+});
+
+const namesBox = $<HTMLInputElement>('show-names');
+function showNames(on: boolean) {
+  names.visible = namesBox.checked = on;
+  localStorage.setItem('flightsim-names', on ? '1' : '0');
+}
+showNames(localStorage.getItem('flightsim-names') !== '0');
+namesBox.addEventListener('change', () => {
+  showNames(namesBox.checked);
+  namesBox.blur();
 });
 
 // ---------- Visit statistics ----------
@@ -316,14 +329,47 @@ function goTo(i: number, chosen = true) {
   camInit = false;
 }
 
-// ---------- To any location (key G): what key L copies, coordinates or a map link ----------
-const gotoEl = $('goto'), gotoText = $<HTMLInputElement>('goto-text'), gotoError = $('goto-error');
+// ---------- To any location (key G): a name, what key L copies, coordinates or a map link ----------
+const gotoEl = $('goto'), gotoText = $<HTMLInputElement>('goto-text'), gotoError = $('goto-error'), gotoNames = $('goto-names');
+let found: Named[] = [], picked = 0;
 function askLocation() {
   document.exitPointerLock();
   gotoEl.hidden = false;
   gotoError.hidden = true;
+  suggest();
   // Later, or the G itself would be written there.
   setTimeout(() => (gotoText.focus(), gotoText.select()));
+}
+/** The names that match what is written; the one picked goes with Enter. */
+function suggest() {
+  gotoError.hidden = true;
+  found = readLocation(gotoText.value) ? [] : names.find(gotoText.value);
+  picked = 0;
+  gotoNames.replaceChildren(...found.map((n) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    const near = n.kind === 'city' || n.kind === 'town' ? null : names.nearest(n.x, n.y)?.place;
+    b.textContent = `${n.name} · ${n.kind}${n.kind === 'peak' && n.ele ? ` ${n.ele.toLocaleString('en')} m` : ''}${near && near !== n ? ` · near ${near.name}` : ''}`;
+    b.setAttribute('role', 'option');
+    b.addEventListener('click', () => visit(n));
+    return b;
+  }));
+  gotoNames.hidden = !found.length;
+  pick(0);
+}
+function pick(i: number) {
+  picked = found.length ? (i + found.length) % found.length : 0;
+  [...gotoNames.children].forEach((b, k) => b.setAttribute('aria-selected', String(k === picked)));
+}
+gotoText.addEventListener('input', suggest);
+/** From the south, with the sun behind, looking at it. */
+function visit(n: Named) {
+  const peak = n.kind === 'peak', y = n.y - (peak ? 4000 : 2500), ground = terrain.heightAt(n.x, n.y) ?? 0;
+  const z = Math.max(peak ? Math.max(n.ele, ground) + 150 : (n.ele || ground) + 450, (terrain.heightAt(n.x, y) ?? 0) + 200);
+  aircraft.reset(new THREE.Vector3(n.x, y, z), 0, 60);
+  resetClouds();
+  camInit = false;
+  closeLocation();
+  toastEl.hidden = true;
 }
 function closeLocation() {
   gotoEl.hidden = true;
@@ -331,9 +377,10 @@ function closeLocation() {
 }
 gotoEl.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (found.length) return visit(found[picked]);
   const at = readLocation(gotoText.value), there = at && at.lat > 39 && at.lat < 44.5 && at.lon > -2 && at.lon < 5.5;
   if (!there) {
-    gotoError.textContent = at ? 'That is too far from Catalonia' : 'Not a location. Try 41.2106, 1.6581';
+    gotoError.textContent = at ? 'That is too far from Catalonia' : 'Neither a name on the map nor a location. Try Puigmal, or 41.2106, 1.6581';
     gotoError.hidden = false;
     return;
   }
@@ -346,6 +393,10 @@ gotoEl.addEventListener('submit', (e) => {
 });
 gotoText.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeLocation();
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    pick(picked + (e.key === 'ArrowDown' ? 1 : -1));
+  }
 });
 $('goto-close').addEventListener('click', closeLocation);
 
@@ -431,6 +482,10 @@ input.onKey = (code) => {
     toast(`Position copied<br><small class="mono">${w.place}</small>`);
   }
   else if (code === 'KeyG') askLocation();
+  else if (code === 'KeyK') {
+    showNames(!names.visible);
+    toast(names.visible ? 'Names on' : 'Names off', 1200);
+  }
   else if (/^Digit[1-9]$/.test(code)) goTo(Number(code.slice(5)) - 1);
   if (!help.hidden && code !== 'KeyH') help.hidden = true;
 };
@@ -459,6 +514,17 @@ function compass(h: number, turn: number | null = null): string {
   }
   s += turn !== null && turn > 44 ? '▶' : ' ';
   return `${s}\n             ${String(Math.round(h)).padStart(3, '0')}°`;
+}
+
+const SIDES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+/** "Ripoll", or "2.4 km NE of Ripoll". Names come from a map that anyone can edit: no HTML in them. */
+function placeAt(x: number, y: number): string {
+  const near = names.nearest(x, y);
+  if (!near || near.distance > 25_000) return ' ';
+  const name = near.place.name.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+  if (near.distance < 800) return `<b>${name}</b>`;
+  const side = SIDES[Math.round(((Math.atan2(x - near.place.x, y - near.place.y) * 180) / Math.PI + 360) / 45) % 8];
+  return `${(near.distance / 1000).toFixed(1)} km ${side} of <b>${name}</b>`;
 }
 
 function updateHud(now: number) {
@@ -495,6 +561,7 @@ function updateHud(now: number) {
   const region = regionNames.find((r) => E >= r.b[0] && E <= r.b[2] && N >= r.b[1] && N <= r.b[3]);
   const town = cities.visible ? cities.list.find((c) => c.tiles && Math.hypot(p.x - c.x, p.y - c.y) < c.radius) : undefined;
   whereEl.innerHTML =
+    `${placeAt(p.x, p.y)}\n` +
     `${lat.toFixed(5)}°N  ${lon.toFixed(5)}°E\n` +
     `UTM 31N  E ${E.toFixed(0)}  N ${N.toFixed(0)}\n` +
     (town
@@ -533,6 +600,8 @@ function updateMinimap() {
 }
 
 // ---------- Loop ----------
+/** Names are not read through the rain and the fog. */
+const SEEN: Partial<Record<WeatherId, number>> = { fog: 0.15, mist: 0.4, snow: 0.3, storm: 0.4, rain: 0.5, low: 0.6 };
 let last = performance.now(), frameCount = 0;
 function tick(now: number) {
   requestAnimationFrame(tick);
@@ -547,6 +616,10 @@ function tick(now: number) {
   agl = ground === null ? null : aircraft.position.z - ground;
 
   updateCamera(dt);
+  const overFog = (weather.kind === 'fog' || weather.kind === 'mist') && camera.position.z > weather.mistTop;
+  names.clearness = overFog ? 1 : SEEN[weather.kind] ?? 1;
+  names.fogTop = overFog ? weather.mistTop : -Infinity;
+  names.update(camera, (x, y) => terrain.heightAt(x, y));
   guide.update(aircraft.position, aircraft.heading, camera);
   // City tiles and orthophotos share ICGC's 6 connections: while city detail is downloading, keep
   // the terrain to a few requests so the city meshes aren't queued behind dozens of photos.
@@ -614,5 +687,5 @@ function where() {
 Object.assign(window, { where });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { sim: { lamps, turbines, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
+  Object.assign(window, { sim: { lamps, turbines, names, visit, weather, heaps, setWeather, THREE, renderer, output, auto, scene, aircraft, terrain, cities, guide, startRoute, camera, clouds, goTo, where, screenshot, input, minimap, setCam: (m: CamMode) => { camMode = m; camInit = false; } } });
 }

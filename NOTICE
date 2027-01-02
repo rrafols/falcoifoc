@@ -60,13 +60,14 @@ OpenStreetMap and are made available under the Open Database License (ODbL)
   - falco-i-foc/web/public/water/  (distance to the shore, from coastlines and water)
   - flightsim/public/lamps/  (street lamps placed along the streets, floodlit
     places, runways and other lights; from an extract by Geofabrik)
+  - flightsim/public/names.json  (names of peaks and places; from the same extract)
   - falco-i-foc/ios/Packages/Terrain/Sources/Terrain/Lamps/  (from falco-i-foc/web/public/lamps/)
   - the copies of these files in the builds under docs/
 
 Changes: selected, reprojected to ETRS89 / UTM 31N, simplified and converted to
 compact formats; the lamps are placed at regular distances, not surveyed. The
 scripts that make them are falco-i-foc/web/scripts/build-roads.mjs, build-rails.mjs,
-build-lamps.mjs and build-water.py, and flightsim/scripts/build-lamps.mjs.
+build-lamps.mjs and build-water.py, and flightsim/scripts/build-lamps.mjs and build-names.mjs.
 If you publish a changed version of these files, the ODbL asks you to offer it
 under the ODbL too.
 
